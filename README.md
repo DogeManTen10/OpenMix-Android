@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/assets/icon-wild_prism.png" alt="OpenMix" width="92" />
+  <img src="docs/assets/icon-default.png" alt="OpenMix" width="92" />
   <h1>OpenMix for Android, Foldables &amp; Wear OS</h1>
   <p><strong>An unofficial, 100% local fan suite that brings physical DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Wi-Fi browsers — and soon Google TV.</strong></p>
 
