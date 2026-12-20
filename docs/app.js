@@ -1,6 +1,6 @@
 (() => {
   // Default GitHub repo slug (auto-detects your real username/repo once published on GitHub Pages!)
-  const DEFAULT_REPO = "DogeManTen/OpenMix-Android";
+  const DEFAULT_REPO = "DogeManTen10/OpenMix-Android";
 
   function detectRepoSlug() {
     const host = window.location.hostname || "";
