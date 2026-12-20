@@ -60,7 +60,8 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Android 16/17 Live Update Status-Bar Chip** — displays real-time board battery level with color-coded progress segments.
 - **Foldable & Flex Mode Support** — automatically adapts when folded halfway into a tabletop DJ deck with 4 live momentary DSP FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`) and hinge-snap haptics.
 - **7 Game Modes** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown**.
-- **Duplicate NFC Card Remapper & Custom Wild Cards** — bind any duplicate physical card to custom `.ogg`/`.wav` stems, custom transitions, custom cover art, and full metadata (with 1-tap reset).
+- **Duplicate NFC Card Remapper (Custom Cards) & Custom Wild Cards** — bind any duplicate physical card to custom `.ogg`/`.wav` stems, custom transitions, custom cover art, and full metadata (with 1-tap reset).
+- **Digital Cards** — Enable the setting and unlock a whole digital library of every card in the game 
 - **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
 - **Personalization** — 16 switchable app icons, Material You / custom background theming, adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
