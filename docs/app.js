@@ -31,6 +31,108 @@
     });
   });
 
+  // Interactive Pixel Fold (Folded & Unfolded) preview gallery
+  const phoneScreens = [
+    {
+      label: "Folded · Main Menu",
+      img: "assets/phone-folded-home.jpg",
+      unfolded: false,
+      title: "Folded — Main Menu Hub",
+      desc: "Clean DropMix-inspired landscape home screen for Cards (Collection), Play, and Saved Mixes with neon board slot borders peeking below."
+    },
+    {
+      label: "Folded · Collection",
+      img: "assets/phone-folded-collection.jpg",
+      unfolded: false,
+      title: "Folded — 440-Card Rainbow Collection",
+      desc: "Browse all 30 rainbow-gradient DropMix packs in landscape. Tap any card to preview its audio or hold to expand with GPU AI upscaling."
+    },
+    {
+      label: "Folded · Mixes",
+      img: "assets/phone-folded-mixes.jpg",
+      unfolded: false,
+      title: "Folded — Saved Mixes Library",
+      desc: "View every saved Freestyle mix with full 5-card art strips, play them back instantly, or export directly to your phone's Downloads folder."
+    },
+    {
+      label: "Folded · Freestyle",
+      img: "assets/phone-folded-freestyle.jpg",
+      unfolded: false,
+      title: "Folded — Live 5-Card Freestyle",
+      desc: "Locked 20:9 landscape layout with ambient edge glow, all 5 pulsing VU level bars, live BPM/Key bar, and quick Digital Cards access."
+    },
+    {
+      label: "Folded · 7 Modes",
+      img: "assets/phone-folded-modes.jpg",
+      unfolded: false,
+      title: "Folded — All 7 Playable Modes",
+      desc: "Clash (2–4), Party (1–5), Puzzle, Freestyle, Overdrive (1–4), 8-Player Showdown (2–8), and MixGrid — all with your active mix peeking below."
+    },
+    {
+      label: "Unfolded · Main Menu",
+      img: "assets/phone-unfolded-home.jpg",
+      unfolded: true,
+      title: "Unfolded — Main Menu Hub",
+      desc: "Expands naturally across the inner foldable screen with spacious Cards, Play, and Mixes controls above the full 5-slot board."
+    },
+    {
+      label: "Unfolded · Collection",
+      img: "assets/phone-unfolded-collection.jpg",
+      unfolded: true,
+      title: "Unfolded — Full Grid Collection",
+      desc: "See 9+ rainbow DropMix packs at once on the unfolded tablet screen, with instant Search All and tap-to-play / hold-to-upscale cards."
+    },
+    {
+      label: "Unfolded · Mixes",
+      img: "assets/phone-unfolded-mixes.jpg",
+      unfolded: true,
+      title: "Unfolded — Saved Mixes Showcase",
+      desc: "Scroll effortlessly through your entire saved mix history with oversized 5-card album art rows."
+    },
+    {
+      label: "Unfolded · Freestyle",
+      img: "assets/phone-unfolded-freestyle.jpg",
+      unfolded: true,
+      title: "Unfolded — Oversized 5-Card Freestyle",
+      desc: "Tall square card art, full-height level VU meters, and ambient edge glow tuned specifically for large foldable displays."
+    }
+  ];
+
+  const phoneBezel = document.getElementById("phone-preview-bezel");
+  const phoneImg = document.getElementById("phone-preview-img");
+  const phoneTitle = document.getElementById("phone-preview-title");
+  const phoneDesc = document.getElementById("phone-preview-desc");
+  const phonePillsWrap = document.getElementById("phone-pills");
+
+  function selectPhoneScreen(idx) {
+    const item = phoneScreens[idx] || phoneScreens[0];
+    if (phoneBezel) phoneBezel.classList.toggle("is-unfolded", !!item.unfolded);
+    if (phoneImg) {
+      phoneImg.style.opacity = "0.25";
+      setTimeout(() => {
+        phoneImg.src = item.img;
+        phoneImg.alt = item.title;
+        phoneImg.style.opacity = "1";
+      }, 90);
+    }
+    if (phoneTitle) phoneTitle.textContent = item.title;
+    if (phoneDesc) phoneDesc.textContent = item.desc;
+    phonePillsWrap?.querySelectorAll(".watch-pill").forEach((el, i) => {
+      el.classList.toggle("active", i === idx);
+    });
+  }
+
+  if (phonePillsWrap) {
+    phoneScreens.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "watch-pill" + (idx === 0 ? " active" : "");
+      b.textContent = s.label;
+      b.addEventListener("click", () => selectPhoneScreen(idx));
+      phonePillsWrap.appendChild(b);
+    });
+  }
+
   // Interactive Pixel Watch 4 preview gallery
   const watchScreens = [
     {

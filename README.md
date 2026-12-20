@@ -23,11 +23,26 @@
 
 ## Screenshots
 
+### Android — Folded (Landscape Cover Screen)
 <p align="center">
-  <img src="docs/assets/phone-freestyle-board.jpg" alt="OpenMix Android Freestyle Board" width="48%" />
-  <img src="docs/assets/phone-card-info.jpg" alt="OpenMix Android Card Info & Edge Glow" width="48%" />
+  <img src="docs/assets/phone-folded-home.jpg" alt="OpenMix Android Folded Main Menu" width="32%" />
+  <img src="docs/assets/phone-folded-collection.jpg" alt="OpenMix Android Folded Collection" width="32%" />
+  <img src="docs/assets/phone-folded-mixes.jpg" alt="OpenMix Android Folded Saved Mixes" width="32%" />
+</p>
+<p align="center">
+  <img src="docs/assets/phone-folded-freestyle.jpg" alt="OpenMix Android Folded Freestyle 5-Card Mix" width="48%" />
+  <img src="docs/assets/phone-folded-modes.jpg" alt="OpenMix Android Folded 7 Game Modes" width="48%" />
 </p>
 
+### Android — Unfolded (Foldable / Tablet Display)
+<p align="center">
+  <img src="docs/assets/phone-unfolded-freestyle.jpg" alt="OpenMix Android Unfolded Freestyle" width="24%" />
+  <img src="docs/assets/phone-unfolded-home.jpg" alt="OpenMix Android Unfolded Main Menu" width="24%" />
+  <img src="docs/assets/phone-unfolded-collection.jpg" alt="OpenMix Android Unfolded Collection" width="24%" />
+  <img src="docs/assets/phone-unfolded-mixes.jpg" alt="OpenMix Android Unfolded Saved Mixes" width="24%" />
+</p>
+
+### Wear OS Companion (Pixel Watch 4)
 <p align="center">
   <img src="docs/assets/watch-wild-fader.png" alt="Wear OS Split Wild Card Fader" width="22%" />
   <img src="docs/assets/watch-aod.png" alt="Wear OS Always-On Card Display" width="22%" />
@@ -44,7 +59,7 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Physical DropMix Board via Bluetooth LE** — fast NFC card reads, synced LED lighting, Wild card breakdown transitions, and live board battery monitoring.
 - **Android 16/17 Live Update Status-Bar Chip** — displays real-time board battery level with color-coded progress segments.
 - **Foldable & Flex Mode Support** — automatically adapts when folded halfway into a tabletop DJ deck with 4 live momentary DSP FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`) and hinge-snap haptics.
-- **6 Game Modes** — Freestyle, Party, Clash / Versus, MixLink, MixGrid, and **8-Player Showdown**.
+- **7 Game Modes** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown**.
 - **Duplicate NFC Card Remapper & Custom Wild Cards** — bind any duplicate physical card to custom `.ogg`/`.wav` stems, custom transitions, custom cover art, and full metadata (with 1-tap reset).
 - **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
@@ -98,6 +113,8 @@ adb pair <WATCH_IP>:<PAIR_PORT> <6_DIGIT_CODE>
 adb connect <WATCH_IP>:<CONNECT_PORT>
 adb -s <WATCH_IP>:<CONNECT_PORT> install --no-incremental -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
 adb -s <WATCH_IP>:<CONNECT_PORT> shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS
+```
+
 ---
 
 ## Credits & License
