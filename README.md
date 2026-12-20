@@ -98,17 +98,6 @@ adb pair <WATCH_IP>:<PAIR_PORT> <6_DIGIT_CODE>
 adb connect <WATCH_IP>:<CONNECT_PORT>
 adb -s <WATCH_IP>:<CONNECT_PORT> install --no-incremental -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
 adb -s <WATCH_IP>:<CONNECT_PORT> shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS
-```
-
----
-
-## Publishing the GitHub Pages Site
-
-The showcase website lives in [`docs/`](docs/index.html). Once you push this repository to GitHub:
-1. Open your repository **Settings → Pages**.
-2. Under **Build and deployment**, set **Source** to **Deploy from a branch**, **Branch** to `main`, and folder to **`/docs`**.
-3. Save — GitHub Pages will publish your site automatically (and all Download / GitHub links auto-detect your repository URL).
-
 ---
 
 ## Credits & License
