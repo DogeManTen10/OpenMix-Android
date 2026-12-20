@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenMix — Android, Foldable, Wear OS &amp; Google TV Suite for DropMix</title>
+  <meta name="description" content="OpenMix brings DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Wi-Fi Web Remotes, and soon Google TV — running 100% locally." />
+  <link rel="icon" type="image/png" href="assets/icon-wild_prism.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <header class="nav">
+    <div class="wrap nav-in">
+      <a href="#" class="brand">
+        <img src="assets/icon-wild_prism.png" alt="OpenMix Icon" />
+        <span>OpenMix</span>
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#features">Features</a>
+        <a href="#wear">Wear OS</a>
+        <a href="#gestures">Gestures</a>
+        <a href="#tv">Google TV</a>
+        <a href="#build">Build</a>
+      </nav>
+      <a class="btn btn-sm btn-primary" data-repo-link href="#" target="_blank" rel="noopener">View Source</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div>
+          <div class="pill-badge">
+            <span class="pill-dot"></span>
+            100% Local · Unofficial Fan Suite for DropMix
+          </div>
+          <h1>DropMix, <span class="prism-text">Reborn</span> Across Every Screen.</h1>
+          <p>
+            Keep your physical DropMix board and cards alive on modern <strong>Android phones</strong>,
+            <strong>Foldables (Flex Mode)</strong>, <strong>Wear OS watches</strong>, and any browser over Wi-Fi —
+            with real-time stem mixing, custom NFC card remapping, AI art upscaling, and zero cloud servers.
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#build">Build From Source</a>
+            <a class="btn" href="#wear">Watch Companion</a>
+            <a class="btn" data-repo-link href="#" target="_blank" rel="noopener">GitHub Repo</a>
+          </div>
+          <div class="hero-stats">
+            <div class="stat">
+              <strong>440+ Cards</strong>
+              <span>30 Packs &amp; Custom NFC</span>
+            </div>
+            <div class="stat">
+              <strong>6 Modes</strong>
+              <span>Freestyle to 8P Showdown</span>
+            </div>
+            <div class="stat">
+              <strong>3 Platforms</strong>
+              <span>Android · Wear OS · TV Soon</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-stage">
+          <div class="fold-frame">
+            <img src="assets/phone-freestyle-board.jpg" alt="OpenMix Android Freestyle board view" />
+          </div>
+          <div class="hero-watch-float" title="OpenMix Wear split Wild card fader">
+            <img src="assets/watch-wild-fader.png" alt="OpenMix Wear split Wild card volume fader on Pixel Watch 4" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Platform Feature Tabs -->
+    <section id="features">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="eyebrow">Built for Real Hardware</div>
+          <h2>Everything You Loved About DropMix — Supercharged</h2>
+          <p>Explore what's packed into OpenMix Android, OpenMix Wear, the Wi-Fi Web Remote, and the Custom Card Studio.</p>
+        </div>
+
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="android" type="button">Android &amp; Foldables</button>
+          <button class="tab-btn" data-tab="wear-feat" type="button">Wear OS Companion</button>
+          <button class="tab-btn" data-tab="remote" type="button">Wi-Fi Web Remote</button>
+          <button class="tab-btn" data-tab="custom" type="button">Custom Cards &amp; AI Art</button>
+        </div>
+
+        <!-- Tab 1: Android & Foldables -->
+        <div class="tab-panel active" id="tab-android">
+          <div class="feature-grid">
+            <article class="card">
+              <div class="card-ico">🎛️</div>
+              <h3>Real-Time Audio &amp; Transitions</h3>
+              <p>Instant physical NFC card scanning, authentic Wild card breakdown transitions, synced board LEDs, balanced vocal compression, and independent dual Wild stem volume faders.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📱</div>
+              <h3>Foldable &amp; Flex Mode DJ Deck</h3>
+              <p>Automatically activates when folded halfway into Flex Mode with oversized slot controls and 4 live momentary DSP FX pads: <strong>FILTER</strong>, <strong>CRUSH</strong>, <strong>ECHO</strong>, and <strong>WAH</strong>.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎮</div>
+              <h3>6 Full Game Modes</h3>
+              <p>Freestyle, Party, Clash / Versus, MixLink, MixGrid, plus an all-new <strong>8-Player Showdown</strong> mode with built-in interactive rules and online Wi-Fi remote play.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🔋</div>
+              <h3>Android 16/17 Live Battery Chip</h3>
+              <p>Promoted Ongoing status-bar chip tracks your DropMix board's battery level in real time with color-coded green, amber, and red progress segments.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎨</div>
+              <h3>16 Switchable Icons &amp; M3 Theme</h3>
+              <p>Switch launcher icons anytime (including Classic DropMix, Wild Prism, Holo Foil, Synthwave, Gold Vinyl) and match the app background to Material You or any custom color.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">💾</div>
+              <h3>Saved Mixes &amp; Direct Export</h3>
+              <p>Save your favorite mixes locally, play them back anytime, and export full audio mixes directly into your phone's <code>Downloads</code> folder.</p>
+            </article>
+          </div>
+
+          <div class="split-banner">
+            <img class="shot" src="assets/phone-card-info.jpg" alt="OpenMix Android card info popup with cyan edge glow" />
+            <div>
+              <div class="pill-badge" style="margin-bottom:12px;">Switchable Launcher Icons &amp; Edge Glow</div>
+              <h3 style="font-size:1.4rem; margin-bottom:10px;">Tap Any Card for Full Credits &amp; Live Controls</h3>
+              <p style="color:var(--muted); font-size:0.95rem;">
+                Inspect song title, artist, pack, BPM, key, genre, release year, and card illustrator — or
+                <strong>Solo</strong>, <strong>Mute</strong>, and <strong>Remap</strong> right from Freestyle.
+                Full-UI ambient edge glow pulses in the color of the most recently placed card.
+              </p>
+              <div class="icon-strip" aria-label="Sample switchable OpenMix app icons">
+                <img src="assets/icon-default.png" alt="Classic Dark Icon" title="Classic Dark" />
+                <img src="assets/icon-classic_dm.png" alt="Classic DropMix Icon" title="Classic DropMix" />
+                <img src="assets/icon-wild_prism.png" alt="Wild Prism Icon" title="Wild Prism" />
+                <img src="assets/icon-holo_chrome.png" alt="Holo Foil Icon" title="Holo Foil" />
+                <img src="assets/icon-neon_synth.png" alt="Synthwave Icon" title="Synthwave" />
+                <img src="assets/icon-gold_vinyl.png" alt="Gold Vinyl Icon" title="Gold Vinyl" />
+                <img src="assets/icon-retro_cassette.png" alt="Tape Deck Icon" title="Tape Deck" />
+                <img src="assets/icon-sunset_heat.png" alt="Sunset Heat Icon" title="Sunset Heat" />
+                <img src="assets/icon-acid_lime.png" alt="Acid Club Icon" title="Acid Club" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Wear OS -->
+        <div class="tab-panel" id="tab-wear-feat">
+          <div class="feature-grid">
+            <article class="card">
+              <div class="card-ico">⌚</div>
+              <h3>Pure Gesture-First Circular AOD</h3>
+              <p>100% native Android Canvas UI built for round AMOLED watches — zero buttons blocking your card art, ultra-dim resting AOD brightness, and tempo-synced ring breathing.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎚️</div>
+              <h3>Half-and-Half Wild Card Faders</h3>
+              <p>Swipe down or up on any card to adjust its live volume fader. On two-color Wild cards, the watch splits left/right so you balance both instruments independently.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🔔</div>
+              <h3>Live Clock-Screen Notification</h3>
+              <p>Displays a native Wear OS 6 Promoted Ongoing indicator with the last played song and card art while OpenMix is open on your phone — and clears automatically when it closes.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📚</div>
+              <h3>Offline Mixes &amp; 440-Card Cache</h3>
+              <p>Automatically syncs your Saved Mixes, all 30 Collection packs, and all 440 card artworks to your watch so you can browse and expand full-screen art completely offline.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📡</div>
+              <h3>Zero-Config Wi-Fi Auto-Discovery</h3>
+              <p>UDP port 5051 broadcast finds your phone automatically on the same network, with manual IP entry always available via Long Press.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">⚡</div>
+              <h3>Crown BPM Dial &amp; Shake DropMix</h3>
+              <p>Flick your wrist to fire a DropMix transition, open the Crown BPM Dial + Tap Tempo from the quick menu, or launch any Saved Mix directly onto your phone.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 3: Wi-Fi Web Remote -->
+        <div class="tab-panel" id="tab-remote">
+          <div class="feature-grid">
+            <article class="card">
+              <div class="card-ico">🌐</div>
+              <h3>No App Required for Friends</h3>
+              <p>Anyone on your Wi-Fi scans or visits your phone's local URL (<code>http://&lt;phone-ip&gt;:5050</code>) to join right from Chrome or Safari.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📦</div>
+              <h3>All-30-Packs Freestyle Browser</h3>
+              <p>Scroll through every DropMix pack in Freestyle mode, search across all songs &amp; artists, tap 1-button Play or route stems to legal slots, and fire DropMix transitions.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🏆</div>
+              <h3>Multiplayer Party &amp; Showdown</h3>
+              <p>Full controller support for Party, Clash / Versus, MixGrid, and 8-Player Showdown with real-time synced game state and turn prompts.</p>
+            </article>
+          </div>
+        </div>
+
+        <!-- Tab 4: Custom Cards & AI Upscaler -->
+        <div class="tab-panel" id="tab-custom">
+          <div class="feature-grid">
+            <article class="card">
+              <div class="card-ico">🃏</div>
+              <h3>Duplicate Physical Card Remapper</h3>
+              <p>Bind any duplicate physical DropMix NFC UID to another official card or your own custom <code>.ogg</code>/<code>.wav</code> audio — including 4-stem custom Wild cards with custom transitions.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">✨</div>
+              <h3>On-Device 2× / 4× / 8× AI Upscaler</h3>
+              <p>Hold any card in Collection to expand its art full-screen and enhance it locally on your phone's GPU using WebGL2 Anime4K CNN restoration + CAS sharpening (defaults to 4×).</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">✏️</div>
+              <h3>Full Custom Metadata &amp; Reset</h3>
+              <p>Edit custom card art, title, artist, BPM, key, mode, genre, year, and instruments — and revert any remapped physical card back to its original DropMix identity in one tap.</p>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Wear OS Showcase & Gestures -->
+    <section id="wear">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="eyebrow">OpenMix Wear · Native Pixel Watch Companion</div>
+          <h2>Your DropMix Board, Right on Your Wrist</h2>
+          <p>Tap any screen below to preview real captures from Pixel Watch 4, and explore the gesture-only control scheme.</p>
+        </div>
+
+        <div class="wear-layout">
+          <div class="watch-showcase">
+            <div class="watch-bezel-wrap">
+              <div class="watch-bezel">
+                <img id="watch-preview-img" src="assets/watch-wild-fader.png" alt="Half-and-Half Wild Card Volume Control" />
+              </div>
+              <div class="watch-crown" aria-hidden="true"></div>
+            </div>
+
+            <div class="watch-caption">
+              <h4 id="watch-preview-title">Half-and-Half Wild Card Volume Control</h4>
+              <p id="watch-preview-desc">Swipe down or up on the left half for the left instrument (LEAD) and on the right half for the right instrument (LOOP), with haptic snaps at 0 dB and MUTE.</p>
+            </div>
+
+            <div class="watch-pills" id="watch-pills" aria-label="Watch screen previews"></div>
+          </div>
+
+          <div id="gestures">
+            <div class="gesture-grid">
+              <div class="gesture-item">
+                <span class="g-tag g-cyan">Watch Crown / Swipe L-R</span>
+                <h4>Cycle Board Cards</h4>
+                <p>Smoothly slide &amp; crossfade across every active card on the board. Auto-jumps to newly placed cards.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-pink">Swipe Down / Up</span>
+                <h4>Live Volume Fader</h4>
+                <p>Drag to mix with haptic snaps at <code>0 dB</code> and <code>MUTE</code>. Wild cards split left/right for each stem.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-yellow">Single Tap</span>
+                <h4>Card Details &amp; Play</h4>
+                <p>Opens full card art, illustrator, BPM, key, genre, year, pack, and <strong>Play on Board</strong>.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-green">Double Tap</span>
+                <h4>Mute Stem (or 0 dB Reset)</h4>
+                <p>Mutes/unmutes that stem (left/right half independently on Wild cards). Double-tap while sliding resets to <code>0 dB</code>.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-purple">Triple Tap</span>
+                <h4>Solo / Un-Solo Card</h4>
+                <p>Instantly solos the focused card across the whole board; triple-tap again to restore every slot.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-cyan">Left-Edge Swipe Right</span>
+                <h4>Native Swipe Back</h4>
+                <p>Glides cleanly back through Full-Screen Art → Card Details → Pack / Mix → Live AOD Deck.</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-pink">Shake Wrist</span>
+                <h4>Trigger DropMix</h4>
+                <p>Quick wrist flick fires a DropMix transition with heavy haptic feedback (toggleable anytime).</p>
+              </div>
+              <div class="gesture-item">
+                <span class="g-tag g-yellow">Long Press</span>
+                <h4>Quick DJ Menu</h4>
+                <p>Access Crown BPM Dial, Mixes &amp; Collection, Reset All 0 dB, Surprise Mix, Pause, and AOD dim level.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Google TV Coming Soon -->
+    <section id="tv">
+      <div class="wrap">
+        <div class="tv-card">
+          <div>
+            <div class="tv-badge">✦ Coming Next · In Development</div>
+            <h2>OpenMix for Google TV</h2>
+            <p>
+              Turn your living room TV into the ultimate DropMix party stage. Built from the ground up for 16:9 big screens,
+              Google TV D-pad remotes, and couch multiplayer nights.
+            </p>
+            <ul class="tv-list">
+              <li>Full-bleed 4K living-room board display &amp; live audio visualizer</li>
+              <li>Direct Bluetooth DropMix board support or instant Wi-Fi sync with OpenMix Android</li>
+              <li>D-Pad friendly Freestyle, Party, MixGrid &amp; 8-Player Showdown couch UI</li>
+              <li>On-screen QR code so every guest joins from their phone in seconds</li>
+            </ul>
+          </div>
+
+          <div>
+            <div class="tv-mock">
+              <div class="tv-screen">
+                <span class="tv-badge" style="margin-bottom:0;">OPENMIX TV · PREVIEW</span>
+                <div class="tv-slots">
+                  <div class="tv-slot" style="border-color:var(--yellow)"></div>
+                  <div class="tv-slot" style="border-color:var(--pink)"></div>
+                  <div class="tv-slot" style="border-color:var(--purple)"></div>
+                  <div class="tv-slot" style="border-color:var(--cyan)"></div>
+                  <div class="tv-slot" style="border-color:var(--green)"></div>
+                </div>
+                <div style="font-size:0.8rem; color:var(--muted); font-weight:700; letter-spacing:0.08em;">
+                  BIG-SCREEN PARTY STAGE · COMING SOON
+                </div>
+              </div>
+            </div>
+            <div class="tv-stand"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Build From Source (No Copyrighted Files Distributed) -->
+    <section id="build">
+      <div class="wrap">
+        <div class="sec-head">
+          <div class="eyebrow">Source Code Only · Bring Your Own Copy</div>
+          <h2>Build OpenMix Locally</h2>
+          <p>
+            To respect copyright and music licensing, <strong>no DropMix audio files, card art packs, or prebuilt APKs are hosted or distributed here</strong>.
+            Clone the source, supply your own legally owned DropMix content locally, and compile with .NET 9.
+          </p>
+        </div>
+
+        <div class="dl-grid">
+          <div class="dl-card">
+            <div class="dl-top">
+              <img src="assets/icon-default.png" alt="OpenMix Android icon" />
+              <div>
+                <h3>OpenMix Android</h3>
+                <div style="font-size:0.84rem; color:var(--muted);">Phones, Tablets &amp; Foldables · Source Only</div>
+              </div>
+            </div>
+            <div class="dl-meta">
+              <span class="chip">Android 10+</span>
+              <span class="chip">Bluetooth LE Board</span>
+              <span class="chip">Flex Mode</span>
+              <span class="chip">Web Remote Host</span>
+            </div>
+            <p style="font-size:0.9rem; color:var(--muted);">
+              Full standalone DropMix engine with local audio mixing, all 6 modes, AI upscaled collection art, custom card remapping, and live board battery chip. Requires your own local DropMix content folder.
+            </p>
+            <div style="margin-top:auto;">
+              <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Android Source</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <img src="assets/icon-wild_prism.png" alt="OpenMix Wear icon" />
+              <div>
+                <h3>OpenMix Wear</h3>
+                <div style="font-size:0.84rem; color:var(--muted);">Wear OS 3 / 4 / 5 / 6 Companion · Source Only</div>
+              </div>
+            </div>
+            <div class="dl-meta">
+              <span class="chip">Wear OS API 30+</span>
+              <span class="chip">armeabi-v7a &amp; arm64-v8a</span>
+              <span class="chip">Auto-Discovery</span>
+              <span class="chip">Offline Library</span>
+            </div>
+            <p style="font-size:0.9rem; color:var(--muted);">
+              Pure gesture-controlled circular AOD companion with Watch Crown card switching, split Wild card faders, live clock-screen song chip, and offline 440-card browser synced locally from your phone.
+            </p>
+            <div style="margin-top:auto;">
+              <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Wear OS Source</a>
+            </div>
+          </div>
+        </div>
+
+        <div class="code-box">
+          <div class="code-head">
+            <span>Build &amp; Install Locally (.NET 9 Android Workload + ADB)</span>
+            <button id="copy-adb-btn" class="btn btn-sm" type="button">Copy Commands</button>
+          </div>
+          <pre id="adb-snippet"># 1. Build both Android &amp; Wear OS apps locally
+dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Debug
+dotnet build src/OpenMix.Wear/OpenMix.Wear.csproj -c Debug
+
+# 2. Install on your Android phone over USB
+adb install --no-incremental -r src/OpenMix.Android/bin/Debug/net9.0-android/com.DogeManTen.OpenMixAndroid-Signed.apk
+
+# 3. Install on your Wear OS watch via Wireless ADB
+adb pair &lt;WATCH_IP&gt;:&lt;PAIR_PORT&gt; &lt;6_DIGIT_CODE&gt;
+adb connect &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt;
+adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; install -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
+adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS</pre>
+        </div>
+
+        <div class="card" style="margin-top:22px; background:var(--bg-elev);">
+          <h3 style="margin-bottom:8px;">🙏 Built on OpenMix by unisasquatch</h3>
+          <p style="font-size:0.92rem; color:var(--muted);">
+            This Android, Foldable, Wear OS, and upcoming Google TV suite is proudly built on top of the original Windows
+            <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener" style="color:var(--cyan); font-weight:700;">OpenMix by unisasquatch</a>
+            (licensed under GPL-3.0), which engineered the core DropMix Bluetooth LE board protocol, audio mixing engine, card database, and game rules.
+            Huge thanks to <strong>unisasquatch</strong> for keeping DropMix alive! On-device Collection art enhancement uses MIT-licensed
+            <a href="https://github.com/bloc97/Anime4K" target="_blank" rel="noopener" style="color:var(--cyan); font-weight:700;">Anime4K</a> WebGL2 CNN shaders.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot-in">
+      <div>
+        <strong style="color:var(--text);">OpenMix Suite</strong> by DogeManTen · Based on
+        <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener" style="color:var(--cyan);">OpenMix (unisasquatch)</a> ·
+        GPL-3.0 · Not affiliated with Hasbro or Harmonix.
+      </div>
+      <div class="foot-links">
+        <a data-repo-link href="#" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener">Upstream OpenMix</a>
+        <a href="BOARD.md">Board Protocol</a>
+        <a href="PROVENANCE.md">Provenance</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>

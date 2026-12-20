@@ -1,0 +1,37 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\OpenMix.Cards\OpenMix.Cards.csproj" />
+    <ProjectReference Include="..\OpenMix.Game\OpenMix.Game.csproj" />
+    <ProjectReference Include="..\OpenMix.Audio\OpenMix.Audio.csproj" />
+    <ProjectReference Include="..\OpenMix.Board\OpenMix.Board.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="NativeUi.cs" />
+    <Compile Include="..\OpenMix.Host\Badges.cs" Link="Host\Badges.cs" />
+    <Compile Include="..\OpenMix.Host\BoardBattery.cs" Link="Host\BoardBattery.cs" />
+    <Compile Include="..\OpenMix.Host\CardCollection.cs" Link="Host\CardCollection.cs" />
+    <Compile Include="..\OpenMix.Host\ClaimState.cs" Link="Host\ClaimState.cs" />
+    <Compile Include="..\OpenMix.Host\MixStore.cs" Link="Host\MixStore.cs" />
+    <Compile Include="..\OpenMix.Host\OpenMixTexts.cs" Link="Host\OpenMixTexts.cs" />
+    <Compile Include="..\OpenMix.Host\VuMeters.cs" Link="Host\VuMeters.cs" />
+    <Compile Include="..\OpenMix.Host\Walkthrough.cs" Link="Host\Walkthrough.cs" />
+  </ItemGroup>
+  <PropertyGroup>
+    <TargetFramework>net9.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>21</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationId>com.DogeManTen.OpenMixAndroid</ApplicationId>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <!--
+      Enables trim analyzers and full trimming during Release mode.
+      To learn more, see: https://learn.microsoft.com/dotnet/core/deploying/trimming/trimming-options#trimming-granularity
+    -->
+    <TrimMode>full</TrimMode>
+      <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+      <AndroidEmbedAssemblies>true</AndroidEmbedAssemblies>
+      <AndroidStoreUncompressedFileExtensions>.zip</AndroidStoreUncompressedFileExtensions>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,114 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30" />
+  <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+  <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+  <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+  <application android:allowBackup="true" android:icon="@mipmap/openmix_icon" android:label="@string/app_name" android:roundIcon="@mipmap/openmix_icon_round" android:supportsRtl="true" android:usesCleartextTraffic="true" android:requestLegacyExternalStorage="true">
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconDefault" android:enabled="true" android:exported="true" android:icon="@mipmap/openmix_icon" android:roundIcon="@mipmap/openmix_icon_round" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconOgWhite" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_og_white" android:roundIcon="@mipmap/om_icon_og_white" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconWildPrism" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_wild_prism" android:roundIcon="@mipmap/om_icon_wild_prism" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconNeonSynth" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_neon_synth" android:roundIcon="@mipmap/om_icon_neon_synth" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconGoldVinyl" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_gold_vinyl" android:roundIcon="@mipmap/om_icon_gold_vinyl" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconCyberMono" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_cyber_mono" android:roundIcon="@mipmap/om_icon_cyber_mono" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconOverdriveRed" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_overdrive_red" android:roundIcon="@mipmap/om_icon_overdrive_red" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconMintStudio" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_mint_studio" android:roundIcon="@mipmap/om_icon_mint_studio" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconClassicDm" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_classic_dm" android:roundIcon="@mipmap/om_icon_classic_dm" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconClassicDmDark" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_classic_dm_dark" android:roundIcon="@mipmap/om_icon_classic_dm_dark" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconRoyalViolet" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_royal_violet" android:roundIcon="@mipmap/om_icon_royal_violet" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconSunsetHeat" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_sunset_heat" android:roundIcon="@mipmap/om_icon_sunset_heat" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconHoloChrome" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_holo_chrome" android:roundIcon="@mipmap/om_icon_holo_chrome" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconOceanBass" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_ocean_bass" android:roundIcon="@mipmap/om_icon_ocean_bass" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconAcidLime" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_acid_lime" android:roundIcon="@mipmap/om_icon_acid_lime" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconRetroCassette" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_retro_cassette" android:roundIcon="@mipmap/om_icon_retro_cassette" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+  </application>
+</manifest>

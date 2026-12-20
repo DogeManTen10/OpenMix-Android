@@ -1,0 +1,449 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using Android.App;
+using Android.Content.PM;
+using Android.Media;
+using Android.OS;
+using Android.Util;
+using Android.Webkit;
+using OpenMix.Audio;
+using OpenMix.Cards;
+using OpenMix.Game;
+
+namespace OpenMix.Android;
+
+[Activity(Label = "@string/app_name", MainLauncher = true, ScreenOrientation = ScreenOrientation.SensorLandscape, Theme = "@android:style/Theme.NoTitleBar.Fullscreen")]
+public class MainActivity : Activity
+{
+private const string Tag = "OpenMixAudio";
+private const int BtPermRequest = 1001;
+private HttpListener? _server;
+private CardDatabase? _db;
+private Table? _table;
+private MixEngine? _mix;
+private MixDirector? _director;
+private CancellationTokenSource? _audioCts;
+private AndroidDropMixBoard? _board;
+private CancellationTokenSource? _lightsCts;
+private string _root = "";
+private readonly Dictionary<ushort, Card> _unknownCards = new();
+private readonly BoardStatus _boardStatus = new() { Enabled = true, State = "searching" };
+private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web);
+
+protected override void OnCreate(Bundle? savedInstanceState)
+{
+    base.OnCreate(savedInstanceState);
+
+    _root = "/sdcard/OpenMix";
+    InitGame();
+    InitAudio();
+    StartLocalServer();
+    InitBluetooth();
+
+    var webView = new WebView(this);
+    webView.Settings.JavaScriptEnabled = true;
+    webView.Settings.DomStorageEnabled = true;
+    webView.Settings.CacheMode = CacheModes.NoCache;
+    webView.ClearCache(true);
+    webView.SetWebViewClient(new WebViewClient());
+    SetContentView(webView);
+    webView.LoadUrl("http://127.0.0.1:5050/table.html");
+}
+
+private void InitAudio()
+{
+    if (_table == null) return;
+    try
+    {
+        var audioDir = Path.Combine(_root, "audio_unpacked");
+        _mix = new MixEngine(24000);
+        _director = new MixDirector(_mix, audioDir);
+        _director.Log += msg => Log.Info(Tag, msg);
+        _director.TempoCreep = _table.Mode.Id != "freestyle";
+
+        var mixRef = _mix;
+        var dirRef = _director;
+        _table.BeatClock = () => (mixRef.BeatPosition, mixRef.PlayBpm);
+        _table.PadChanged += (pad, _) =>
+        {
+            var s = _table.Sounding(pad);
+            Log.Info(Tag, $"PadChanged pad={pad} card={s.card?.Cid ?? "null"} audioId={s.card?.AudioId ?? "null"} parts={string.Join(",", s.parts)}");
+            dirRef.OnSlot(pad, s.card, s.parts, s.silenced);
+            Log.Info(Tag, $"OnSlot done: beat={mixRef.BeatPosition:F2} bpm={mixRef.PlayBpm:F1} empty={mixRef.IsEmpty} tr={mixRef.IsTransitioning}");
+        };
+        _table.Music += cmd =>
+        {
+            if (cmd == "freestyle_button") dirRef.RandomTransition();
+            else if (cmd == "party_round") dirRef.RandomTransition("round_trans");
+            else if (cmd == "lanes_finale") dirRef.Finale = true;
+            else if (cmd is "lanes_start" or "lanes_end") dirRef.Finale = false;
+            else if (cmd.StartsWith("sfx:")) dirRef.PlaySfx(cmd[4..]);
+            else if (cmd.StartsWith("keysfx:")) dirRef.KeySfx(cmd[7..]);
+            else if (cmd.StartsWith("score:")) dirRef.QueueScore(int.Parse(cmd[6..], CultureInfo.InvariantCulture));
+            else if (cmd.StartsWith("wheel_spin:")) dirRef.WheelSpin(double.Parse(cmd[11..], CultureInfo.InvariantCulture));
+            else if (cmd == "wheel_up") dirRef.WheelUp();
+            else if (cmd == "wheel_down") dirRef.WheelDown();
+            else if (cmd == "wheel_stop") dirRef.WheelStop();
+        };
+
+        _audioCts?.Cancel();
+        _audioCts = new CancellationTokenSource();
+        var ct = _audioCts.Token;
+        _ = Task.Run(() => RunAudioLoopAsync(mixRef, ct), ct);
+    }
+    catch (Exception ex)
+    {
+        Log.Warn(Tag, $"Audio init failed: {ex.Message}");
+    }
+}
+
+private static async Task RunAudioLoopAsync(MixEngine mix, CancellationToken ct)
+{
+    const int framesPerChunk = 512;
+    const int sampleCount = framesPerChunk * 2;
+    int minBytes = AudioTrack.GetMinBufferSize(
+        mix.SampleRate,
+        ChannelOut.Stereo,
+        global::Android.Media.Encoding.Pcm16bit);
+    int bufBytes = Math.Max(minBytes, sampleCount * sizeof(short) * 2);
+
+    var attrs = new AudioAttributes.Builder()
+        .SetUsage(AudioUsageKind.Game)!
+        .SetContentType(AudioContentType.Music)!
+        .Build()!;
+    var format = new AudioFormat.Builder()
+        .SetSampleRate(mix.SampleRate)!
+        .SetChannelMask(ChannelOut.Stereo)!
+        .SetEncoding(global::Android.Media.Encoding.Pcm16bit)!
+        .Build()!;
+
+    using var track = new AudioTrack.Builder()
+        .SetAudioAttributes(attrs)!
+        .SetAudioFormat(format)!
+        .SetBufferSizeInBytes(bufBytes)!
+        .SetTransferMode(AudioTrackMode.Stream)!
+        .Build()!;
+
+    mix.OutputLatency = (double)bufBytes / (mix.SampleRate * sizeof(short) * 2);
+    track.Play();
+    Log.Info(Tag, $"AudioTrack started rate={mix.SampleRate} bufBytes={bufBytes} state={track.State} playState={track.PlayState}");
+
+    var floatBuf = new float[sampleCount];
+    var pcmBuf = new short[sampleCount];
+    bool loggedNonZero = false;
+
+    while (!ct.IsCancellationRequested)
+    {
+        try
+        {
+            mix.Read(floatBuf, 0, sampleCount);
+            float maxAmp = 0;
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float v = Math.Clamp(floatBuf[i], -1f, 1f);
+                float abs = Math.Abs(v);
+                if (abs > maxAmp) maxAmp = abs;
+                pcmBuf[i] = (short)(v * short.MaxValue);
+            }
+            if (!loggedNonZero && maxAmp > 0.001f)
+            {
+                loggedNonZero = true;
+                Log.Info(Tag, $"Audio rendering non-zero samples maxAmp={maxAmp:F3} playState={track.PlayState}");
+            }
+            int written = track.Write(pcmBuf, 0, sampleCount);
+            if (written < 0)
+            {
+                Log.Warn(Tag, $"AudioTrack.Write returned {written}");
+                await Task.Delay(50, ct);
+            }
+        }
+        catch (global::System.OperationCanceledException) { break; }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"Audio loop error: {ex.Message}");
+            try { await Task.Delay(50, ct); } catch { break; }
+        }
+    }
+
+    try { track.Stop(); } catch { }
+}
+
+private void InitBluetooth()
+{
+    _board = new AndroidDropMixBoard(this);
+    _board.StateChanged += st => { _boardStatus.State = st; _table?.Touch(); };
+    _board.Connected += name =>
+    {
+        _boardStatus.Name = name;
+        _boardStatus.State = "connected";
+        _table?.Touch();
+
+        _lightsCts?.Cancel();
+        _lightsCts = new CancellationTokenSource();
+        if (_table != null)
+        {
+            var meterDir = Path.Combine(_root, "assets_raw", "meters");
+            var lights = new AndroidBoardLights(_board, _table, _mix, meterDir);
+            _ = Task.Run(() => lights.RunAsync(_lightsCts.Token));
+        }
+    };
+    _board.Disconnected += () =>
+    {
+        _lightsCts?.Cancel();
+        _boardStatus.State = "lost";
+        _table?.Touch();
+    };
+    _board.CardChanged += e =>
+    {
+        if (_db == null || _table == null) return;
+        var card = _db.Resolve(e.Cti);
+        if (card == null)
+        {
+            lock (_unknownCards)
+            {
+                if (!_unknownCards.TryGetValue(e.Cti.Value, out card))
+                    _unknownCards[e.Cti.Value] = card = new Card { Cid = $"unknown_{e.Cti.Value}", Cti = e.Cti.Value, Name = "Unknown card" };
+            }
+        }
+        _table.BoardCard((int)e.Slot, card, e.Added);
+    };
+    _board.DropMixButtonPressed += () => _table?.Button(null);
+
+    var perms = new[]
+    {
+        global::Android.Manifest.Permission.BluetoothScan,
+        global::Android.Manifest.Permission.BluetoothConnect
+    };
+    if (perms.All(p => CheckSelfPermission(p) == Permission.Granted))
+        _board.StartScan();
+    else
+        RequestPermissions(perms, BtPermRequest);
+}
+
+public override void OnRequestPermissionsResult(int requestCode, string[] permissions, Permission[] grantResults)
+{
+    base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+    if (requestCode == BtPermRequest && grantResults.Length > 0 && grantResults.All(r => r == Permission.Granted))
+        _board?.StartScan();
+}
+
+private void InitGame()
+{
+    var dataDir = Path.Combine(_root, "data");
+    _db = CardDatabase.LoadCsv(Path.Combine(dataDir, "cards.csv"));
+    _table = new Table(_db.Cards);
+    Loc.Load(dataDir);
+    GameTables.Load(dataDir);
+    GameTables.Localize = k => Loc.Get(k);
+    Views.Print = DeckCatalog.LoadPrintInfo(dataDir);
+    Views.BoardState = () => _boardStatus;
+    _table.SetMode("freestyle", new Dictionary<string, string>
+    {
+        ["hand"] = "5",
+        ["leaderboard"] = Path.Combine(dataDir, "lanes", "lanes_leaderboard.json"),
+        ["partyData"] = Path.Combine(dataDir, "party"),
+        ["lanesData"] = Path.Combine(dataDir, "lanes"),
+        ["mixgridData"] = Path.Combine(dataDir, "mixgrid")
+    });
+}
+
+private void StartLocalServer()
+{
+    _server = new HttpListener();
+    _server.Prefixes.Add("http://127.0.0.1:5050/");
+    _server.Start();
+
+    Task.Run(async () =>
+    {
+        while (_server.IsListening)
+        {
+            try
+            {
+                var ctx = await _server.GetContextAsync();
+                _ = Task.Run(() => HandleRequestAsync(ctx));
+            }
+            catch { }
+        }
+    });
+}
+
+private async Task HandleRequestAsync(HttpListenerContext ctx)
+{
+    try
+    {
+        var path = (ctx.Request.Url?.AbsolutePath ?? "/").TrimStart('/');
+        if (string.IsNullOrEmpty(path)) path = "table.html";
+
+        if (path.Equals("api/watch", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Response.ContentType = "text/event-stream";
+            ctx.Response.Headers["Cache-Control"] = "no-cache";
+            long sent = -1;
+            var lastBeat = DateTime.UtcNow;
+            while (_server?.IsListening == true)
+            {
+                if (_table != null && _table.Version != sent)
+                {
+                    var snap = _table.Snap();
+                    sent = snap.Version;
+                    var payload = $"event: state\ndata: {JsonSerializer.Serialize(Views.Of(snap), JsonOpts)}\n\n";
+                    var bytes = global::System.Text.Encoding.UTF8.GetBytes(payload);
+                    await ctx.Response.OutputStream.WriteAsync(bytes);
+                    await ctx.Response.OutputStream.FlushAsync();
+                    lastBeat = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - lastBeat > TimeSpan.FromSeconds(10))
+                {
+                    var ping = global::System.Text.Encoding.UTF8.GetBytes(": ping\n\n");
+                    await ctx.Response.OutputStream.WriteAsync(ping);
+                    await ctx.Response.OutputStream.FlushAsync();
+                    lastBeat = DateTime.UtcNow;
+                }
+                await Task.Delay(100);
+            }
+            return;
+        }
+
+        if (path.Equals("api/levels", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Response.ContentType = "text/event-stream";
+            ctx.Response.Headers["Cache-Control"] = "no-cache";
+            while (_server?.IsListening == true)
+            {
+                var ping = global::System.Text.Encoding.UTF8.GetBytes(": no audio\n\n");
+                await ctx.Response.OutputStream.WriteAsync(ping);
+                await ctx.Response.OutputStream.FlushAsync();
+                await Task.Delay(5000);
+            }
+            return;
+        }
+
+        if (path.Equals("api/info", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteJsonAsync(ctx, new { joinUrls = new[] { "http://127.0.0.1:5050/" }, port = 5050, board = true });
+            return;
+        }
+
+        if (path.Equals("api/board/retry", StringComparison.OrdinalIgnoreCase))
+        {
+            _boardStatus.State = "searching";
+            _table?.Touch();
+            _board?.StartScan();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        if (path.StartsWith("ui/", StringComparison.OrdinalIgnoreCase))
+        {
+            var safe = Path.GetFileNameWithoutExtension(path["ui/".Length..]);
+            var uiDir = Path.Combine(_root, "assets_raw");
+            var file = new[]
+            {
+                Path.Combine(uiDir, safe + ".png"),
+                Path.Combine(uiDir, "obb_ui", safe + ".png"),
+                Path.Combine(uiDir, "obb_ui", safe + " .png")
+            }.FirstOrDefault(File.Exists);
+
+            if (file != null) { await WriteFileAsync(ctx, file, "image/png"); return; }
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
+            return;
+        }
+
+        if (path.StartsWith("art/", StringComparison.OrdinalIgnoreCase))
+        {
+            var safe = Path.GetFileNameWithoutExtension(path["art/".Length..]);
+            var jpg = Path.Combine(_root, "cardassets", "card_thumb", safe + ".jpg");
+            var png = Path.Combine(_root, "cardassets", "card_png", safe + ".png");
+            if (File.Exists(jpg)) { await WriteFileAsync(ctx, jpg, "image/jpeg"); return; }
+            if (File.Exists(png)) { await WriteFileAsync(ctx, png, "image/png"); return; }
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
+            return;
+        }
+
+        if (path.StartsWith("font/", StringComparison.OrdinalIgnoreCase))
+        {
+            var safe = Path.GetFileName(path["font/".Length..]);
+            var file = Path.Combine(_root, "assets_raw", "fonts", safe);
+            if (File.Exists(file)) { await WriteFileAsync(ctx, file, "font/ttf"); return; }
+            ctx.Response.StatusCode = 404;
+            ctx.Response.Close();
+            return;
+        }
+
+        if (path.StartsWith("api/", StringComparison.OrdinalIgnoreCase))
+        {
+            await WriteJsonAsync(ctx, new { });
+            return;
+        }
+
+        try
+        {
+            using var stream = Assets!.Open("wwwroot/" + path);
+            ctx.Response.ContentType = Path.GetExtension(path).ToLowerInvariant() switch
+            {
+                ".html" => "text/html",
+                ".css" => "text/css",
+                ".js" => "application/javascript",
+                ".png" => "image/png",
+                ".svg" => "image/svg+xml",
+                ".json" => "application/json",
+                _ => "application/octet-stream"
+            };
+            await stream.CopyToAsync(ctx.Response.OutputStream);
+        }
+        catch { ctx.Response.StatusCode = 404; }
+        ctx.Response.Close();
+    }
+    catch { try { ctx.Response.Close(); } catch { } }
+}
+
+private static async Task WriteJsonAsync(HttpListenerContext ctx, object data)
+{
+    var bytes = global::System.Text.Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data, JsonOpts));
+    ctx.Response.ContentType = "application/json";
+    ctx.Response.ContentLength64 = bytes.Length;
+    await ctx.Response.OutputStream.WriteAsync(bytes);
+    ctx.Response.Close();
+}
+
+private static async Task WriteFileAsync(HttpListenerContext ctx, string file, string contentType)
+{
+    ctx.Response.ContentType = contentType;
+    using var fs = File.OpenRead(file);
+    ctx.Response.ContentLength64 = fs.Length;
+    await fs.CopyToAsync(ctx.Response.OutputStream);
+    ctx.Response.Close();
+}
+
+protected override void OnDestroy()
+{
+    _audioCts?.Cancel();
+    _lightsCts?.Cancel();
+    _board?.Dispose();
+    _server?.Stop();
+    base.OnDestroy();
+}
+
+private sealed class BoardStatus
+{
+    public bool Enabled { get; set; }
+    public string State { get; set; } = "searching";
+    public string? Name { get; set; }
+    public string? Firmware { get; set; }
+    public int? Battery { get; set; }
+    public double BatteryLevel { get; set; } = 1.0;
+    public bool BatteryLow { get; set; }
+    public bool BatteryCritical { get; set; }
+    public bool ForcedOff { get; set; }
+    public int[] UnknownSlots { get; set; } = Array.Empty<int>();
+}
+}

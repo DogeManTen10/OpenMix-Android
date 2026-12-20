@@ -1,0 +1,32 @@
+# Build artifacts & IDE files
+bin/
+obj/
+build/
+out-apk/
+*.user
+.vs/
+*.idsig
+
+# NEVER commit copyrighted game content, audio, art packs, or compiled APKs
+/data/
+/assets_raw/
+/audio_unpacked/
+/cardassets/
+**/openmix_content.zip
+**/card_audio/
+**/card_thumb/
+**/card_png/
+**/custom_audio/
+**/custom_art/
+**/cache/
+*.apk
+*.aab
+*.obb
+*.zip
+*.mogg
+*.ogg
+*.wav
+*.mp3
+*.flac
+*.bnk
+*.fsb

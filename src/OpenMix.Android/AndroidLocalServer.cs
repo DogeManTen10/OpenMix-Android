@@ -1,0 +1,2527 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml.Serialization;
+using Android.Content;
+using Android.Content.PM;
+using Android.Content.Res;
+using Android.OS;
+using Android.Provider;
+using Android.Util;
+using OpenMix.Audio;
+using OpenMix.Board;
+using OpenMix.Cards;
+using OpenMix.Game;
+using IOPath = System.IO.Path;
+
+namespace OpenMix.Android;
+
+internal sealed class BoardStatus
+{
+    public bool Enabled { get; set; } = true;
+    public string State { get; set; } = "searching";
+    public string? Name { get; set; }
+    public string? Firmware { get; set; }
+    public int Battery { get; set; } = -1;
+    public double BatteryLevel { get; set; } = -1;
+    public bool BatteryLow { get; set; }
+    public bool BatteryCritical { get; set; }
+    public bool ForcedOff { get; set; }
+    public int[] UnknownSlots { get; set; } = Array.Empty<int>();
+}
+
+internal sealed class AndroidLocalServer : IDisposable
+{
+    private const string Tag = "OpenMixWeb";
+    public const int Port = 5050;
+
+    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private readonly Context _context;
+    private readonly AssetManager _assets;
+    private readonly string _root;
+    private readonly string _dataDir;
+    private readonly string _thumbDir;
+    private readonly string _pngDir;
+    private readonly string _uiDir;
+    private readonly string _audioDir;
+    private readonly string _customArtDir;
+    private readonly string _customAudioDir;
+    private readonly string _lanesData;
+    private readonly string _lanesBoard;
+    private readonly string _partyData;
+    private readonly string _mixgridData;
+    private readonly string _decksFile;
+    private readonly string _prefsFile;
+    private readonly string _settingsFile;
+    private readonly string _walkOfferFile;
+
+    private readonly CardDatabase _db;
+    private readonly DeckCatalog _decks;
+    private readonly Table _table;
+    private readonly MixEngine? _mix;
+    private readonly MixDirector? _director;
+    private readonly VuMeters? _vu;
+    private readonly CardCollection _collection;
+    private readonly MixStore _mixes;
+    private readonly BadgeStore _badges;
+    private readonly ClaimState _claim;
+    private readonly WalkthroughRunner _walkthrough;
+    private readonly CardRemapStore _remaps;
+    private readonly BoardStatus _boardStatus;
+    private readonly List<(int Slot, Card Card)> _boardOn;
+    private readonly Func<AndroidDropMixBoard?> _getBoard;
+    private readonly Action _triggerBoardRetry;
+
+    private readonly Dictionary<string, Dictionary<string, string>> _modePrefs = new(StringComparer.OrdinalIgnoreCase);
+    private readonly long[] _padOrder = new long[5];
+    private long _padSeq;
+    private Card? _lastPlayedCard;
+    private double[]? _mixVolumesBefore;
+    private int _exporting;
+    private readonly List<int> _liveFxIds = new();
+    private readonly object _liveFxLock = new();
+    private string _activeFxName = "";
+    private double _wearVolBeforeMute = 1.0;
+    private UdpClient? _udpDiscovery;
+    public const int DiscoveryPort = 5051;
+
+    // Settings state
+    private double _musicVol = 1.0, _fxVol = 1.0, _crowdVol = 1.0;
+    private bool _reminders = true;
+    private string _language = "en";
+    private bool _digitalCards; // OFF by default — user toggles in Settings
+    private string _bgColor = "#000000";
+    private bool _bgUseM3;
+    private double _cardBoxScale = 1.0;
+    private int _cardBoxHeight = 333;
+    private string _appIcon = "default";
+    private bool _haptics = true;
+    private bool _keepAwake = true;
+    private bool _batteryNotif = true;
+    private double _vocalBoostDb = 2.0;
+
+    private static readonly (string Id, string Name, string Alias)[] AppIcons =
+    {
+        ("default",         "Classic Dark",    "com.DogeManTen.OpenMixAndroid.IconDefault"),
+        ("classic_dm",      "Classic DropMix", "com.DogeManTen.OpenMixAndroid.IconClassicDm"),
+        ("classic_dm_dark", "DropMix Dark",    "com.DogeManTen.OpenMixAndroid.IconClassicDmDark"),
+        ("og_white",        "OG White",        "com.DogeManTen.OpenMixAndroid.IconOgWhite"),
+        ("wild_prism",      "Wild Prism",      "com.DogeManTen.OpenMixAndroid.IconWildPrism"),
+        ("holo_chrome",     "Holo Foil",       "com.DogeManTen.OpenMixAndroid.IconHoloChrome"),
+        ("retro_cassette",  "Tape Deck",       "com.DogeManTen.OpenMixAndroid.IconRetroCassette"),
+        ("neon_synth",      "Synthwave",       "com.DogeManTen.OpenMixAndroid.IconNeonSynth"),
+        ("gold_vinyl",      "Gold Vinyl",      "com.DogeManTen.OpenMixAndroid.IconGoldVinyl"),
+        ("royal_violet",    "Showdown",        "com.DogeManTen.OpenMixAndroid.IconRoyalViolet"),
+        ("sunset_heat",     "Sunset Heat",     "com.DogeManTen.OpenMixAndroid.IconSunsetHeat"),
+        ("ocean_bass",      "Deep Bass",       "com.DogeManTen.OpenMixAndroid.IconOceanBass"),
+        ("overdrive_red",   "Overdrive",       "com.DogeManTen.OpenMixAndroid.IconOverdriveRed"),
+        ("acid_lime",       "Acid Club",       "com.DogeManTen.OpenMixAndroid.IconAcidLime"),
+        ("mint_studio",     "Studio Mint",     "com.DogeManTen.OpenMixAndroid.IconMintStudio"),
+        ("cyber_mono",      "Cyber Noir",      "com.DogeManTen.OpenMixAndroid.IconCyberMono"),
+    };
+
+    public volatile bool DeckBuilderOpen;
+    public volatile bool ClaimOpen;
+    public volatile bool RemapperOpen;
+
+    private HttpListener? _server;
+    private CancellationTokenSource? _cts;
+
+    public AndroidLocalServer(
+        Context context,
+        AssetManager assets,
+        string root,
+        CardDatabase db,
+        DeckCatalog decks,
+        Table table,
+        MixEngine? mix,
+        MixDirector? director,
+        VuMeters? vu,
+        CardCollection collection,
+        MixStore mixes,
+        BadgeStore badges,
+        ClaimState claim,
+        WalkthroughRunner walkthrough,
+        CardRemapStore remaps,
+        BoardStatus boardStatus,
+        List<(int Slot, Card Card)> boardOn,
+        Func<AndroidDropMixBoard?> getBoard,
+        Action triggerBoardRetry)
+    {
+        _context = context;
+        _assets = assets;
+        _root = root;
+        _dataDir = IOPath.Combine(root, "data");
+        _thumbDir = IOPath.Combine(root, "cardassets", "card_thumb");
+        _pngDir = IOPath.Combine(root, "cardassets", "card_png");
+        _uiDir = IOPath.Combine(root, "assets_raw");
+        _audioDir = IOPath.Combine(root, "audio_unpacked");
+        _customArtDir = IOPath.Combine(root, "custom_art");
+        _customAudioDir = IOPath.Combine(root, "custom_audio");
+        _lanesData = IOPath.Combine(_dataDir, "lanes");
+        _lanesBoard = IOPath.Combine(_lanesData, "lanes_leaderboard.json");
+        _partyData = IOPath.Combine(_dataDir, "party");
+        _mixgridData = IOPath.Combine(_dataDir, "mixgrid");
+        _decksFile = IOPath.Combine(_dataDir, "decks.json");
+        _prefsFile = IOPath.Combine(_dataDir, "mode_prefs.json");
+        _settingsFile = IOPath.Combine(_dataDir, "settings.json");
+        _walkOfferFile = IOPath.Combine(_dataDir, "walkthrough_offered");
+
+        _db = db;
+        _decks = decks;
+        _table = table;
+        _mix = mix;
+        _director = director;
+        _vu = vu;
+        _collection = collection;
+        _mixes = mixes;
+        _badges = badges;
+        _claim = claim;
+        _walkthrough = walkthrough;
+        _remaps = remaps;
+        _boardStatus = boardStatus;
+        _boardOn = boardOn;
+        _getBoard = getBoard;
+        _triggerBoardRetry = triggerBoardRetry;
+
+        LoadSettings();
+        LoadModePrefs();
+
+        _table.PadChanged += (pad, c) =>
+        {
+            if (c != null && pad is >= 0 and < 5)
+            {
+                _padOrder[pad] = Interlocked.Increment(ref _padSeq);
+                _lastPlayedCard = c;
+            }
+        };
+    }
+
+    public void RestoreMixVolumesIfNeeded()
+    {
+        if (_table.Mode.Id != "mixplay" && _mixVolumesBefore != null && _director != null)
+        {
+            for (int i = 0; i < 5; i++) _director.SetSlotVolume(i, _mixVolumesBefore[i]);
+            _mixVolumesBefore = null;
+        }
+    }
+
+    public void Start()
+    {
+        _cts = new CancellationTokenSource();
+        _server = new HttpListener();
+        try
+        {
+            _server.Prefixes.Add($"http://+:{Port}/");
+            _server.Start();
+            Log.Info(Tag, $"HTTP server listening on http://+:{Port}/");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"Wildcard bind failed ({ex.Message}), falling back to 127.0.0.1");
+            _server = new HttpListener();
+            _server.Prefixes.Add($"http://127.0.0.1:{Port}/");
+            _server.Start();
+            Log.Info(Tag, $"HTTP server listening on http://127.0.0.1:{Port}/");
+        }
+
+        var ct = _cts.Token;
+        _ = Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested && _server?.IsListening == true)
+            {
+                try
+                {
+                    var ctx = await _server.GetContextAsync();
+                    _ = Task.Run(() => HandleRequestAsync(ctx, ct), ct);
+                }
+                catch (ObjectDisposedException) { break; }
+                catch (HttpListenerException) { break; }
+                catch (Exception ex) { Log.Warn(Tag, $"Accept error: {ex.Message}"); }
+            }
+        }, ct);
+
+        // Background UDP auto-discovery responder for Wear OS companion app (port 5051)
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                _udpDiscovery = new UdpClient(DiscoveryPort) { EnableBroadcast = true };
+                Log.Info(Tag, $"Wear discovery responder listening on UDP :{DiscoveryPort}");
+                while (!ct.IsCancellationRequested)
+                {
+                    var res = await _udpDiscovery.ReceiveAsync(ct);
+                    var msg = Encoding.UTF8.GetString(res.Buffer).Trim();
+                    if (msg.StartsWith("OPENMIX_DISCOVER", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var ip = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
+                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, port = Port, mode = _table.Mode.Id });
+                        await _udpDiscovery.SendAsync(reply, reply.Length, res.RemoteEndPoint);
+                    }
+                }
+            }
+            catch (System.OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { Log.Warn(Tag, $"Wear discovery error: {ex.Message}"); }
+        }, ct);
+
+        // Background UID poller when Add to Collection screen is open
+        _ = Task.Run(async () =>
+        {
+            var last = DateTime.MinValue;
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(250, ct); } catch { break; }
+                if (!ClaimOpen || _claim.Busy) { last = DateTime.MinValue; continue; }
+                if (!_claim.Dirty && DateTime.UtcNow - last < TimeSpan.FromSeconds(4)) continue;
+                _claim.Dirty = false;
+                last = DateTime.UtcNow;
+                try
+                {
+                    var uids = await ReadBoardUidsAsync(ct);
+                    _claim.Set(uids, _collection);
+                    _table.Touch();
+                }
+                catch (Exception ex)
+                {
+                    Log.Warn(Tag, $"UID read failed: {ex.Message}");
+                    _claim.Dirty = true;
+                }
+            }
+        }, ct);
+    }
+
+    private void LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(_settingsFile))
+            {
+                using var sd = JsonDocument.Parse(File.ReadAllText(_settingsFile));
+                var r = sd.RootElement;
+                if (r.TryGetProperty("music", out var mv)) _musicVol = Math.Clamp(mv.GetDouble(), 0, 1);
+                if (r.TryGetProperty("effects", out var ev)) _fxVol = Math.Clamp(ev.GetDouble(), 0, 1);
+                if (r.TryGetProperty("crowd", out var cv)) _crowdVol = Math.Clamp(cv.GetDouble(), 0, 1);
+                if (r.TryGetProperty("reminders", out var rv)) _reminders = rv.GetBoolean();
+                if (r.TryGetProperty("language", out var lv)) _language = lv.GetString() ?? "en";
+                if (r.TryGetProperty("digitalCards", out var dv)) _digitalCards = dv.GetBoolean();
+                if (r.TryGetProperty("bgColor", out var bgv) && bgv.GetString() is string bgs && bgs.StartsWith("#")) _bgColor = bgs;
+                if (r.TryGetProperty("bgUseM3", out var m3v)) _bgUseM3 = m3v.GetBoolean();
+                if (r.TryGetProperty("cardBoxScale", out var cbs)) _cardBoxScale = Math.Clamp(cbs.GetDouble(), 0.78, 1.12);
+                if (r.TryGetProperty("cardBoxHeight", out var cbh)) _cardBoxHeight = Math.Clamp(cbh.GetInt32(), 250, 520);
+                if (r.TryGetProperty("appIcon", out var aiv) && aiv.GetString() is string ais && AppIcons.Any(x => x.Id == ais)) _appIcon = ais;
+                if (r.TryGetProperty("haptics", out var hv)) _haptics = hv.GetBoolean();
+                if (r.TryGetProperty("keepAwake", out var kav)) _keepAwake = kav.GetBoolean();
+                if (r.TryGetProperty("batteryNotif", out var bnv)) _batteryNotif = bnv.GetBoolean();
+                if (r.TryGetProperty("vocalBoostDb", out var vbv)) _vocalBoostDb = Math.Clamp(vbv.GetDouble(), 0, 9);
+            }
+        }
+        catch { }
+        DetectActiveAppIcon();
+        ApplySettings();
+    }
+
+    private void DetectActiveAppIcon()
+    {
+        try
+        {
+            var pm = _context.PackageManager;
+            var pkg = _context.PackageName;
+            if (pm == null || string.IsNullOrEmpty(pkg)) return;
+            foreach (var ic in AppIcons)
+            {
+                var st = pm.GetComponentEnabledSetting(new ComponentName(pkg, ic.Alias));
+                if (st == ComponentEnabledState.Enabled) { _appIcon = ic.Id; return; }
+            }
+        }
+        catch { }
+    }
+
+    private void ApplyAppIcon(string iconId)
+    {
+        var chosen = AppIcons.FirstOrDefault(x => x.Id.Equals(iconId, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrEmpty(chosen.Id)) return;
+        _appIcon = chosen.Id;
+        try
+        {
+            var pm = _context.PackageManager;
+            var pkg = _context.PackageName;
+            if (pm == null || string.IsNullOrEmpty(pkg)) return;
+            // Enable the newly chosen launcher alias FIRST so the launcher never loses the app entry
+            pm.SetComponentEnabledSetting(
+                new ComponentName(pkg, chosen.Alias),
+                ComponentEnabledState.Enabled,
+                ComponentEnableOption.DontKillApp);
+            foreach (var ic in AppIcons)
+            {
+                if (ic.Id == chosen.Id) continue;
+                pm.SetComponentEnabledSetting(
+                    new ComponentName(pkg, ic.Alias),
+                    ComponentEnabledState.Disabled,
+                    ComponentEnableOption.DontKillApp);
+            }
+            Log.Info(Tag, $"Switched launcher icon to {chosen.Id} ({chosen.Alias})");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"Failed switching launcher icon: {ex.Message}");
+        }
+    }
+
+    private void ApplyLiveFxPad(string? fx)
+    {
+        if (_mix == null) return;
+        lock (_liveFxLock)
+        {
+            foreach (var id in _liveFxIds) _mix.RemoveSlotEffect(id);
+            _liveFxIds.Clear();
+            SlotFxParams? p = (fx ?? "").ToLowerInvariant() switch
+            {
+                "filter" => new SlotFxParams(LowPass: (620, 1.9)),
+                "crush"  => new SlotFxParams(Crush: (6, 8, 0.85)),
+                "echo"   => new SlotFxParams(Delay: (0.75, 0.82, 0.56, 0.52)),
+                "wah"    => new SlotFxParams(Wah: (260, 2600, 1.4, 2.8, 2.0, 0.5)),
+                _        => null,
+            };
+            if (p != null)
+            {
+                for (int s = 0; s < 5; s++)
+                    _liveFxIds.Add(_mix.AddSlotEffect(s, p));
+                _activeFxName = (fx ?? "").ToLowerInvariant();
+            }
+            else
+            {
+                _activeFxName = "";
+            }
+        }
+    }
+
+    private void ApplySettings()
+    {
+        if (_mix != null)
+        {
+            _mix.MusicGain = (float)(_musicVol * _musicVol);
+            _mix.VocalBoostGain = (float)Math.Pow(10.0, _vocalBoostDb / 20.0);
+        }
+        Loc.Language = _language;
+        if (_director != null)
+        {
+            _director.SfxGain = 0.6 * _fxVol * _fxVol;
+            _director.CrowdGain = _crowdVol * _crowdVol;
+        }
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            File.WriteAllText(_settingsFile, JsonSerializer.Serialize(new
+            {
+                music = _musicVol,
+                effects = _fxVol,
+                crowd = _crowdVol,
+                reminders = _reminders,
+                language = _language,
+                digitalCards = _digitalCards,
+                bgColor = _bgColor,
+                bgUseM3 = _bgUseM3,
+                cardBoxScale = _cardBoxScale,
+                cardBoxHeight = _cardBoxHeight,
+                appIcon = _appIcon,
+                haptics = _haptics,
+                keepAwake = _keepAwake,
+                batteryNotif = _batteryNotif,
+                vocalBoostDb = _vocalBoostDb,
+            }));
+        }
+        catch { }
+    }
+
+    private string GetM3Color()
+    {
+        try
+        {
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.S)
+            {
+                int raw = _context.GetColor(global::Android.Resource.Color.SystemAccent1800);
+                int r = (int)(((raw >> 16) & 0xFF) * 0.72);
+                int g = (int)(((raw >> 8) & 0xFF) * 0.72);
+                int b = (int)((raw & 0xFF) * 0.72);
+                return $"#{r:X2}{g:X2}{b:X2}";
+            }
+        }
+        catch { }
+        return "#141024";
+    }
+
+    private object SettingsView() => new
+    {
+        music = _musicVol,
+        effects = _fxVol,
+        crowd = _crowdVol,
+        reminders = _reminders,
+        language = _language,
+        digitalCards = _digitalCards,
+        bgColor = _bgColor,
+        bgUseM3 = _bgUseM3,
+        m3Color = GetM3Color(),
+        cardBoxScale = _cardBoxScale,
+        cardBoxHeight = _cardBoxHeight,
+        appIcon = _appIcon,
+        haptics = _haptics,
+        keepAwake = _keepAwake,
+        batteryNotif = _batteryNotif,
+        vocalBoostDb = _vocalBoostDb,
+        appIcons = AppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
+        remapCount = _remaps.Count,
+        languages = Loc.Languages.ToArray(),
+        audio = _mix != null,
+        board = _boardStatus.Enabled,
+        version = "OpenMix Android 1.0 (unofficial; plays content imported from DropMix 1.9.0)",
+    };
+
+    private void LoadModePrefs()
+    {
+        try
+        {
+            if (File.Exists(_prefsFile))
+            {
+                var d = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(File.ReadAllText(_prefsFile));
+                if (d != null)
+                    foreach (var kv in d) _modePrefs[kv.Key] = kv.Value;
+            }
+        }
+        catch { }
+    }
+
+    private void RememberPref(string mode, string key, string value)
+    {
+        if (!_modePrefs.TryGetValue(mode, out var d)) _modePrefs[mode] = d = new();
+        d[key] = value;
+        try { File.WriteAllText(_prefsFile, JsonSerializer.Serialize(_modePrefs)); } catch { }
+    }
+
+    private async Task HandleRequestAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        try
+        {
+            var rawPath = ctx.Request.Url?.AbsolutePath ?? "/";
+            var path = Uri.UnescapeDataString(rawPath).TrimStart('/');
+            var method = ctx.Request.HttpMethod.ToUpperInvariant();
+
+            // ---- SSE Streams ----
+            if (method == "GET" && path.Equals("api/watch", StringComparison.OrdinalIgnoreCase))
+            {
+                await HandleWatchSseAsync(ctx, ct);
+                return;
+            }
+            if (method == "GET" && path.Equals("api/levels", StringComparison.OrdinalIgnoreCase))
+            {
+                await HandleLevelsSseAsync(ctx, ct);
+                return;
+            }
+            if (method == "GET" && path.Equals("api/stream", StringComparison.OrdinalIgnoreCase))
+            {
+                await HandlePlayerStreamSseAsync(ctx, ct);
+                return;
+            }
+
+            // ---- Static ripped art / UI / fonts ----
+            if (method == "GET" && path.StartsWith("ui/", StringComparison.OrdinalIgnoreCase))
+            {
+                await ServeUiAssetAsync(ctx, path["ui/".Length..]);
+                return;
+            }
+            if (method == "GET" && path.StartsWith("art/", StringComparison.OrdinalIgnoreCase))
+            {
+                await ServeCardArtAsync(ctx, path["art/".Length..]);
+                return;
+            }
+            if (method == "GET" && path.StartsWith("font/", StringComparison.OrdinalIgnoreCase))
+            {
+                await ServeFontAsync(ctx, path["font/".Length..]);
+                return;
+            }
+
+            // ---- API routes ----
+            if (path.StartsWith("api/", StringComparison.OrdinalIgnoreCase))
+            {
+                await HandleApiAsync(ctx, method, path[4..], ct);
+                return;
+            }
+
+            // ---- Static web assets from APK Assets/wwwroot/ ----
+            if (string.IsNullOrEmpty(path)) path = "index.html";
+            await ServeWwwAssetAsync(ctx, path);
+        }
+        catch (Exception ex)
+        {
+            if (ex is not IOException and not ObjectDisposedException and not HttpListenerException and not System.OperationCanceledException)
+                Log.Warn(Tag, $"Request error {ctx.Request.Url?.AbsolutePath}: {ex.Message}");
+            try { ctx.Response.Close(); } catch { }
+        }
+    }
+
+    // ==================== SSE Handlers ====================
+
+    private async Task HandleWatchSseAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        ctx.Response.ContentType = "text/event-stream; charset=utf-8";
+        ctx.Response.Headers["Cache-Control"] = "no-cache";
+        ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        long sent = -1;
+        var lastBeat = DateTime.UtcNow;
+        try
+        {
+            while (!ct.IsCancellationRequested && _server?.IsListening == true)
+            {
+                if (_table.Version != sent)
+                {
+                    var snap = _table.Snap();
+                    sent = snap.Version;
+                    var payload = $"event: state\ndata: {JsonSerializer.Serialize(Views.Of(snap), JsonOpts)}\n\n";
+                    var bytes = Encoding.UTF8.GetBytes(payload);
+                    await ctx.Response.OutputStream.WriteAsync(bytes, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                    lastBeat = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - lastBeat > TimeSpan.FromSeconds(10))
+                {
+                    var ping = Encoding.UTF8.GetBytes(": ping\n\n");
+                    await ctx.Response.OutputStream.WriteAsync(ping, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                    lastBeat = DateTime.UtcNow;
+                }
+                await Task.Delay(50, ct);
+            }
+        }
+        catch { }
+        finally { try { ctx.Response.Close(); } catch { } }
+    }
+
+    private async Task HandleLevelsSseAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        ctx.Response.ContentType = "text/event-stream; charset=utf-8";
+        ctx.Response.Headers["Cache-Control"] = "no-cache";
+        ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        try
+        {
+            while (!ct.IsCancellationRequested && _server?.IsListening == true)
+            {
+                string msg = _vu != null
+                    ? $"data: {JsonSerializer.Serialize(_vu.Now(), JsonOpts)}\n\n"
+                    : ": no audio\n\n";
+                var bytes = Encoding.UTF8.GetBytes(msg);
+                await ctx.Response.OutputStream.WriteAsync(bytes, ct);
+                await ctx.Response.OutputStream.FlushAsync(ct);
+                await Task.Delay(_vu != null ? 33 : 5000, ct);
+            }
+        }
+        catch { }
+        finally { try { ctx.Response.Close(); } catch { } }
+    }
+
+    private async Task HandlePlayerStreamSseAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        ctx.Response.ContentType = "text/event-stream; charset=utf-8";
+        ctx.Response.Headers["Cache-Control"] = "no-cache";
+        ctx.Response.Headers["X-Accel-Buffering"] = "no";
+        var token = ctx.Request.QueryString["token"] ?? "";
+
+        if (!_table.Connect(token))
+        {
+            var kicked = Encoding.UTF8.GetBytes("event: kicked\ndata: {}\n\n");
+            try
+            {
+                await ctx.Response.OutputStream.WriteAsync(kicked, ct);
+                await ctx.Response.OutputStream.FlushAsync(ct);
+            }
+            catch { }
+            try { ctx.Response.Close(); } catch { }
+            return;
+        }
+
+        try
+        {
+            long sent = -1;
+            var lastBeat = DateTime.UtcNow;
+            while (!ct.IsCancellationRequested && _server?.IsListening == true)
+            {
+                if (_table.ByToken(token) == null)
+                {
+                    var kicked = Encoding.UTF8.GetBytes("event: kicked\ndata: {}\n\n");
+                    await ctx.Response.OutputStream.WriteAsync(kicked, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                    break;
+                }
+                if (_table.Version != sent)
+                {
+                    var snap = _table.Snap(token);
+                    sent = snap.Version;
+                    var payload = $"event: state\ndata: {JsonSerializer.Serialize(Views.Of(snap), JsonOpts)}\n\n";
+                    var bytes = Encoding.UTF8.GetBytes(payload);
+                    await ctx.Response.OutputStream.WriteAsync(bytes, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                    lastBeat = DateTime.UtcNow;
+                }
+                else if (DateTime.UtcNow - lastBeat > TimeSpan.FromSeconds(10))
+                {
+                    var ping = Encoding.UTF8.GetBytes(": ping\n\n");
+                    await ctx.Response.OutputStream.WriteAsync(ping, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                    lastBeat = DateTime.UtcNow;
+                }
+                await Task.Delay(80, ct);
+            }
+        }
+        catch { }
+        finally
+        {
+            _table.Disconnect(token);
+            try { ctx.Response.Close(); } catch { }
+        }
+    }
+
+    // ==================== API Router ====================
+
+    private async Task HandleApiAsync(HttpListenerContext ctx, string method, string route, CancellationToken ct)
+    {
+        var r = route.ToLowerInvariant().TrimEnd('/');
+
+        // ---- Card Audio Preview (for Collection expanded card tap-to-play) ----
+        if (method == "GET" && r == "cards/preview")
+        {
+            await HandleCardPreviewAsync(ctx, ct);
+            return;
+        }
+
+        // ---- Info & Tables & Loc & Guide & Texts ----
+        if (method == "GET" && r == "info")
+        {
+            var urls = LanAddresses().Select(ip => $"http://{ip}:{Port}/").ToArray();
+            if (urls.Length == 0) urls = new[] { $"http://127.0.0.1:{Port}/" };
+            await WriteJsonAsync(ctx, new { joinUrls = urls, port = Port, board = _boardStatus.Enabled, boardStatus = _boardStatus });
+            return;
+        }
+
+        if (method == "GET" && r == "tables")
+        {
+            await WriteJsonAsync(ctx, BuildTablesView());
+            return;
+        }
+
+        if (method == "GET" && r.StartsWith("loc/"))
+        {
+            var lang = route[4..];
+            await WriteJsonAsync(ctx, Loc.Table(lang.Equals("current", StringComparison.OrdinalIgnoreCase) ? Loc.Language : lang));
+            return;
+        }
+
+        if (method == "GET" && r == "guide")
+        {
+            var f = IOPath.Combine(_dataDir, "guide.json");
+            if (File.Exists(f)) await WriteTextAsync(ctx, File.ReadAllText(f), "application/json; charset=utf-8");
+            else await WriteStatusAsync(ctx, 404);
+            return;
+        }
+
+        if (method == "GET" && r.StartsWith("text/"))
+        {
+            var name = route[5..].ToLowerInvariant();
+            if (OpenMixTexts.Get(name) is { } own)
+            {
+                await WriteTextAsync(ctx, own, "text/plain; charset=utf-8");
+                return;
+            }
+            if (name is "credits" or "eula" or "privacy")
+            {
+                var f = IOPath.Combine(_dataDir, "text", name + ".txt");
+                if (File.Exists(f)) { await WriteTextAsync(ctx, File.ReadAllText(f), "text/plain; charset=utf-8"); return; }
+            }
+            await WriteStatusAsync(ctx, 404);
+            return;
+        }
+
+        // ---- Settings ----
+        if (method == "GET" && r == "settings")
+        {
+            await WriteJsonAsync(ctx, SettingsView());
+            return;
+        }
+        if (method == "POST" && r == "settings")
+        {
+            var req = await ReadJsonAsync<SettingsRequest>(ctx);
+            if (req != null)
+            {
+                if (req.Music is double m) _musicVol = Math.Clamp(m, 0, 1);
+                if (req.Effects is double f) _fxVol = Math.Clamp(f, 0, 1);
+                if (req.Crowd is double c) _crowdVol = Math.Clamp(c, 0, 1);
+                if (req.Reminders is bool rem) _reminders = rem;
+                if (req.DigitalCards is bool dc) _digitalCards = dc;
+                if (req.BgUseM3 is bool m3) _bgUseM3 = m3;
+                if (req.BgColor is string bgc && bgc.StartsWith("#") && bgc.Length is 4 or 7) _bgColor = bgc;
+                if (req.CardBoxScale is double cbs) _cardBoxScale = Math.Clamp(cbs, 0.78, 1.12);
+                if (req.CardBoxHeight is int cbh) _cardBoxHeight = Math.Clamp(cbh, 250, 520);
+                if (req.AppIcon is string aic && !string.Equals(aic, _appIcon, StringComparison.OrdinalIgnoreCase))
+                    ApplyAppIcon(aic);
+                if (req.Haptics is bool hap) _haptics = hap;
+                if (req.KeepAwake is bool ka) _keepAwake = ka;
+                if (req.BatteryNotif is bool bn) _batteryNotif = bn;
+                if (req.VocalBoostDb is double vb) _vocalBoostDb = Math.Clamp(vb, 0, 9);
+                if (req.Language is string lg && Loc.Languages.Contains(lg))
+                {
+                    _language = lg;
+                    _table.Touch();
+                }
+                ApplySettings();
+                SaveSettings();
+            }
+            await WriteJsonAsync(ctx, SettingsView());
+            return;
+        }
+
+        // ---- Mode / Host / Studio / Pause / Button / UI SFX ----
+        if (method == "POST" && r == "mode")
+        {
+            var req = await ReadJsonAsync<ModeRequest>(ctx) ?? new ModeRequest(null, null);
+            string modeName = (req.Mode ?? "freestyle").ToLowerInvariant();
+            var o = new Dictionary<string, string>(_modePrefs.TryGetValue(modeName, out var saved) ? saved : new Dictionary<string, string>());
+            if (req.Options != null) foreach (var kv in req.Options) o[kv.Key] = kv.Value;
+            o["leaderboard"] = _lanesBoard;
+            o["lanesData"] = _lanesData;
+            o["partyData"] = _partyData;
+            o["mixgridData"] = _mixgridData;
+            o["overdriveBoard"] = IOPath.Combine(_dataDir, "overdrive_leaderboard.json");
+            o["showdownBoard"] = IOPath.Combine(_dataDir, "showdown_leaderboard.json");
+            var res = _table.SetMode(modeName, o);
+            if (res.Ok && _walkthrough.Active) _walkthrough.Skip();
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+
+        if (method == "POST" && r == "host")
+        {
+            var req = await ReadJsonAsync<HostRequest>(ctx) ?? new HostRequest(null, null);
+            var args = req.Args ?? new Dictionary<string, string>();
+            var res = _table.HostAction(req.Action ?? "", args);
+            if (res.Ok)
+            {
+                string mid = _table.Mode.Id;
+                if (req.Action == "options")
+                    foreach (var k in new[] { "score", "timer" })
+                        if (args.TryGetValue(k, out var v)) RememberPref(mid, k, v);
+                if (req.Action == "difficulty" && args.TryGetValue("value", out var dv))
+                {
+                    if (mid == "lanes") RememberPref(mid, "hard", dv.Equals("hard", StringComparison.OrdinalIgnoreCase) ? "1" : "0");
+                    else RememberPref(mid, "difficulty", dv);
+                }
+                if (mid == "overdrive" && req.Action is "speed" or "lives" or "players" && args.TryGetValue("value", out var ov))
+                    RememberPref(mid, req.Action, ov);
+                if (mid == "showdown" && req.Action is "players" or "settime" or "rounds" && args.TryGetValue("value", out var sv))
+                    RememberPref(mid, req.Action == "settime" ? "setTime" : req.Action, sv);
+                await WriteJsonAsync(ctx, new { ok = true });
+            }
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+
+        if (method == "POST" && r == "studio")
+        {
+            var req = await ReadJsonAsync<StudioRequest>(ctx) ?? new StudioRequest(null, null, null);
+            if (_director == null) { await WriteJsonAsync(ctx, new { error = "Audio is off." }, 400); return; }
+            if (_table.Mode.Id != "freestyle") { await WriteJsonAsync(ctx, new { error = "The studio controls are for Freestyle." }, 400); return; }
+            switch (req.Action)
+            {
+                case "open": _director.SetStudioOpen(req.Value is null || req.Value > 0); break;
+                case "tempo": _director.SetTempo(req.Value ?? 120); break;
+                case "tempoStep": _director.SetTempo(_director.Master.Tempo + (req.Value ?? 1)); break;
+                case "key": _director.StepKey((int)(req.Value ?? 1)); break;
+                case "mode": _director.ToggleMode(); break;
+                case "transition": _director.RandomTransition(); break;
+                case "fxpad":
+                    ApplyLiveFxPad(req.Fx);
+                    break;
+                case "volume":
+                    if (req.Part is int pt and >= 0 and <= 1)
+                        _director.SetSlotPartVolume(req.Slot ?? 0, pt, req.Value ?? 0.683);
+                    else
+                        _director.SetSlotVolume(req.Slot ?? 0, req.Value ?? 0.683);
+                    break;
+                default: await WriteJsonAsync(ctx, new { error = "Unknown studio action." }, 400); return;
+            }
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        if (method == "POST" && r == "pause")
+        {
+            var req = await ReadJsonAsync<PauseRequest>(ctx);
+            _table.Paused = req?.On ?? false;
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { paused = _table.Paused });
+            return;
+        }
+
+        if (method == "POST" && r == "uisfx")
+        {
+            var req = await ReadJsonAsync<MixRequest>(ctx);
+            if (req?.Name is "button_select" or "slider_" or "SplashAnim" or "card_removed_scratch" or "card_removed_fall" or "card_inspect")
+                _director?.UiSfx(req.Name);
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        if (method == "POST" && r == "button")
+        {
+            var req = await ReadJsonAsync<TokenRequest>(ctx);
+            await WriteActionResultAsync(ctx, req?.Token, _table.Button(req?.Token));
+            return;
+        }
+
+        // ---- Players & Phone Controller routes ----
+        if (method == "GET" && r == "players")
+        {
+            await WriteJsonAsync(ctx, _table.Snap().Players);
+            return;
+        }
+        if (method == "POST" && r == "kick")
+        {
+            var req = await ReadJsonAsync<KickRequest>(ctx);
+            await WriteJsonAsync(ctx, new { ok = !string.IsNullOrWhiteSpace(req?.Name) && _table.RemovePlayer(req!.Name!) });
+            return;
+        }
+        if (method == "POST" && r == "join")
+        {
+            var req = await ReadJsonAsync<JoinRequest>(ctx) ?? new JoinRequest(null, null);
+            var jr = _table.Join(req.Name ?? "", req.Token);
+            if (jr.Outcome == JoinOutcome.InvalidName) await WriteJsonAsync(ctx, new { error = "Pick a name (1–24 characters)." }, 400);
+            else if (jr.Outcome == JoinOutcome.NameInUse) await WriteJsonAsync(ctx, new { error = $"\"{jr.Name}\" is playing on another device right now." }, 409);
+            else await WriteJsonAsync(ctx, new { token = jr.Token, name = jr.Name, outcome = jr.Outcome.ToString() });
+            return;
+        }
+        if (method == "POST" && r == "leave")
+        {
+            var req = await ReadJsonAsync<TokenRequest>(ctx);
+            var p = _table.ByToken(req?.Token);
+            if (p == null) { await WriteStatusAsync(ctx, 401); return; }
+            _table.RemovePlayer(p.Name);
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "play")
+        {
+            var req = await ReadJsonAsync<PlayRequest>(ctx) ?? new PlayRequest(null, null, 0);
+            await WriteActionResultAsync(ctx, req.Token, _table.Play(req.Token ?? "", req.Cid ?? "", req.Pad));
+            return;
+        }
+        if (method == "POST" && r == "draw")
+        {
+            var req = await ReadJsonAsync<TokenRequest>(ctx) ?? new TokenRequest(null);
+            await WriteActionResultAsync(ctx, req.Token, _table.Draw(req.Token ?? ""));
+            return;
+        }
+        if (method == "POST" && r == "clear")
+        {
+            var req = await ReadJsonAsync<PadRequest>(ctx) ?? new PadRequest(null, 0);
+            await WriteActionResultAsync(ctx, req.Token, _table.ClearPad(req.Token ?? "", req.Pad));
+            return;
+        }
+        if (method == "POST" && r == "undo")
+        {
+            var req = await ReadJsonAsync<TokenRequest>(ctx) ?? new TokenRequest(null);
+            await WriteActionResultAsync(ctx, req.Token, _table.Undo(req.Token ?? ""));
+            return;
+        }
+        if (method == "POST" && r == "team")
+        {
+            var req = await ReadJsonAsync<TeamRequest>(ctx) ?? new TeamRequest(null, null);
+            await WriteActionResultAsync(ctx, req.Token, _table.SetTeam(req.Token ?? "", Enum.TryParse<Side>(req.Team, true, out var s) ? s : Side.None));
+            return;
+        }
+        if (method == "POST" && r == "action")
+        {
+            var req = await ReadJsonAsync<ModeActionRequest>(ctx) ?? new ModeActionRequest(null, null, null);
+            await WriteActionResultAsync(ctx, req.Token, _table.ModeAction(req.Token ?? "", req.Action ?? "", req.Arg));
+            return;
+        }
+
+        // ---- Digital Cards drawer (Settings-toggled digital card placement) ----
+        if (method == "GET" && r == "cards")
+        {
+            var deckMap = _decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
+            var list = _table.AllCards
+                .OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(c => new
+                {
+                    cid = c.Cid,
+                    name = c.Name,
+                    artist = c.Artist,
+                    type = c.Type.ToString(),
+                    power = c.Power,
+                    bpm = Math.Round(c.Tempo),
+                    key = c.Key.ToString(),
+                    mode = c.Mode.ToString(),
+                    image = c.ImageName,
+                    icon = c.Icon,
+                    deck = deckMap.TryGetValue(c.Icon, out var dn) ? dn : c.Icon,
+                }).ToArray();
+            await WriteJsonAsync(ctx, list);
+            return;
+        }
+        if (method == "POST" && r == "digital/play")
+        {
+            var req = await ReadJsonAsync<DigitalPlayRequest>(ctx);
+            if (req == null || string.IsNullOrEmpty(req.Cid) || req.Pad is < 0 or > 4)
+            {
+                await WriteJsonAsync(ctx, new { error = "Invalid card or slot." }, 400);
+                return;
+            }
+            var card = _db.ResolveCid(req.Cid);
+            if (card == null) { await WriteJsonAsync(ctx, new { error = "Unknown card." }, 404); return; }
+            _table.BoardCard(req.Pad, card, true);
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "digital/clear")
+        {
+            var req = await ReadJsonAsync<DigitalClearRequest>(ctx);
+            if (req == null || req.Pad is < 0 or > 4)
+            {
+                await WriteJsonAsync(ctx, new { error = "Invalid slot." }, 400);
+                return;
+            }
+            var top = _table.Top(req.Pad);
+            if (top != null) _table.BoardCard(req.Pad, top, false);
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        // ---- Decks & Badges ----
+        if (method == "GET" && r == "decks")
+        {
+            await WriteJsonAsync(ctx, DecksView());
+            return;
+        }
+        if (method == "POST" && r == "decks")
+        {
+            // Virtual deck system removed — always keep all decks and cards active
+            _table.SetActiveDecks(null);
+            try { if (File.Exists(_decksFile)) File.Delete(_decksFile); } catch { }
+            await WriteJsonAsync(ctx, DecksView());
+            return;
+        }
+
+        if (method == "GET" && r == "badges")
+        {
+            await WriteJsonAsync(ctx, _badges.View(cid => _db.ResolveCid(cid)?.Mode.ToString()));
+            return;
+        }
+
+        // ---- Deck Builder ----
+        if (method == "POST" && r == "deckbuilder")
+        {
+            var req = await ReadJsonAsync<DeckBuilderRequest>(ctx);
+            DeckBuilderOpen = req?.Open ?? false;
+            await WriteJsonAsync(ctx, new { open = DeckBuilderOpen });
+            return;
+        }
+        if (method == "GET" && r == "deckbuilder")
+        {
+            List<(int Slot, Card Card)> on;
+            lock (_boardOn) on = _boardOn.ToList();
+            await WriteJsonAsync(ctx, new
+            {
+                open = DeckBuilderOpen,
+                board = _boardStatus.State,
+                cards = on.Select(x => new
+                {
+                    slot = x.Slot,
+                    cid = x.Card.Cid,
+                    name = x.Card.Name,
+                    type = x.Card.Type.ToString(),
+                    power = x.Card.Power,
+                    image = x.Card.ImageName,
+                    known = !x.Card.Cid.StartsWith("unknown_"),
+                }).ToArray(),
+            });
+            return;
+        }
+
+        // ---- Collection Claim (Add to Collection) ----
+        if (method == "POST" && r == "collection/claim")
+        {
+            var req = await ReadJsonAsync<DeckBuilderRequest>(ctx);
+            ClaimOpen = req?.Open ?? false;
+            _claim.Dirty = true;
+            if (ClaimOpen) _claim.Message = null;
+            await WriteJsonAsync(ctx, new { open = ClaimOpen });
+            return;
+        }
+        if (method == "GET" && r == "collection/claim")
+        {
+            await WriteJsonAsync(ctx, _claim.View(ClaimOpen, _boardStatus.State, _collection, _db));
+            return;
+        }
+        if (method == "POST" && r == "collection/claim/add")
+        {
+            await HandleClaimAddAsync(ctx, ct);
+            return;
+        }
+        if (method == "POST" && r == "collection/reset")
+        {
+            _collection.Reset();
+            _claim.Dirty = true;
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        // ---- Card Content info ----
+        if (method == "GET" && r == "cardcontent")
+        {
+            var owned = _collection.OwnedCids();
+            int downloaded = 0;
+            long bytes = 0;
+            try
+            {
+                if (Directory.Exists(_thumbDir))
+                    foreach (var f in Directory.EnumerateFiles(_thumbDir)) bytes += new FileInfo(f).Length;
+                if (Directory.Exists(_pngDir))
+                    foreach (var f in Directory.EnumerateFiles(_pngDir)) bytes += new FileInfo(f).Length;
+                foreach (var cid in owned)
+                {
+                    var c = _db.ResolveCid(cid);
+                    if (c == null) continue;
+                    if (File.Exists(IOPath.Combine(_thumbDir, c.ImageName + ".jpg")) || File.Exists(IOPath.Combine(_pngDir, c.ImageName + ".png")))
+                        downloaded++;
+                }
+            }
+            catch { }
+            await WriteJsonAsync(ctx, new { owned = owned.Count, downloaded, storedMB = Math.Round(bytes / 1048576.0, 1) });
+            return;
+        }
+        if (method == "POST" && r.StartsWith("cardcontent/"))
+        {
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        // ---- Saved Mixes ----
+        if (method == "GET" && r == "mixes")
+        {
+            await WriteJsonAsync(ctx, _mixes.All().Select(x => MixSummary(x.Id, x.S, x.Default)).ToArray());
+            return;
+        }
+        if (method == "POST" && r == "mixes/save")
+        {
+            await HandleSaveMixAsync(ctx);
+            return;
+        }
+        // ---- Wear OS Companion API ----
+        if (method == "GET" && r == "wear/status")
+        {
+            await WriteJsonAsync(ctx, BuildWearStatus());
+            return;
+        }
+        if (method == "GET" && r == "wear/library")
+        {
+            await WriteJsonAsync(ctx, BuildWearLibrary());
+            return;
+        }
+        if (method == "POST" && r == "wear/action")
+        {
+            var req = await ReadJsonAsync<WearActionRequest>(ctx);
+            await HandleWearActionAsync(ctx, req);
+            return;
+        }
+        if (method == "POST" && r == "mixes/play")
+        {
+            var req = await ReadJsonAsync<MixRequest>(ctx) ?? new MixRequest(null, null);
+            await HandlePlayMixAsync(ctx, req.Id ?? "");
+            return;
+        }
+        if (method == "POST" && r == "mixes/rename")
+        {
+            var req = await ReadJsonAsync<MixRequest>(ctx) ?? new MixRequest(null, null);
+            var name = (req.Name ?? "").Trim();
+            if (name.Length == 0 || name.Length > 40) { await WriteJsonAsync(ctx, new { error = "Names are 1–40 characters." }, 400); return; }
+            if (!_mixes.Rename(req.Id ?? "", name)) { await WriteJsonAsync(ctx, new { error = "Only your own mixes can be renamed." }, 400); return; }
+            if (_table.Mode is MixPlaybackMode pm && pm.MixId == req.Id) { pm.Name = name; _table.Touch(); }
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "mixes/delete")
+        {
+            var req = await ReadJsonAsync<MixRequest>(ctx) ?? new MixRequest(null, null);
+            if (!_mixes.Delete(req.Id ?? "")) { await WriteJsonAsync(ctx, new { error = "Only your own mixes can be deleted." }, 400); return; }
+            if (_table.Mode is MixPlaybackMode pm && pm.MixId == req.Id) _table.SetMode("freestyle");
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "mixes/export")
+        {
+            var req = await ReadJsonAsync<MixRequest>(ctx) ?? new MixRequest(null, null);
+            await HandleExportMixAsync(ctx, req.Id ?? "");
+            return;
+        }
+
+        // ---- Walkthrough ----
+        if (method == "GET" && r == "walkthrough/offer")
+        {
+            await WriteJsonAsync(ctx, new { offered = File.Exists(_walkOfferFile) });
+            return;
+        }
+        if (method == "POST" && r == "walkthrough/offer")
+        {
+            try { File.WriteAllText(_walkOfferFile, DateTime.Now.ToString("O")); } catch { }
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "GET" && r == "walkthrough")
+        {
+            await WriteJsonAsync(ctx, _walkthrough.View() ?? new { stage = "off" });
+            return;
+        }
+        if (method == "POST" && r == "walkthrough/start")
+        {
+            var res = _table.SetMode("freestyle", new Dictionary<string, string>());
+            if (!res.Ok) { await WriteJsonAsync(ctx, new { error = res.Error }, 400); return; }
+            _walkthrough.Start();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "walkthrough/skip")
+        {
+            _walkthrough.Skip();
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "walkthrough/popup")
+        {
+            _walkthrough.PopupClosed();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "walkthrough/testsound")
+        {
+            _director?.UiSfx("button_select");
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+
+        // ---- Board ----
+        if (method == "POST" && r == "board/retry")
+        {
+            _triggerBoardRetry();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "GET" && r == "board/lights")
+        {
+            await WriteJsonAsync(ctx, new { offset = AndroidBoardLights.ExtraOffset });
+            return;
+        }
+        if (method == "POST" && r == "board/lights")
+        {
+            var req = await ReadJsonAsync<LightsRequest>(ctx);
+            if (req?.Offset is double off) AndroidBoardLights.ExtraOffset = Math.Clamp(off, -2, 2);
+            await WriteJsonAsync(ctx, new { offset = AndroidBoardLights.ExtraOffset });
+            return;
+        }
+
+        // ---- Card Switcher / Remapper (per-UID duplicate card remapping + custom art/audio/artist) ----
+        if (method == "GET" && r == "remaps")
+        {
+            await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
+            return;
+        }
+        if (method == "POST" && r == "remaps/open")
+        {
+            var req = await ReadJsonAsync<DeckBuilderRequest>(ctx);
+            RemapperOpen = req?.Open ?? false;
+            await WriteJsonAsync(ctx, new { open = RemapperOpen });
+            return;
+        }
+        if (method == "POST" && r == "remaps/set")
+        {
+            var req = await ReadJsonAsync<RemapSetRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.Uid))
+            {
+                await WriteJsonAsync(ctx, new { error = "Missing card UID." }, 400);
+                return;
+            }
+            if (!ulong.TryParse(req.Uid, NumberStyles.HexNumber, null, out var parsedUid))
+            {
+                await WriteJsonAsync(ctx, new { error = "Invalid UID format." }, 400);
+                return;
+            }
+            var cti = BoardProtocol.CtiFromUid(parsedUid);
+            var orig = _db.Resolve(cti);
+            var remap = new CardRemap(
+                Uid: parsedUid.ToString("X16"),
+                OriginalCti: cti.Value,
+                OriginalCid: orig?.Cid ?? req.OriginalCid ?? "",
+                TargetCid: string.IsNullOrWhiteSpace(req.TargetCid) ? null : req.TargetCid.Trim(),
+                CustomName: string.IsNullOrWhiteSpace(req.CustomName) ? null : req.CustomName.Trim(),
+                CustomArtist: string.IsNullOrWhiteSpace(req.CustomArtist) ? null : req.CustomArtist.Trim(),
+                CustomImage: string.IsNullOrWhiteSpace(req.CustomImage) ? null : req.CustomImage.Trim(),
+                CustomAudioCid: string.IsNullOrWhiteSpace(req.CustomAudioCid) ? null : req.CustomAudioCid.Trim(),
+                CustomAudioFile: string.IsNullOrWhiteSpace(req.CustomAudioFile) ? null : req.CustomAudioFile.Trim(),
+                CustomWildLead: string.IsNullOrWhiteSpace(req.CustomWildLead) ? null : req.CustomWildLead.Trim(),
+                CustomWildLoop: string.IsNullOrWhiteSpace(req.CustomWildLoop) ? null : req.CustomWildLoop.Trim(),
+                CustomWildBeat: string.IsNullOrWhiteSpace(req.CustomWildBeat) ? null : req.CustomWildBeat.Trim(),
+                CustomWildBass: string.IsNullOrWhiteSpace(req.CustomWildBass) ? null : req.CustomWildBass.Trim(),
+                CustomTransitionFile: string.IsNullOrWhiteSpace(req.CustomTransitionFile) ? null : req.CustomTransitionFile.Trim(),
+                CustomType: string.IsNullOrWhiteSpace(req.CustomType) ? null : req.CustomType.Trim(),
+                CustomBpm: req.CustomBpm,
+                CustomKey: string.IsNullOrWhiteSpace(req.CustomKey) ? null : req.CustomKey.Trim(),
+                CustomMode: string.IsNullOrWhiteSpace(req.CustomMode) ? null : req.CustomMode.Trim(),
+                CustomPower: req.CustomPower,
+                CustomGenres: string.IsNullOrWhiteSpace(req.CustomGenres) ? null : req.CustomGenres.Trim(),
+                CustomYear: string.IsNullOrWhiteSpace(req.CustomYear) ? null : req.CustomYear.Trim(),
+                CustomInstruments: req.CustomInstruments is { Length: > 0 } ? req.CustomInstruments : null);
+            _remaps.Set(remap);
+            _table.Touch();
+            await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
+            return;
+        }
+        if (method == "POST" && r == "remaps/reset")
+        {
+            var req = await ReadJsonAsync<RemapResetRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.Uid))
+            {
+                await WriteJsonAsync(ctx, new { error = "Missing card UID." }, 400);
+                return;
+            }
+            _remaps.ResetUid(req.Uid);
+            _table.Touch();
+            await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
+            return;
+        }
+        if (method == "POST" && r == "remaps/resetall")
+        {
+            _remaps.ResetAll();
+            _table.Touch();
+            await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
+            return;
+        }
+        if (method == "POST" && r == "remaps/upload-art")
+        {
+            var req = await ReadJsonAsync<UploadFileRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64))
+            {
+                await WriteJsonAsync(ctx, new { error = "No image data provided." }, 400);
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(_customArtDir);
+                var ext = IOPath.GetExtension(req.FileName ?? "").ToLowerInvariant();
+                if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp")) ext = ".jpg";
+                var savedName = $"custom_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+                var b64 = req.DataBase64;
+                int comma = b64.IndexOf(',');
+                if (comma >= 0) b64 = b64[(comma + 1)..];
+                var bytes = Convert.FromBase64String(b64);
+                await File.WriteAllBytesAsync(IOPath.Combine(_customArtDir, savedName), bytes, ct);
+                await WriteJsonAsync(ctx, new { ok = true, image = savedName });
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { error = "Art upload failed: " + ex.Message }, 400); }
+            return;
+        }
+        if (method == "POST" && r == "remaps/upload-audio")
+        {
+            var req = await ReadJsonAsync<UploadFileRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64))
+            {
+                await WriteJsonAsync(ctx, new { error = "No audio data provided." }, 400);
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(_customAudioDir);
+                var rawExt = IOPath.GetExtension(req.FileName ?? "").ToLowerInvariant();
+                if (rawExt is not (".ogg" or ".wav"))
+                {
+                    await WriteJsonAsync(ctx, new { error = "Please upload an .ogg or .wav audio file." }, 400);
+                    return;
+                }
+                var stem = string.Concat(IOPath.GetFileNameWithoutExtension(req.FileName ?? "custom")
+                    .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_'));
+                if (stem.Length > 32) stem = stem[..32];
+                if (stem.Length == 0) stem = "custom";
+                var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{rawExt}";
+                var b64 = req.DataBase64;
+                int comma = b64.IndexOf(',');
+                if (comma >= 0) b64 = b64[(comma + 1)..];
+                var bytes = Convert.FromBase64String(b64);
+                await File.WriteAllBytesAsync(IOPath.Combine(_customAudioDir, savedName), bytes, ct);
+                await WriteJsonAsync(ctx, new { ok = true, file = savedName });
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { error = "Audio upload failed: " + ex.Message }, 400); }
+            return;
+        }
+
+        Log.Warn(Tag, $"Unhandled API route: {method} /api/{route}");
+        await WriteJsonAsync(ctx, new { error = "Not found" }, 404);
+    }
+
+    // ==================== Route Helpers ====================
+
+    private object BuildTablesView()
+    {
+        double[]? coin = null;
+        try
+        {
+            var f = IOPath.Combine(_uiDir, "obb_ui", "wheel_coinflip_curve.json");
+            if (File.Exists(f))
+            {
+                using var d = JsonDocument.Parse(File.ReadAllBytes(f));
+                coin = d.RootElement.GetProperty("table").EnumerateArray().Select(x => x.GetDouble()).ToArray();
+            }
+        }
+        catch { }
+
+        var cr = GameTables.Clash;
+        return new
+        {
+            loaded = GameTables.Loaded,
+            wheel = GameTables.WheelSlices.Select(x => new { value = x.Value, weight = x.Weight }).ToArray(),
+            wheelColours = GameTables.WheelColours.ToDictionary(kv => kv.Key, kv => new[] { kv.Value.r, kv.Value.g, kv.Value.b }),
+            coinCurve = coin,
+            vuBloom = GameTables.VuBloom,
+            deckRules = cr == null ? null : new { size = cr.DeckSize, budget = cr.PowerBudget, maxCopies = cr.MaxDuplicates },
+            snapshotMinCards = GameTables.Snapshots?.MinRequiredCards ?? 2,
+            loopBars = GameTables.Audio?.LoopLengthInBars ?? 32,
+            startTempo = GameTables.Audio?.StartingTempo,
+            uiColours = GameTables.UiColours.ToDictionary(kv => kv.Key, kv => new[] { kv.Value.r, kv.Value.g, kv.Value.b }),
+        };
+    }
+
+    private static int PackTypeRank(CardType t) => t switch
+    {
+        CardType.Wild => 0,
+        CardType.Lead => 1, // Yellow
+        CardType.Loop => 2, // Red
+        CardType.Beat => 3, // Blue
+        CardType.Bass => 4, // Green
+        CardType.Fx   => 5,
+        _             => 6
+    };
+
+    private object DecksView()
+    {
+        var active = _decks.Decks.Where(d => _table.IsDeckActive(d.Icon)).ToList();
+        var owned = _collection.OwnedCids();
+        var ownedBy = _table.AllCards.Where(c => c.Icon != null && owned.Contains(c.Cid))
+            .GroupBy(c => c.Icon!)
+            .ToDictionary(g => g.Key, g => g.Count());
+        var cardsByIcon = _table.AllCards
+            .Where(c => !string.IsNullOrEmpty(c.Icon))
+            .GroupBy(c => c.Icon, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(c => new
+                    {
+                        cid = c.Cid,
+                        name = c.Name,
+                        artist = c.Artist,
+                        type = c.Type.ToString(),
+                        power = c.Power,
+                        image = c.ImageName,
+                        bpm = Math.Round(c.Tempo),
+                        key = c.Key.ToString(),
+                        mode = c.Mode.ToString(),
+                        illustrator = c.Illustrator,
+                        year = c.Year,
+                        owned = owned.Contains(c.Cid),
+                    }).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
+        return new
+        {
+            decks = _decks.Decks.Select(d => new
+            {
+                d.Icon,
+                d.Name,
+                d.Kind,
+                d.Season,
+                d.Count,
+                active = true,
+                owned = ownedBy.GetValueOrDefault(d.Icon),
+                cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
+            }).ToArray(),
+            ownedCount = _table.AllCards.Count(c => owned.Contains(c.Cid)),
+            totalCards = _table.AllCards.Count,
+            activeCount = _decks.Decks.Count,
+            cardCount = _table.AllCards.Count,
+            all = true,
+        };
+    }
+
+    private object MixSummary(string id, Snapshot m, bool isDefault) => new
+    {
+        id,
+        name = m.Name,
+        isDefault,
+        source = m.Source,
+        time = isDefault ? null : (DateTime?)m.Time,
+        key = MixUtil.KeyLabel(m),
+        tempo = m.Tempo,
+        slots = Enumerable.Range(0, 5).Select(i =>
+        {
+            var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
+            var c = sl == null ? null : _db.ResolveCid(sl.CardId);
+            return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist };
+        }).ToArray(),
+    };
+
+    private async Task HandleSaveMixAsync(HttpListenerContext ctx)
+    {
+        if (_table.Mode.Id == "mixplay") { await WriteJsonAsync(ctx, new { error = "This mix is already saved." }, 400); return; }
+        var cards = Enumerable.Range(0, 5).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
+        int minCards = GameTables.Snapshots?.MinRequiredCards ?? 2;
+        if (cards.Count < minCards)
+        {
+            _director?.PlayClip("snapshot_fail");
+            await WriteJsonAsync(ctx, new { error = Loc.Get("Snapshot_NotEnoughCards") ?? "Add more cards first" }, 400);
+            return;
+        }
+        var (tempo, key, minor) = _director?.Master ?? (_mix?.PlayBpm ?? 120, null, null);
+        var (name, source) = _table.Mode.Id switch
+        {
+            "freestyle" => (Loc.Get("Snapshot_StudioSnapshotName") ?? "My Freestyle", "kStudio"),
+            "party" => (Loc.Get("Snapshot_PartySnapshotName") ?? "My Party", "kParty"),
+            "clash" => (Loc.Get("Snapshot_H2HSnapshotName") ?? "My Clash", "kHeadToHead"),
+            _ => (Loc.Get("Snapshot_LanesSnapshotName") ?? "My Puzzle", "kLanes"),
+        };
+        var snap = new Snapshot
+        {
+            Time = DateTime.Now,
+            Name = name,
+            Source = source,
+            Tempo = Math.Round(tempo),
+            Key = ((MusicKey)(key ?? 0)).ToString(),
+            Mode = minor == true ? "Minor" : "Major",
+            Slots = cards.OrderBy(x => _padOrder[x.Slot]).Select(x =>
+            {
+                float lv = (float)(_director?.Volume(x.Slot) ?? 0.683);
+                return new SnapshotSlot { CardId = x.Card!.Cid, Slot = x.Slot, Level = lv, Level1 = lv, Version = 1 };
+            }).ToList(),
+        };
+        bool dup = _mixes.All().Any(e => !e.Default && e.S.Key == snap.Key && e.S.Mode == snap.Mode && e.S.Tempo == snap.Tempo
+            && e.S.Slots.Count == snap.Slots.Count
+            && snap.Slots.All(a => e.S.Slots.Any(b => b.Slot == a.Slot && b.CardId == a.CardId && b.Level == a.Level && b.Level1 == a.Level1)));
+        string? id = dup ? null : _mixes.Add(snap);
+        if (_director?.StudioOpen != true) _director?.PlayClip("snapshot_success");
+        _walkthrough.MixSaved();
+        await WriteJsonAsync(ctx, new { ok = true, id, duplicate = dup, message = Loc.Get("Snapshot_Captured") ?? "Saved" });
+    }
+
+    private async Task HandlePlayMixAsync(HttpListenerContext ctx, string id)
+    {
+        var e = _mixes.All().FirstOrDefault(x => x.Id == id);
+        if (e.S == null) { await WriteJsonAsync(ctx, new { error = "That mix is gone." }, 404); return; }
+        var m = e.S;
+        var entries = m.Slots.Select(sl => (sl.Slot, Card: _db.ResolveCid(sl.CardId)))
+            .Where(x => x.Card != null)
+            .Select(x => (x.Slot, x.Card!))
+            .ToList();
+        if (entries.Count == 0) { await WriteJsonAsync(ctx, new { error = "None of this mix's cards are known." }, 400); return; }
+        if (_director != null)
+        {
+            _mixVolumesBefore ??= Enumerable.Range(0, 5).Select(_director.Volume).ToArray();
+            _director.PinMaster = true;
+            if (Enum.TryParse<MusicKey>(m.Key, true, out var k) && k != MusicKey.None)
+                _director.SetKey((int)k, m.Mode == "Minor");
+            _director.SetTempo(m.Tempo);
+            for (int i = 0; i < 5; i++)
+            {
+                var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
+                _director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
+            }
+        }
+        _table.SetMode(new MixPlaybackMode(e.Id, m.Name, e.Default, entries, m.Tempo, MixUtil.KeyLabel(m)));
+        await WriteJsonAsync(ctx, new { ok = true });
+    }
+
+    private async Task HandleExportMixAsync(HttpListenerContext ctx, string id)
+    {
+        var e = _mixes.All().FirstOrDefault(x => x.Id == id);
+        if (e.S == null) { await WriteJsonAsync(ctx, new { error = "That mix is gone." }, 404); return; }
+        if (Interlocked.Exchange(ref _exporting, 1) == 1) { await WriteJsonAsync(ctx, new { error = "Already exporting a mix." }, 400); return; }
+        try
+        {
+            var (wav, xml) = await Task.Run(() => ExportMixToAndroid(e.S));
+            foreach (var g in e.S.Slots.Select(sl => _db.ResolveCid(sl.CardId)).Where(c => c != null).GroupBy(c => c!.Icon))
+                _badges.Track("snapshot_shareMix", null, g.Key, g.Count());
+            await WriteJsonAsync(ctx, new { ok = true, wav, xml, folder = IOPath.GetDirectoryName(wav) });
+        }
+        catch (Exception ex)
+        {
+            await WriteJsonAsync(ctx, new { error = "Export failed: " + ex.Message }, 400);
+        }
+        finally
+        {
+            Volatile.Write(ref _exporting, 0);
+        }
+    }
+
+    private async Task HandleCardPreviewAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        var cid = ctx.Request.QueryString["cid"];
+        if (string.IsNullOrWhiteSpace(cid)) { await WriteStatusAsync(ctx, 400); return; }
+        var card = _db.ResolveCid(cid.Trim());
+        if (card == null) { await WriteStatusAsync(ctx, 404); return; }
+        _lastPlayedCard = card;
+
+        try
+        {
+            var cacheDir = IOPath.Combine(_root, "cache", "previews");
+            Directory.CreateDirectory(cacheDir);
+            string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
+            string cachePath = IOPath.Combine(cacheDir, safe + ".wav");
+
+            if (!File.Exists(cachePath))
+            {
+                bool rendered = await Task.Run(() =>
+                {
+                    const int rate = 24000;
+                    var mix = new MixEngine(rate);
+                    var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
+                    double bpm = card.Tempo > 0 ? card.Tempo : 120;
+                    dir.SetTempo(bpm);
+                    if (card.Key != MusicKey.None) dir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
+
+                    if (card.Type == CardType.Wild)
+                    {
+                        dir.SetSlotVolume(0, 0.85);
+                        dir.SetSlotVolume(4, 0.85);
+                        dir.OnSlot(0, card, new[] { "lead", "loop" }, false);
+                        dir.OnSlot(4, card, new[] { "beat", "bass" }, false);
+                    }
+                    else
+                    {
+                        dir.SetSlotVolume(0, 0.9);
+                        dir.OnSlot(0, card, new string?[] { null }, false);
+                    }
+                    mix.WaitIdle(12000);
+
+                    int bars = card.NumBars is > 0 and <= 8 ? card.NumBars : 8;
+                    double seconds = Math.Clamp(bars * 4.0 * 60.0 / bpm, 7.0, 16.0);
+                    int totalFrames = (int)(seconds * rate);
+                    var pcm = new float[totalFrames * 2];
+                    int pos = 0;
+                    var chunk = new float[2400];
+                    while (pos < pcm.Length)
+                    {
+                        int n = Math.Min(chunk.Length, pcm.Length - pos);
+                        mix.Read(chunk, 0, n);
+                        Array.Copy(chunk, 0, pcm, pos, n);
+                        pos += n;
+                    }
+
+                    float peak = 0;
+                    for (int i = 0; i < pcm.Length; i++)
+                    {
+                        float a = Math.Abs(pcm[i]);
+                        if (a > peak) peak = a;
+                    }
+                    if (peak < 0.001f) return false;
+
+                    int fin = Math.Min(totalFrames, rate / 60);
+                    int fout = Math.Min(totalFrames, rate / 5);
+                    for (int f = 0; f < fin; f++) { float g = (float)f / fin; pcm[f * 2] *= g; pcm[f * 2 + 1] *= g; }
+                    for (int f = 0; f < fout; f++) { float g = 1f - (float)f / fout; int at = totalFrames - fout + f; pcm[at * 2] *= g; pcm[at * 2 + 1] *= g; }
+
+                    string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+                    WavWriter.WriteStereo16(tmp, pcm, rate);
+                    try { File.Move(tmp, cachePath, overwrite: true); } catch { try { File.Delete(tmp); } catch { } }
+                    return File.Exists(cachePath);
+                }, ct);
+
+                if (!rendered)
+                {
+                    await WriteJsonAsync(ctx, new { error = "No loop audio on this card" }, 404);
+                    return;
+                }
+            }
+
+            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            await WriteFileAsync(ctx, cachePath, "audio/wav");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"Card preview failed ({cid}): {ex.Message}");
+            await WriteJsonAsync(ctx, new { error = "Preview failed" }, 500);
+        }
+    }
+
+    private (string wav, string xml) ExportMixToAndroid(Snapshot m)
+    {
+        const int rate = 24000;
+        const double seconds = 90;
+        var entries = m.Slots.Select(sl => (sl, card: _db.ResolveCid(sl.CardId))).Where(x => x.card != null).ToList();
+        if (entries.Count == 0) throw new InvalidOperationException("None of this mix's cards are known.");
+
+        var mix = new MixEngine(rate);
+        var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
+        if (Enum.TryParse<MusicKey>(m.Key, true, out var k) && k != MusicKey.None) dir.SetKey((int)k, m.Mode == "Minor");
+        dir.SetTempo(m.Tempo);
+        for (int i = 0; i < 5; i++)
+        {
+            var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
+            dir.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
+        }
+
+        var outBuf = new List<float>();
+        var chunk = new float[2400];
+        int next = 0;
+        double b0 = 0;
+        while (outBuf.Count < seconds * rate * 2)
+        {
+            while (next < entries.Count && (next == 0 || mix.BeatPosition - b0 >= next * MixPlaybackMode.BeatsBetweenCards))
+            {
+                var (sl, card) = entries[next++];
+                dir.OnSlot(sl.Slot, card!, Rules.AudioParts(card!, sl.Slot), false);
+                mix.WaitIdle();
+                if (next == 1) b0 = mix.BeatPosition;
+            }
+            mix.Read(chunk, 0, chunk.Length);
+            outBuf.AddRange(chunk);
+        }
+        var pcm = outBuf.ToArray();
+        int fade = Math.Min(pcm.Length / 2, rate * 2);
+        for (int f = 0, fin = Math.Min(pcm.Length / 2, rate / 50); f < fin; f++) { float g = (float)f / fin; pcm[f * 2] *= g; pcm[f * 2 + 1] *= g; }
+        for (int f = 0; f < fade; f++) { float g = 1 - (float)f / fade; int at = pcm.Length / 2 - fade + f; pcm[at * 2] *= g; pcm[at * 2 + 1] *= g; }
+
+        string safe = string.Concat((m.Name.Length > 0 ? m.Name : "Mix").Select(c => IOPath.GetInvalidFileNameChars().Contains(c) || c == ':' ? '_' : c)).Trim();
+        if (string.IsNullOrEmpty(safe)) safe = "Mix";
+        string stamp = DateTime.Now.ToString("yyyy-MM-dd HHmmss");
+        string wavName = $"{safe} {stamp}.wav";
+        string xmlName = $"{safe} {stamp}.dropmix.xml";
+
+        // Render to a temp folder first, then save directly into the phone's public Downloads folder (MediaStore on Android 10+).
+        var tmpDir = IOPath.Combine(_root, "exports_tmp");
+        Directory.CreateDirectory(tmpDir);
+        string tmpWav = IOPath.Combine(tmpDir, wavName);
+        string tmpXml = IOPath.Combine(tmpDir, xmlName);
+        WavWriter.WriteStereo16(tmpWav, pcm, rate);
+        using (var fs = File.Create(tmpXml))
+            new XmlSerializer(typeof(SnapshotContainer)).Serialize(fs, new SnapshotContainer { Snapshots = new() { m } });
+
+        string finalWav = SaveToDownloads(tmpWav, wavName, "audio/wav");
+        string finalXml = SaveToDownloads(tmpXml, xmlName, "application/xml");
+        try { File.Delete(tmpWav); } catch { }
+        try { File.Delete(tmpXml); } catch { }
+        return (finalWav, finalXml);
+    }
+
+    private string SaveToDownloads(string srcFile, string displayName, string mimeType)
+    {
+        if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+        {
+            try
+            {
+                var resolver = _context.ContentResolver;
+                if (resolver != null)
+                {
+                    var values = new ContentValues();
+                    values.Put(MediaStore.IMediaColumns.DisplayName, displayName);
+                    values.Put(MediaStore.IMediaColumns.MimeType, mimeType);
+                    values.Put(MediaStore.IMediaColumns.RelativePath, global::Android.OS.Environment.DirectoryDownloads + "/OpenMix");
+                    var uri = resolver.Insert(MediaStore.Downloads.ExternalContentUri!, values);
+                    if (uri != null)
+                    {
+                        using var outStream = resolver.OpenOutputStream(uri);
+                        using var inStream = File.OpenRead(srcFile);
+                        if (outStream != null) inStream.CopyTo(outStream);
+                        return $"Download/OpenMix/{displayName}";
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Warn(Tag, $"MediaStore Downloads save failed: {ex.Message}"); }
+        }
+
+        var dlDir = global::Android.OS.Environment.GetExternalStoragePublicDirectory(global::Android.OS.Environment.DirectoryDownloads)?.AbsolutePath
+                    ?? IOPath.Combine(_root, "exports");
+        var outDir = IOPath.Combine(dlDir, "OpenMix");
+        Directory.CreateDirectory(outDir);
+        var dest = IOPath.Combine(outDir, displayName);
+        File.Copy(srcFile, dest, overwrite: true);
+        return dest;
+    }
+
+    private async Task<List<(int Slot, ulong Uid)>> ReadBoardUidsAsync(CancellationToken ct)
+    {
+        var list = new List<(int, ulong)>();
+        var b = _getBoard();
+        if (b == null || !b.IsConnected) return list;
+        var stacks = b.Contents();
+        for (int i = 0; i < 5; i++)
+        {
+            if (i < stacks.Length && stacks[i].Count > 0)
+            {
+                foreach (var u in await b.ReadUidsAsync((Slot)i, ct))
+                    list.Add((i, u));
+            }
+        }
+        return list;
+    }
+
+    private async Task HandleClaimAddAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        if (!ClaimOpen) { await WriteJsonAsync(ctx, new { error = "The Add to Collection screen isn't open." }, 400); return; }
+        if (!_claim.TryBegin()) { await WriteJsonAsync(ctx, _claim.View(ClaimOpen, _boardStatus.State, _collection, _db)); return; }
+        try
+        {
+            var uids = await ReadBoardUidsAsync(ct);
+            _claim.Set(uids, _collection);
+            var fresh = uids.Where(x => !_collection.Owns(x.Uid)).ToList();
+            if (uids.Count > ClaimState.MaxTotal || uids.GroupBy(x => x.Slot).Any(g => g.Count() > ClaimState.MaxPerSlot))
+            {
+                _claim.Message = string.Format(Loc.Get("Collection_ClaimTooManyCards") ?? "Too many cards: the board can check at most {0} at a time.", ClaimState.MaxTotal);
+                _claim.Error = true;
+            }
+            else if (fresh.Count == 0)
+            {
+                _claim.Message = string.Format(Loc.Get("Collection_ClaimCardsResult") ?? "Added {0} cards.", 0);
+                _claim.Error = false;
+            }
+            else
+            {
+                var before = _collection.OwnedCids();
+                int added = 0, failed = 0;
+                var icons = new HashSet<string>();
+                var b = _getBoard();
+                foreach (var (slot, uid) in fresh)
+                {
+                    var card = _db.Resolve(BoardProtocol.CtiFromUid(uid));
+                    if (card == null || b == null) { failed++; continue; }
+                    byte[]? sig = null;
+                    try
+                    {
+                        var rawSig = await b.ReadSignatureAsync(uid & 0xFFFF_FFFF_FFFFUL, ct);
+                        if (CardSignature.VerifyCard(uid, rawSig)) sig = rawSig;
+                    }
+                    catch { }
+                    if (sig == null) { failed++; continue; }
+                    if (_collection.Add(uid, card.Cid, card.Icon, sig))
+                    {
+                        added++;
+                        if (card.Icon.Length > 0) icons.Add(card.Icon);
+                    }
+                }
+                int newCards = _collection.OwnedCids().Except(before).Count();
+                var owned = _collection.OwnedCids();
+                foreach (var icon in icons)
+                    if (_table.AllCards.Where(c => c.Icon == icon).All(c => owned.Contains(c.Cid)))
+                        _badges.Track("collection_registerAll", null, icon);
+                _claim.Error = added == 0;
+                _claim.Message = added == 0
+                    ? Loc.Get("Collection_ClaimCardsFailed") ?? "No cards were added."
+                    : string.Format(Loc.Get("Collection_ClaimCardsResult") ?? "Added {0} cards.", added)
+                      + (failed > 0 ? $" {failed} could not be verified." : "");
+                _claim.NewCards = newCards;
+                _claim.Set(await ReadBoardUidsAsync(ct), _collection);
+            }
+            _claim.ResultAt = DateTime.UtcNow;
+        }
+        finally
+        {
+            _claim.End();
+            _table.Touch();
+        }
+        await WriteJsonAsync(ctx, _claim.View(ClaimOpen, _boardStatus.State, _collection, _db));
+    }
+
+    // ==================== Static File Handlers ====================
+
+    private async Task ServeUiAssetAsync(HttpListenerContext ctx, string name)
+    {
+        var safe = IOPath.GetFileNameWithoutExtension(name);
+        if (safe.Equals("sys_overdrive", StringComparison.OrdinalIgnoreCase)
+            || safe.Equals("sys_showdown", StringComparison.OrdinalIgnoreCase)
+            || safe.Equals("sys_mixgrid", StringComparison.OrdinalIgnoreCase))
+        {
+            string svg = safe.ToLowerInvariant() switch
+            {
+                "sys_overdrive" => """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <path fill="#FFFFFF" fill-rule="evenodd" clip-rule="evenodd" d="M128 18C67.25 18 18 67.25 18 128c0 45.8 28 85.07 67.85 101.56l10.6-25.2C66.6 191.5 45.5 162.1 45.5 128c0-45.56 36.94-82.5 82.5-82.5 9.1 0 17.85 1.47 26.04 4.2l11.96-25.78C154.15 20.08 141.35 18 128 18zm110 110c0-45.14-27.21-83.93-66.11-100.85l-10.75 25.04C190.07 65.28 210.5 94.3 210.5 128c0 45.56-36.94 82.5-82.5 82.5-8.2 0-16.12-1.2-23.6-3.44l-11.9 25.8c11.2 3.34 23.1 5.14 35.5 5.14 60.75 0 110-49.25 110-110z"/>
+  <path stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" d="M68 128c0-33.14 26.86-60 60-60M188 128c0 33.14-26.86 60-60 60"/>
+  <path fill="#FFFFFF" d="M158 10L78 134h46l-28 112 90-130h-48L158 10z"/>
+</svg>
+""",
+                "sys_showdown" => """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <path fill="#FFFFFF" d="M36 96l28-54 40 34 24-52 24 52 40-34 28 54-18 20H54L36 96z"/>
+  <rect x="52" y="128" width="152" height="16" rx="8" fill="#FFFFFF"/>
+  <circle cx="72" cy="196" r="40" stroke="#FFFFFF" stroke-width="15"/>
+  <circle cx="72" cy="196" r="12" fill="#FFFFFF"/>
+  <circle cx="184" cy="196" r="40" stroke="#FFFFFF" stroke-width="15"/>
+  <circle cx="184" cy="196" r="12" fill="#FFFFFF"/>
+  <path fill="#FFFFFF" d="M128 158l14 38-14 38-14-38 14-38z"/>
+</svg>
+""",
+                _ => """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <rect x="24" y="24" width="58" height="58" rx="12" fill="#FFFFFF"/>
+  <rect x="99" y="24" width="58" height="58" rx="12" stroke="#FFFFFF" stroke-width="12"/>
+  <rect x="174" y="24" width="58" height="58" rx="12" fill="#FFFFFF"/>
+  <rect x="24" y="99" width="58" height="58" rx="12" stroke="#FFFFFF" stroke-width="12"/>
+  <rect x="99" y="99" width="58" height="58" rx="12" fill="#FFFFFF"/>
+  <rect x="174" y="99" width="58" height="58" rx="12" stroke="#FFFFFF" stroke-width="12"/>
+  <rect x="24" y="174" width="58" height="58" rx="12" fill="#FFFFFF"/>
+  <rect x="99" y="174" width="58" height="58" rx="12" stroke="#FFFFFF" stroke-width="12"/>
+  <rect x="174" y="174" width="58" height="58" rx="12" fill="#FFFFFF"/>
+  <path stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M53 53l75 75 75-75M53 203l75-75 75 75"/>
+</svg>
+""",
+            };
+            var bytes = Encoding.UTF8.GetBytes(svg);
+            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            ctx.Response.ContentType = "image/svg+xml";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+            return;
+        }
+        var path = new[]
+        {
+            IOPath.Combine(_uiDir, safe + ".png"),
+            IOPath.Combine(_uiDir, "obb_ui", safe + ".png"),
+            IOPath.Combine(_uiDir, "obb_ui", safe + " .png"),
+            IOPath.Combine(_uiDir, "tutorial", safe + ".png"),
+        }.FirstOrDefault(File.Exists);
+
+        if (path == null) { await WriteStatusAsync(ctx, 404); return; }
+        ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+        await WriteFileAsync(ctx, path, "image/png");
+    }
+
+    private async Task<object> BuildRemapsViewAsync(CancellationToken ct)
+    {
+        static object? CardDto(Card? c) => c == null ? null : new
+        {
+            cid = c.Cid,
+            name = c.Name,
+            artist = c.Artist,
+            type = c.Type.ToString(),
+            power = c.Power,
+            image = c.ImageName,
+            bpm = Math.Round(c.Tempo),
+            key = c.Key.ToString(),
+            mode = c.Mode.ToString(),
+            icon = c.Icon,
+        };
+
+        var uids = await ReadBoardUidsAsync(ct);
+        var onBoard = uids.Select(x =>
+        {
+            var cti = BoardProtocol.CtiFromUid(x.Uid);
+            var orig = _db.Resolve(cti);
+            var remap = _remaps.Get(x.Uid);
+            var eff = remap != null ? _remaps.BuildEffectiveCard(remap, _db) ?? orig : orig;
+            return new
+            {
+                slot = x.Slot,
+                uid = x.Uid.ToString("X16"),
+                originalCti = cti.Value,
+                original = CardDto(orig),
+                effective = CardDto(eff),
+                isRemapped = remap != null,
+                remap,
+            };
+        }).ToArray();
+
+        var saved = _remaps.All().Select(r =>
+        {
+            var orig = _db.ResolveCid(r.OriginalCid) ?? _db.Resolve(new Cti(r.OriginalCti));
+            var eff = _remaps.BuildEffectiveCard(r, _db) ?? orig;
+            return new
+            {
+                uid = r.Uid,
+                originalCti = r.OriginalCti,
+                original = CardDto(orig),
+                effective = CardDto(eff),
+                remap = r,
+            };
+        }).ToArray();
+
+        string[] customAudio = Directory.Exists(_customAudioDir)
+            ? Directory.GetFiles(_customAudioDir).Select(IOPath.GetFileName).Where(f => f != null && (f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))).OrderBy(f => f).ToArray()!
+            : Array.Empty<string>();
+        string[] customArt = Directory.Exists(_customArtDir)
+            ? Directory.GetFiles(_customArtDir).Select(IOPath.GetFileName).Where(f => f != null).OrderBy(f => f).ToArray()!
+            : Array.Empty<string>();
+
+        return new
+        {
+            board = _boardStatus.State,
+            open = RemapperOpen,
+            onBoard,
+            remaps = saved,
+            customAudioFiles = customAudio,
+            customArtFiles = customArt,
+        };
+    }
+
+    private async Task ServeCardArtAsync(HttpListenerContext ctx, string image)
+    {
+        ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+        var fileName = IOPath.GetFileName(image);
+        if (fileName.StartsWith("custom_", StringComparison.OrdinalIgnoreCase))
+        {
+            var customPath = IOPath.Combine(_customArtDir, fileName);
+            if (File.Exists(customPath))
+            {
+                var mime = IOPath.GetExtension(fileName).ToLowerInvariant() switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg",
+                };
+                await WriteFileAsync(ctx, customPath, mime);
+                return;
+            }
+        }
+        var safe = IOPath.GetFileNameWithoutExtension(image);
+        var jpg = IOPath.Combine(_thumbDir, safe + ".jpg");
+        if (File.Exists(jpg)) { await WriteFileAsync(ctx, jpg, "image/jpeg"); return; }
+        var png = IOPath.Combine(_pngDir, safe + ".png");
+        if (File.Exists(png)) { await WriteFileAsync(ctx, png, "image/png"); return; }
+        await WriteStatusAsync(ctx, 404);
+    }
+
+    private async Task ServeFontAsync(HttpListenerContext ctx, string name)
+    {
+        var safe = IOPath.GetFileName(name);
+        var path = IOPath.Combine(_uiDir, "fonts", safe);
+        if (!safe.EndsWith(".ttf", StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+        {
+            await WriteStatusAsync(ctx, 404);
+            return;
+        }
+        ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+        await WriteFileAsync(ctx, path, "font/ttf");
+    }
+
+    private async Task ServeWwwAssetAsync(HttpListenerContext ctx, string path)
+    {
+        try
+        {
+            using var stream = _assets.Open("wwwroot/" + path);
+            using var ms = new MemoryStream();
+            await stream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            var ext = IOPath.GetExtension(path).ToLowerInvariant();
+            ctx.Response.ContentType = ext switch
+            {
+                ".html" => "text/html; charset=utf-8",
+                ".css" => "text/css; charset=utf-8",
+                ".js" => "application/javascript; charset=utf-8",
+                ".png" => "image/png",
+                ".svg" => "image/svg+xml",
+                ".json" => "application/json; charset=utf-8",
+                _ => "application/octet-stream",
+            };
+            ctx.Response.Headers["Cache-Control"] = ext is ".png" or ".svg" or ".woff2" or ".ttf"
+                ? "public, max-age=86400"
+                : "no-cache";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+        }
+        catch
+        {
+            await WriteStatusAsync(ctx, 404);
+        }
+    }
+
+    // ==================== HTTP Utility ====================
+
+    private async Task WriteActionResultAsync(HttpListenerContext ctx, string? token, ActionResult r)
+    {
+        if (r.Ok) await WriteJsonAsync(ctx, new { ok = true });
+        else if (_table.ByToken(token) == null && token != null) await WriteStatusAsync(ctx, 401);
+        else await WriteJsonAsync(ctx, new { error = r.Error }, 400);
+    }
+
+    private static async Task<T?> ReadJsonAsync<T>(HttpListenerContext ctx)
+    {
+        try
+        {
+            using var sr = new StreamReader(ctx.Request.InputStream, ctx.Request.ContentEncoding ?? Encoding.UTF8);
+            var body = await sr.ReadToEndAsync();
+            if (string.IsNullOrWhiteSpace(body)) return default;
+            return JsonSerializer.Deserialize<T>(body, JsonOpts);
+        }
+        catch { return default; }
+    }
+
+    private static async Task WriteJsonAsync(HttpListenerContext ctx, object data, int status = 200)
+    {
+        var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data, JsonOpts));
+        ctx.Response.StatusCode = status;
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        ctx.Response.Headers["Cache-Control"] = "no-cache";
+        ctx.Response.ContentLength64 = bytes.Length;
+        await ctx.Response.OutputStream.WriteAsync(bytes);
+        ctx.Response.Close();
+    }
+
+    private static async Task WriteTextAsync(HttpListenerContext ctx, string text, string contentType, int status = 200)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text);
+        ctx.Response.StatusCode = status;
+        ctx.Response.ContentType = contentType;
+        ctx.Response.ContentLength64 = bytes.Length;
+        await ctx.Response.OutputStream.WriteAsync(bytes);
+        ctx.Response.Close();
+    }
+
+    private static async Task WriteFileAsync(HttpListenerContext ctx, string file, string contentType)
+    {
+        var bytes = await File.ReadAllBytesAsync(file);
+        ctx.Response.ContentType = contentType;
+        ctx.Response.ContentLength64 = bytes.Length;
+        await ctx.Response.OutputStream.WriteAsync(bytes);
+        ctx.Response.Close();
+    }
+
+    private static Task WriteStatusAsync(HttpListenerContext ctx, int status)
+    {
+        ctx.Response.StatusCode = status;
+        ctx.Response.Close();
+        return Task.CompletedTask;
+    }
+
+    private static IEnumerable<string> LanAddresses()
+    {
+        try
+        {
+            return NetworkInterface.GetAllNetworkInterfaces()
+                .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                .SelectMany(n => n.GetIPProperties().UnicastAddresses)
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+                .Select(a => a.Address.ToString())
+                .Distinct();
+        }
+        catch { return Array.Empty<string>(); }
+    }
+
+    private static string FormatGenres(string[]? genres)
+    {
+        if (genres == null || genres.Length == 0) return "";
+        return string.Join(" · ", genres
+            .Select(g =>
+            {
+                var s = (g ?? "").Trim();
+                if (s.StartsWith("genre_", StringComparison.OrdinalIgnoreCase)) s = s[6..];
+                return s.ToLowerInvariant() switch
+                {
+                    "rnb" => "R&B",
+                    "hiphop" or "hip_hop" => "HIP-HOP",
+                    "edm" => "EDM",
+                    "dnb" => "D&B",
+                    _ => s.Replace('_', ' ').ToUpperInvariant()
+                };
+            })
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private string PackNameFor(Card? c)
+    {
+        if (c == null || string.IsNullOrWhiteSpace(c.Icon)) return "";
+        var d = _decks.Decks.FirstOrDefault(x => string.Equals(x.Icon, c.Icon, StringComparison.OrdinalIgnoreCase));
+        return d?.Name ?? c.Icon;
+    }
+
+    private object BuildWearCardMeta(Card c, Dictionary<string, string> deckMap) => new
+    {
+        cid = c.Cid,
+        name = c.Name,
+        artist = c.Artist,
+        type = c.Type.ToString(),
+        power = c.Power,
+        image = c.ImageName,
+        bpm = Math.Round(c.Tempo),
+        key = c.Key.ToString(),
+        mode = c.Mode.ToString(),
+        genres = FormatGenres(c.Genres),
+        year = c.Year ?? "",
+        illustrator = c.Illustrator ?? "",
+        pack = !string.IsNullOrEmpty(c.Icon) && deckMap.TryGetValue(c.Icon, out var pn) ? pn : (c.Icon ?? ""),
+    };
+
+    private object BuildWearLibrary()
+    {
+        var deckMap = _decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
+        var cardsByIcon = _table.AllCards
+            .Where(c => !string.IsNullOrEmpty(c.Icon))
+            .GroupBy(c => c.Icon, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                    .Select(c => BuildWearCardMeta(c, deckMap)).ToArray(),
+                StringComparer.OrdinalIgnoreCase);
+
+        var decks = _decks.Decks.Select(d => new
+        {
+            icon = d.Icon,
+            name = d.Name,
+            season = d.Season,
+            cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
+        }).ToArray();
+
+        var mixes = _mixes.All().Select(x => new
+        {
+            id = x.Id,
+            name = x.S.Name,
+            isDefault = x.Default,
+            key = MixUtil.KeyLabel(x.S),
+            tempo = Math.Round(x.S.Tempo),
+            slots = Enumerable.Range(0, 5).Select(i =>
+            {
+                var sl = x.S.Slots.FirstOrDefault(s => s.Slot == i);
+                var c = sl == null ? null : _db.ResolveCid(sl.CardId);
+                return c == null ? null : BuildWearCardMeta(c, deckMap);
+            }).Where(o => o != null).ToArray(),
+        }).ToArray();
+
+        return new { decks, mixes };
+    }
+
+    private object BuildWearStatus()
+    {
+        var m = _table.Mode;
+        var master = _director?.Master ?? (120.0, (int?)null, (bool?)null);
+        var slots = new object[5];
+        Card? newestOnBoard = null;
+        long newestSeq = -1;
+        for (int i = 0; i < 5; i++)
+        {
+            var top = _table.Top(i);
+            if (top != null && _padOrder[i] >= newestSeq)
+            {
+                newestSeq = _padOrder[i];
+                newestOnBoard = top;
+            }
+            double vol = _director?.Volume(i) ?? 0.683;
+            double pv0 = _director?.PartVolume(i, 0) ?? 0.683;
+            double pv1 = _director?.PartVolume(i, 1) ?? 0.683;
+            bool isDualWild = top?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+            string[]? partLabels = isDualWild
+                ? (i == 0 ? new[] { "LEAD", "LOOP" } : i == 2 ? new[] { "LOOP", "BEAT" } : new[] { "BEAT", "BASS" })
+                : null;
+            bool isMuted = top != null && (isDualWild ? (pv0 < 0.04 && pv1 < 0.04) : vol < 0.04);
+            slots[i] = new
+            {
+                pad = i,
+                hasCard = top != null,
+                cid = top?.Cid,
+                name = top?.Name ?? "",
+                artist = top?.Artist ?? "",
+                type = top?.Type.ToString() ?? "",
+                power = top?.Power ?? 0,
+                image = top?.ImageName ?? "",
+                bpm = top != null ? Math.Round(top.Tempo) : 0,
+                key = top != null ? top.Key.ToString() : "",
+                mode = top != null ? top.Mode.ToString() : "",
+                genres = top != null ? FormatGenres(top.Genres) : "",
+                year = top?.Year ?? "",
+                illustrator = top?.Illustrator ?? "",
+                pack = PackNameFor(top),
+                order = _padOrder[i],
+                muted = isMuted,
+                vol = Math.Round(vol, 3),
+                isDualWild,
+                partLabels,
+                partVols = new[] { Math.Round(pv0, 3), Math.Round(pv1, 3) },
+            };
+        }
+        var recent = _lastPlayedCard ?? newestOnBoard;
+        object? lastCard = recent == null ? null : new
+        {
+            cid = recent.Cid,
+            name = recent.Name,
+            artist = recent.Artist,
+            type = recent.Type.ToString(),
+            power = recent.Power,
+            image = recent.ImageName,
+            bpm = Math.Round(recent.Tempo),
+            key = recent.Key.ToString(),
+            mode = recent.Mode.ToString(),
+            genres = FormatGenres(recent.Genres),
+            year = recent.Year ?? "",
+            illustrator = recent.Illustrator ?? "",
+            pack = PackNameFor(recent),
+        };
+        return new
+        {
+            mode = m.Id,
+            modeTitle = m.Title,
+            paused = _table.Paused,
+            board = new
+            {
+                state = _boardStatus.State,
+                battery = _boardStatus.Battery,
+                low = _boardStatus.BatteryLow,
+                critical = _boardStatus.BatteryCritical,
+            },
+            mix = new
+            {
+                tempo = Math.Round(_mix?.IsTransitioning == true ? _mix.PlayBpm : master.Tempo),
+                minTempo = Math.Round(_director?.MinTempo ?? 70),
+                maxTempo = Math.Round(_director?.MaxTempo ?? 155),
+                key = master.Key is int mk ? MixDirector.KeyName(mk) : null,
+                minor = master.Minor,
+                muted = _musicVol < 0.02,
+                activeFx = _activeFxName,
+            },
+            lastCard,
+            slots,
+        };
+    }
+
+    private async Task HandleWearActionAsync(HttpListenerContext ctx, WearActionRequest? req)
+    {
+        var act = (req?.Action ?? "").ToLowerInvariant();
+        string msg = "OK";
+        switch (act)
+        {
+            case "dropmix":
+                if (_table.Mode.Id == "freestyle" && _director != null) _director.RandomTransition();
+                else _table.Button(null);
+                msg = "DROPMIX!";
+                break;
+            case "bpm":
+                if (_director != null)
+                {
+                    double next = req?.Value is double v ? v : _director.Master.Tempo + (req?.Delta ?? 0);
+                    _director.SetTempo(next);
+                    msg = $"{Math.Round(_director.Master.Tempo)} BPM";
+                }
+                break;
+            case "key":
+                if (_director != null)
+                {
+                    _director.StepKey((int)(req?.Delta ?? 1));
+                    var (t, k, mn) = _director.Master;
+                    msg = k is int ki ? $"{MixDirector.KeyName(ki)} {(mn == true ? "MIN" : "MAJ")}" : "KEY";
+                }
+                break;
+            case "mode":
+                if (_director != null)
+                {
+                    _director.ToggleMode();
+                    var (_, k, mn) = _director.Master;
+                    msg = k is int ki ? $"{MixDirector.KeyName(ki)} {(mn == true ? "MIN" : "MAJ")}" : (mn == true ? "MINOR" : "MAJOR");
+                }
+                break;
+            case "muteall":
+                if (_musicVol >= 0.02)
+                {
+                    _wearVolBeforeMute = Math.Max(0.25, _musicVol);
+                    _musicVol = 0;
+                    msg = "MUTED";
+                }
+                else
+                {
+                    _musicVol = _wearVolBeforeMute;
+                    msg = "UNMUTED";
+                }
+                ApplySettings();
+                SaveSettings();
+                break;
+            case "muteslot":
+                if (_director != null && req?.Slot is int ms and >= 0 and < 5)
+                {
+                    if (req.Part is int mp and >= 0 and <= 1)
+                    {
+                        bool wasMuted = _director.PartVolume(ms, mp) < 0.04;
+                        _director.SetSlotPartVolume(ms, mp, wasMuted ? 0.683 : 0.0);
+                        msg = wasMuted ? "STEM ON" : "STEM MUTED";
+                    }
+                    else
+                    {
+                        bool wasMuted = _director.Volume(ms) < 0.04;
+                        _director.SetSlotVolume(ms, wasMuted ? 0.683 : 0.0);
+                        msg = wasMuted ? $"SLOT {ms + 1} ON" : $"SLOT {ms + 1} MUTED";
+                    }
+                }
+                break;
+            case "slotvol":
+                if (_director != null && req?.Slot is int vs and >= 0 and < 5)
+                {
+                    double lvl = Math.Clamp(req.Value ?? 0.683, 0.0, 1.0);
+                    if (req.Part is int vp and >= 0 and <= 1)
+                        _director.SetSlotPartVolume(vs, vp, lvl);
+                    else
+                        _director.SetSlotVolume(vs, lvl);
+                    msg = "VOL";
+                }
+                break;
+            case "soloslot":
+                if (_director != null && req?.Slot is int ss and >= 0 and < 5)
+                {
+                    bool alreadySolo = true;
+                    for (int i = 0; i < 5; i++)
+                    {
+                        if (i == ss) continue;
+                        if (_table.Top(i) == null) continue;
+                        bool dual = _table.Top(i)?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+                        bool audible = dual
+                            ? (_director.PartVolume(i, 0) >= 0.04 || _director.PartVolume(i, 1) >= 0.04)
+                            : _director.Volume(i) >= 0.04;
+                        if (audible) { alreadySolo = false; break; }
+                    }
+                    for (int i = 0; i < 5; i++)
+                    {
+                        double target = alreadySolo || i == ss ? 0.683 : 0.0;
+                        bool dual = _table.Top(i)?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+                        if (dual)
+                        {
+                            _director.SetSlotPartVolume(i, 0, target);
+                            _director.SetSlotPartVolume(i, 1, target);
+                        }
+                        else
+                        {
+                            _director.SetSlotVolume(i, target);
+                        }
+                    }
+                    msg = alreadySolo ? "ALL SLOTS ON" : $"SOLO SLOT {ss + 1}";
+                }
+                break;
+            case "unmuteall":
+                if (_director != null)
+                {
+                    for (int i = 0; i < 5; i++)
+                    {
+                        _director.SetSlotPartVolume(i, 0, 0.683);
+                        _director.SetSlotPartVolume(i, 1, 0.683);
+                        _director.SetSlotVolume(i, 0.683);
+                    }
+                    msg = "ALL 0 dB";
+                }
+                break;
+            case "fx":
+                ApplyLiveFxPad(req?.Fx);
+                msg = string.IsNullOrEmpty(_activeFxName) ? "FX OFF" : _activeFxName.ToUpperInvariant();
+                break;
+            case "savemix":
+                await HandleSaveMixAsync(ctx);
+                return;
+            case "surprise":
+            {
+                var rng = Random.Shared;
+                var slotTypes = new[]
+                {
+                    new[] { CardType.Lead, CardType.Wild },
+                    new[] { CardType.Loop, CardType.Wild },
+                    new[] { CardType.Loop, CardType.Beat, CardType.Wild },
+                    new[] { CardType.Beat, CardType.Wild },
+                    new[] { CardType.Bass, CardType.Wild },
+                };
+                var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                for (int pad = 0; pad < 5; pad++)
+                {
+                    var pool = _table.AllCards.Where(c => slotTypes[pad].Contains(c.Type) && !used.Contains(c.Cid)).ToList();
+                    if (pool.Count == 0) continue;
+                    var pick = pool[rng.Next(pool.Count)];
+                    used.Add(pick.Cid);
+                    _table.BoardCard(pad, pick, true);
+                }
+                msg = "SURPRISE MIX!";
+                break;
+            }
+            case "clearall":
+                for (int pad = 0; pad < 5; pad++)
+                {
+                    var top = _table.Top(pad);
+                    if (top != null) _table.BoardCard(pad, top, false);
+                }
+                msg = "BOARD CLEARED";
+                break;
+            case "pause":
+                _table.Paused = !_table.Paused;
+                msg = _table.Paused ? "PAUSED" : "PLAYING";
+                break;
+            default:
+                await WriteJsonAsync(ctx, new { error = "Unknown wear action." }, 400);
+                return;
+        }
+        _table.Touch();
+        await WriteJsonAsync(ctx, new { ok = true, message = msg, status = BuildWearStatus() });
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        try { _udpDiscovery?.Close(); _udpDiscovery?.Dispose(); } catch { }
+        try { _server?.Stop(); } catch { }
+        try { _server?.Close(); } catch { }
+    }
+
+    private sealed record JoinRequest(string? Name, string? Token);
+    private sealed record KickRequest(string? Name);
+    private sealed record PlayRequest(string? Token, string? Cid, int Pad);
+    private sealed record TokenRequest(string? Token);
+    private sealed record PadRequest(string? Token, int Pad);
+    private sealed record TeamRequest(string? Token, string? Team);
+    private sealed record ModeActionRequest(string? Token, string? Action, string? Arg);
+    private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
+    private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
+    private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb);
+    private sealed record PauseRequest(bool On);
+    private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
+    private sealed record LightsRequest(double? Offset);
+    private sealed record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);
+    private sealed record MixRequest(string? Id, string? Name);
+    private sealed record DeckBuilderRequest(bool Open);
+    private sealed record DigitalPlayRequest(string? Cid, int Pad);
+    private sealed record DigitalClearRequest(int Pad);
+    private sealed record RemapSetRequest(
+        string? Uid,
+        string? OriginalCid,
+        string? TargetCid,
+        string? CustomName,
+        string? CustomArtist,
+        string? CustomImage,
+        string? CustomAudioCid,
+        string? CustomAudioFile,
+        string? CustomWildLead,
+        string? CustomWildLoop,
+        string? CustomWildBeat,
+        string? CustomWildBass,
+        string? CustomTransitionFile,
+        string? CustomType,
+        float? CustomBpm,
+        string? CustomKey,
+        string? CustomMode,
+        int? CustomPower,
+        string? CustomGenres,
+        string? CustomYear,
+        string[]? CustomInstruments);
+    private sealed record RemapResetRequest(string? Uid);
+    private sealed record UploadFileRequest(string? FileName, string? DataBase64);
+}

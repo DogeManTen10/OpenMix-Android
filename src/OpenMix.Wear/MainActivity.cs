@@ -1,0 +1,1398 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using Android.App;
+using Android.Content;
+using Android.Content.PM;
+using Android.Graphics;
+using Android.Graphics.Drawables;
+using Android.Hardware;
+using Android.OS;
+using Android.Text;
+using Android.Util;
+using Android.Views;
+using Android.Widget;
+
+namespace OpenMix.Wear;
+
+[Activity(
+    Label = "OpenMix",
+    MainLauncher = true,
+    Exported = true,
+    LaunchMode = LaunchMode.SingleTop,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout)]
+public sealed class MainActivity : Activity, ISensorEventListener
+{
+    private const string Tag = "OpenMixWear";
+    private const string PrefsName = "openmix_wear_prefs";
+    private const string PrefHostKey = "phone_host";
+    private const string PrefShakeKey = "shake_dropmix";
+    private const string PrefUltraDimKey = "ultra_dim";
+    private const string PrefLiveNotifKey = "live_notif";
+    private const int DiscoveryPort = 5051;
+    private const int DefaultHttpPort = 5050;
+    private const float UltraDimBrightness = 0.01f;
+    private const float LowDimBrightness = 0.12f;
+    private const float ActiveBrightness = 0.36f;
+    private const long IdleDimDelayMs = 3500;
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMilliseconds(2200) };
+    private static readonly HttpClient ArtHttp = new() { Timeout = TimeSpan.FromMilliseconds(4500) };
+
+    private readonly Handler _ui = new(Looper.MainLooper!);
+    private readonly Dictionary<string, Bitmap> _artCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Bitmap> _thumbCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _loadingArt = new(StringComparer.OrdinalIgnoreCase);
+
+    private AodCardDeckView _deck = null!;
+    private OfflineLibraryOverlay _offlineBrowser = null!;
+    private CardDetailsOverlay _cardDetails = null!;
+    private FullScreenArtOverlay _fullArt = null!;
+    private WearLibraryStore _library = null!;
+    private SensorManager? _sensorMgr;
+    private Sensor? _accel;
+
+    private string _host = "";
+    private bool _shakeEnabled = true;
+    private bool _ultraDim = true;
+    private bool _liveNotifEnabled = true;
+    private bool _lowBatAlerted;
+    private bool _librarySyncedThisSession;
+    private volatile bool _artBulkSyncRunning;
+    private volatile bool _allArtCached;
+    private bool _manualLibraryOpen;
+    private volatile bool _isActive;
+    private volatile bool _isDiscovering;
+    private bool _connected;
+    private bool _paused;
+    private bool _allMuted;
+    private string _modeTitle = "Freestyle";
+    private int _consecutiveFailures;
+    private long _lastAutoDiscoverMs;
+    private Java.Lang.Runnable? _startupOfflineRunnable;
+
+    // Shake-to-DropMix detector
+    private long _firstJoltMs;
+    private long _lastShakeFireMs;
+
+    // Live board cards & focus tracking
+    private List<BoardCardSlot> _boardCards = new();
+    private BoardCardSlot? _lastCardFallback;
+    private int _selectedPad = -1;
+    private long _highestOrderSeen;
+    private int _bpm = 128;
+    private int _minBpm = 80;
+    private int _maxBpm = 150;
+    private string _keyText = "";
+    private int _battery = -1;
+    private Java.Lang.Runnable? _bpmCommitRunnable;
+
+    // Crown accumulator & AOD brightness/clock timers
+    private float _crownAccum;
+    private bool _isDimmed = true;
+    private int _shiftStep;
+    private Java.Lang.Runnable? _pollRunnable;
+    private Java.Lang.Runnable? _idleDimRunnable;
+    private Java.Lang.Runnable? _clockRunnable;
+
+    private float CurrentDimBrightness => _ultraDim ? UltraDimBrightness : LowDimBrightness;
+
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+
+        Window?.SetBackgroundDrawable(new ColorDrawable(Color.Black));
+        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+
+        var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private);
+        _host = prefs?.GetString(PrefHostKey, "") ?? "";
+        _shakeEnabled = prefs?.GetBoolean(PrefShakeKey, true) ?? true;
+        _ultraDim = prefs?.GetBoolean(PrefUltraDimKey, true) ?? true;
+        _liveNotifEnabled = prefs?.GetBoolean(PrefLiveNotifKey, true) ?? true;
+
+        RequestNotifPermissionIfNeeded();
+
+        _library = new WearLibraryStore(this);
+        _sensorMgr = (SensorManager?)GetSystemService(SensorService);
+        _accel = _sensorMgr?.GetDefaultSensor(SensorType.Accelerometer);
+
+        var root = new FrameLayout(this);
+        root.SetBackgroundColor(Color.Black);
+
+        _deck = new AodCardDeckView(this);
+        _deck.UserInteracted += OnUserInteracted;
+        _deck.HapticRequested += TriggerHaptic;
+        _deck.CycleCardRequested += CycleSelectedCard;
+        _deck.SingleTapCardDetailsRequested += OnOpenCardDetailsFromSlot;
+        _deck.DoubleTapMuteRequested += OnDoubleTapMute;
+        _deck.TripleTapSoloRequested += OnTripleTapSolo;
+        _deck.VolumeChanged += OnVolumeChanged;
+        _deck.BpmDialChanged += OnBpmDialChanged;
+        _deck.LongPressMenuRequested += ShowQuickDjMenu;
+
+        _offlineBrowser = new OfflineLibraryOverlay(this) { Visibility = ViewStates.Gone };
+        _offlineBrowser.Bind(_library, GetThumbArtForOverlay);
+        _offlineBrowser.CardSelected += OnOpenCardDetails;
+        _offlineBrowser.CardArtExpandRequested += OnOpenFullScreenArt;
+        _offlineBrowser.PlayMixOnPhoneRequested += OnPlayMixOnPhone;
+        _offlineBrowser.ReconnectRequested += () => StartDiscoveryAsync(showFeedback: true, forceBroadcast: true);
+        _offlineBrowser.EnterIpRequested += ShowIpPrompt;
+        _offlineBrowser.ReturnToLiveRequested += CloseOfflineBrowser;
+        _offlineBrowser.HapticRequested += TriggerHaptic;
+
+        _cardDetails = new CardDetailsOverlay(this) { Visibility = ViewStates.Gone };
+        _cardDetails.CloseRequested += CloseCardDetails;
+        _cardDetails.ExpandArtRequested += card => OnOpenFullScreenArt(card, null);
+        _cardDetails.PlayCardOnBoardRequested += OnPlayCardOnBoard;
+
+        _fullArt = new FullScreenArtOverlay(this) { Visibility = ViewStates.Gone };
+        _fullArt.Bind(GetFullArtForOverlay);
+        _fullArt.CloseRequested += CloseFullScreenArt;
+        _fullArt.HapticRequested += TriggerHaptic;
+
+        var full = new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.MatchParent);
+        root.AddView(_deck, full);
+        root.AddView(_offlineBrowser, full);
+        root.AddView(_cardDetails, full);
+        root.AddView(_fullArt, full);
+
+        SetContentView(root);
+        root.RequestFocus();
+
+        _pollRunnable = new Java.Lang.Runnable(PollTick);
+        _startupOfflineRunnable = new Java.Lang.Runnable(() =>
+        {
+            if (_isActive && !_connected)
+                ShowOfflineBrowser(manual: false);
+        });
+        _idleDimRunnable = new Java.Lang.Runnable(() =>
+        {
+            if (!_isActive || _deck.IsDraggingVolume || IsAnyOverlayOpen()) return;
+            _isDimmed = true;
+            SetWindowBrightness(CurrentDimBrightness);
+            UpdateClockAndDim();
+        });
+        _clockRunnable = new Java.Lang.Runnable(() =>
+        {
+            if (!_isActive) return;
+            _shiftStep = (_shiftStep + 1) % 8;
+            UpdateClockAndDim();
+            _ui.PostDelayed(_clockRunnable!, 30000);
+        });
+
+        UpdateClockAndDim();
+        SetWindowBrightness(CurrentDimBrightness);
+    }
+
+    protected override void OnResume()
+    {
+        base.OnResume();
+        _isActive = true;
+        WearLiveNotifService.MainActivityVisible = true;
+        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+
+        if (_shakeEnabled && _accel != null)
+            _sensorMgr?.RegisterListener(this, _accel, SensorDelay.Game);
+
+        _isDimmed = true;
+        SetWindowBrightness(CurrentDimBrightness);
+        UpdateClockAndDim();
+
+        if (string.IsNullOrWhiteSpace(_host))
+        {
+            StartDiscoveryAsync(showFeedback: false);
+            if (_library.HasData) ShowOfflineBrowser(manual: false);
+        }
+        else
+        {
+            FetchStatusAsync();
+            _ui.RemoveCallbacks(_startupOfflineRunnable!);
+            _ui.PostDelayed(_startupOfflineRunnable!, 2400);
+        }
+
+        _ui.RemoveCallbacks(_pollRunnable!);
+        _ui.PostDelayed(_pollRunnable!, 850);
+        _ui.RemoveCallbacks(_clockRunnable!);
+        _ui.PostDelayed(_clockRunnable!, 15000);
+    }
+
+    protected override void OnPause()
+    {
+        _isActive = false;
+        WearLiveNotifService.MainActivityVisible = false;
+        _sensorMgr?.UnregisterListener(this);
+        _ui.RemoveCallbacks(_pollRunnable!);
+        _ui.RemoveCallbacks(_idleDimRunnable!);
+        _ui.RemoveCallbacks(_clockRunnable!);
+        _ui.RemoveCallbacks(_startupOfflineRunnable!);
+        SetWindowBrightness(-1f);
+        base.OnPause();
+    }
+
+    public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
+    {
+        if (keyCode == Keycode.Back)
+        {
+            if (_fullArt.Visibility == ViewStates.Visible)
+            {
+                CloseFullScreenArt();
+                return true;
+            }
+            if (_cardDetails.Visibility == ViewStates.Visible)
+            {
+                CloseCardDetails();
+                return true;
+            }
+            if (_offlineBrowser.Visibility == ViewStates.Visible)
+            {
+                if (_offlineBrowser.HandleBack()) return true;
+                if (_connected)
+                {
+                    CloseOfflineBrowser();
+                    return true;
+                }
+            }
+        }
+        return base.OnKeyDown(keyCode, e);
+    }
+
+    public void OnAccuracyChanged(Sensor? sensor, SensorStatus accuracy) { }
+
+    public void OnSensorChanged(SensorEvent? e)
+    {
+        if (!_shakeEnabled || !_connected || e?.Values == null || e.Values.Count < 3) return;
+        float x = e.Values[0], y = e.Values[1], z = e.Values[2];
+        float gForce = MathF.Sqrt(x * x + y * y + z * z) / SensorManager.GravityEarth;
+        if (gForce < 2.55f) return;
+
+        long now = SystemClock.ElapsedRealtime();
+        if (now - _lastShakeFireMs < 2200) return;
+
+        if (now - _firstJoltMs <= 460 && now - _firstJoltMs >= 70)
+        {
+            _firstJoltMs = 0;
+            _lastShakeFireMs = now;
+            RunOnUiThread(() =>
+            {
+                OnUserInteracted();
+                TriggerHaptic("heavy");
+                _deck.ShowFlash("DROPMIX!", StemColors.Purple);
+                SendActionAsync("{\"action\":\"dropmix\"}");
+            });
+        }
+        else
+        {
+            _firstJoltMs = now;
+        }
+    }
+
+    public override bool OnGenericMotionEvent(MotionEvent? e)
+    {
+        if (e != null && e.Action == MotionEventActions.Scroll && e.IsFromSource(InputSourceType.RotaryEncoder))
+        {
+            float delta = -e.GetAxisValue(Android.Views.Axis.Scroll);
+            if (Math.Abs(delta) > 0.001f)
+            {
+                if (_fullArt.Visibility == ViewStates.Visible)
+                {
+                    _crownAccum += delta;
+                    if (Math.Abs(_crownAccum) >= 0.65f)
+                    {
+                        int dir = _crownAccum > 0 ? 1 : -1;
+                        _crownAccum = 0f;
+                        _fullArt.StepGallery(dir);
+                    }
+                    return true;
+                }
+                if (_cardDetails.Visibility == ViewStates.Visible)
+                {
+                    _cardDetails.ScrollByCrown(delta);
+                    return true;
+                }
+                if (_offlineBrowser.Visibility == ViewStates.Visible)
+                {
+                    _offlineBrowser.ScrollByCrown(delta);
+                    return true;
+                }
+                OnUserInteracted();
+                if (_deck.IsInBpmDialMode)
+                {
+                    _crownAccum += delta;
+                    int step = (int)Math.Truncate(_crownAccum * 1.4f);
+                    if (step != 0)
+                    {
+                        _crownAccum = 0f;
+                        _deck.StepDialBpm(step);
+                    }
+                    return true;
+                }
+                _crownAccum += delta;
+                if (Math.Abs(_crownAccum) >= 0.65f)
+                {
+                    int dir = _crownAccum > 0 ? 1 : -1;
+                    _crownAccum = 0f;
+                    CycleSelectedCard(dir);
+                }
+                return true;
+            }
+        }
+        return base.OnGenericMotionEvent(e);
+    }
+
+    private bool IsAnyOverlayOpen() =>
+        _fullArt.Visibility == ViewStates.Visible ||
+        _cardDetails.Visibility == ViewStates.Visible ||
+        _offlineBrowser.Visibility == ViewStates.Visible;
+
+    private Bitmap? GetThumbArtForOverlay(string imageName)
+    {
+        if (string.IsNullOrWhiteSpace(imageName)) return null;
+        if (_thumbCache.TryGetValue(imageName, out var mem) && !mem.IsRecycled) return mem;
+        var disk = _library.LoadDiskBitmap(imageName, sampleSize: 4);
+        if (disk != null)
+        {
+            if (_thumbCache.Count >= 90)
+            {
+                var first = _thumbCache.Keys.FirstOrDefault();
+                if (first != null)
+                {
+                    try { _thumbCache[first].Recycle(); } catch { }
+                    _thumbCache.Remove(first);
+                }
+            }
+            _thumbCache[imageName] = disk;
+            return disk;
+        }
+        if (_connected) EnsureArtLoaded(imageName);
+        return null;
+    }
+
+    private Bitmap? GetFullArtForOverlay(string imageName)
+    {
+        if (string.IsNullOrWhiteSpace(imageName)) return null;
+        if (_artCache.TryGetValue(imageName, out var mem) && !mem.IsRecycled) return mem;
+        var disk = _library.LoadDiskBitmap(imageName, sampleSize: 1);
+        if (disk != null)
+        {
+            CacheFullArtInRam(imageName, disk);
+            return disk;
+        }
+        if (_connected) EnsureArtLoaded(imageName);
+        return null;
+    }
+
+    private void CacheFullArtInRam(string imageName, Bitmap bmp)
+    {
+        if (_artCache.Count >= 18)
+        {
+            var activeImgs = new HashSet<string>(_boardCards.Select(c => c.Image), StringComparer.OrdinalIgnoreCase);
+            var evict = _artCache.Keys.FirstOrDefault(k =>
+                !activeImgs.Contains(k) && k != _cardDetails.CurrentImage && k != _fullArt.CurrentImage);
+            if (evict != null)
+            {
+                try { _artCache[evict].Recycle(); } catch { }
+                _artCache.Remove(evict);
+            }
+        }
+        _artCache[imageName] = bmp;
+    }
+
+    private void OnOpenFullScreenArt(WearCardMeta card, List<WearCardMeta>? gallery)
+    {
+        _ui.RemoveCallbacks(_idleDimRunnable!);
+        SetWindowBrightness(-1f);
+        _fullArt.Show(card, gallery);
+    }
+
+    private void CloseFullScreenArt()
+    {
+        _fullArt.Visibility = ViewStates.Gone;
+        if (!IsAnyOverlayOpen()) OnUserInteracted();
+    }
+
+    private void OnOpenCardDetailsFromSlot(BoardCardSlot slot)
+    {
+        OnOpenCardDetails(WearCardMeta.FromSlot(slot));
+    }
+
+    private void OnOpenCardDetails(WearCardMeta meta)
+    {
+        _ui.RemoveCallbacks(_idleDimRunnable!);
+        SetWindowBrightness(-1f);
+        var bmp = GetFullArtForOverlay(meta.Image);
+        _cardDetails.ShowCard(meta, bmp, canPlayOnPhone: _connected);
+    }
+
+    private void OnPlayMixOnPhone(WearSavedMix mix)
+    {
+        if (!_connected || string.IsNullOrWhiteSpace(_host) || string.IsNullOrWhiteSpace(mix.Id)) return;
+        var host = _host;
+        var payload = JsonSerializer.Serialize(new { id = mix.Id });
+        _cardDetails.Visibility = ViewStates.Gone;
+        CloseOfflineBrowser();
+        _deck.ShowFlash($"▶ {mix.Name}", StemColors.Green);
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+                await Http.PostAsync($"http://{host}/api/mixes/play", content);
+                FetchStatusAsync();
+            }
+            catch { }
+        });
+    }
+
+    private void OnPlayCardOnBoard(WearCardMeta card)
+    {
+        if (!_connected || string.IsNullOrWhiteSpace(_host) || string.IsNullOrWhiteSpace(card.Cid)) return;
+        int pad = PickBestPadForCard(card.Type);
+        var host = _host;
+        var payload = JsonSerializer.Serialize(new { cid = card.Cid, pad });
+
+        TriggerHaptic("heavy");
+        _cardDetails.Visibility = ViewStates.Gone;
+        _offlineBrowser.Visibility = ViewStates.Gone;
+        _manualLibraryOpen = false;
+        OnUserInteracted();
+        _deck.ShowFlash($"▶ SLOT {pad + 1}", StemColors.ForType(card.Type));
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var content = new StringContent(payload, Encoding.UTF8, "application/json");
+                await Http.PostAsync($"http://{host}/api/digital/play", content);
+                FetchStatusAsync();
+            }
+            catch { }
+        });
+    }
+
+    private int PickBestPadForCard(string type)
+    {
+        var occupied = new HashSet<int>(_boardCards.Select(c => c.Pad));
+        int[] prefs = (type ?? "").ToLowerInvariant() switch
+        {
+            "lead" => new[] { 0 },
+            "loop" => new[] { 1, 2, 0 },
+            "beat" => new[] { 3, 2, 4 },
+            "bass" => new[] { 4 },
+            "fx" => new[] { 2, 0, 1, 3, 4 },
+            _ => new[] { 0, 2, 4, 1, 3 } // Wild prefers dual-color slots first
+        };
+        foreach (int p in prefs)
+            if (!occupied.Contains(p)) return p;
+        return prefs[0];
+    }
+
+    private void CloseCardDetails()
+    {
+        TriggerHaptic("tick");
+        _cardDetails.Visibility = ViewStates.Gone;
+        if (_offlineBrowser.Visibility != ViewStates.Visible && _fullArt.Visibility != ViewStates.Visible)
+            OnUserInteracted();
+    }
+
+    private void ShowOfflineBrowser(bool manual)
+    {
+        _manualLibraryOpen = manual;
+        _ui.RemoveCallbacks(_idleDimRunnable!);
+        SetWindowBrightness(-1f);
+        _offlineBrowser.SetConnected(_connected);
+        _offlineBrowser.Render();
+        if (manual) _offlineBrowser.AnimateSlideIn();
+        else _offlineBrowser.Visibility = ViewStates.Visible;
+    }
+
+    private void CloseOfflineBrowser()
+    {
+        _manualLibraryOpen = false;
+        _offlineBrowser.Visibility = ViewStates.Gone;
+        OnUserInteracted();
+    }
+
+    private void SyncLibraryOnceAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_host)) return;
+        var host = _host;
+
+        if (!_librarySyncedThisSession)
+        {
+            _librarySyncedThisSession = true;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var json = await Http.GetStringAsync($"http://{host}/api/wear/library");
+                    if (_library.SaveAndParse(json))
+                        RunOnUiThread(() => _offlineBrowser.RefreshIfVisible());
+                    StartBulkArtCacheAsync(host);
+                }
+                catch (Exception ex)
+                {
+                    _librarySyncedThisSession = false;
+                    Log.Warn(Tag, "Library sync failed: " + ex.Message);
+                }
+            });
+        }
+        else if (!_allArtCached && !_artBulkSyncRunning)
+        {
+            StartBulkArtCacheAsync(host);
+        }
+    }
+
+    private void StartBulkArtCacheAsync(string host)
+    {
+        if (_artBulkSyncRunning || _allArtCached || string.IsNullOrWhiteSpace(host)) return;
+        _artBulkSyncRunning = true;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var all = _library.GetAllUniqueImages();
+                var missing = all.Where(img => !_library.HasDiskArt(img)).ToList();
+                if (missing.Count == 0)
+                {
+                    _allArtCached = true;
+                    RunOnUiThread(() => _offlineBrowser.SetSyncProgress(null));
+                    return;
+                }
+
+                int total = all.Count;
+                int done = total - missing.Count;
+                RunOnUiThread(() => _offlineBrowser.SetSyncProgress($"CACHING ART {done}/{total}…"));
+
+                using var sem = new SemaphoreSlim(6);
+                int completedSinceRefresh = 0;
+                var tasks = missing.Select(async img =>
+                {
+                    await sem.WaitAsync();
+                    try
+                    {
+                        if (!_isActive || !_connected) return;
+                        var bytes = await ArtHttp.GetByteArrayAsync($"http://{host}/art/{Uri.EscapeDataString(img)}");
+                        _library.SaveDiskArt(img, bytes);
+                        int cur = Interlocked.Increment(ref done);
+                        int batch = Interlocked.Increment(ref completedSinceRefresh);
+                        if (batch % 16 == 0 || cur == total)
+                        {
+                            RunOnUiThread(() =>
+                            {
+                                _offlineBrowser.SetSyncProgress(cur < total ? $"CACHING ART {cur}/{total}…" : null);
+                                _offlineBrowser.RefreshIfVisible();
+                            });
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        sem.Release();
+                    }
+                }).ToArray();
+
+                await Task.WhenAll(tasks);
+
+                bool finishedAll = all.All(img => _library.HasDiskArt(img));
+                _allArtCached = finishedAll;
+                RunOnUiThread(() =>
+                {
+                    _offlineBrowser.SetSyncProgress(null);
+                    _offlineBrowser.RefreshIfVisible();
+                });
+            }
+            catch { }
+            finally
+            {
+                _artBulkSyncRunning = false;
+            }
+        });
+    }
+
+    private void OnUserInteracted()
+    {
+        if (IsAnyOverlayOpen()) return;
+        if (_isDimmed)
+        {
+            _isDimmed = false;
+            SetWindowBrightness(ActiveBrightness);
+            UpdateClockAndDim();
+        }
+        _ui.RemoveCallbacks(_idleDimRunnable!);
+        _ui.PostDelayed(_idleDimRunnable!, IdleDimDelayMs);
+    }
+
+    private void UpdateClockAndDim()
+    {
+        string clock = DateTime.Now.ToString("h:mm");
+        int s = (int)Math.Round(2f * (Resources?.DisplayMetrics?.Density ?? 2f));
+        int[] sx = { 0, s, s, 0, -s, -s, 0, s };
+        int[] sy = { 0, 0, s, s, s, 0, -s, -s };
+        _deck.UpdateClockAndDim(clock, _isDimmed, _ultraDim, sx[_shiftStep], sy[_shiftStep]);
+    }
+
+    private void SetWindowBrightness(float level)
+    {
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                var lp = Window?.Attributes;
+                if (lp != null)
+                {
+                    lp.ScreenBrightness = level;
+                    Window!.Attributes = lp;
+                }
+            }
+            catch { }
+        });
+    }
+
+    private void CycleSelectedCard(int dir)
+    {
+        if (_boardCards.Count <= 1) return;
+        int idx = GetSelectedIndex();
+        int next = (idx + dir + _boardCards.Count) % _boardCards.Count;
+        _selectedPad = _boardCards[next].Pad;
+        TriggerHaptic("tick");
+        _deck.TriggerSwitchAnimation(dir);
+        RefreshDeckView();
+    }
+
+    private int GetSelectedIndex()
+    {
+        if (_boardCards.Count == 0) return -1;
+        for (int i = 0; i < _boardCards.Count; i++)
+            if (_boardCards[i].Pad == _selectedPad) return i;
+        return 0;
+    }
+
+    private void RefreshDeckView()
+    {
+        int idx = GetSelectedIndex();
+        BoardCardSlot? shown = idx >= 0 ? _boardCards[idx] : _lastCardFallback;
+        Bitmap? art = null;
+        if (shown != null && !string.IsNullOrWhiteSpace(shown.Image))
+        {
+            if (_artCache.TryGetValue(shown.Image, out var cached) && !cached.IsRecycled)
+                art = cached;
+            else
+                EnsureArtLoaded(shown.Image);
+        }
+        _deck.UpdateState(_boardCards, Math.Max(0, idx), shown, art, _connected, _paused, _bpm, _minBpm, _maxBpm, _keyText, _battery);
+    }
+
+    private void OnBpmDialChanged(int targetBpm)
+    {
+        _bpm = targetBpm;
+        if (_bpmCommitRunnable != null) _ui.RemoveCallbacks(_bpmCommitRunnable);
+        _bpmCommitRunnable = new Java.Lang.Runnable(() =>
+            SendActionAsync($"{{\"action\":\"bpm\",\"value\":{targetBpm}}}"));
+        _ui.PostDelayed(_bpmCommitRunnable, 140);
+    }
+
+    private void RequestNotifPermissionIfNeeded()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(33) &&
+                CheckSelfPermission(Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+            {
+                RequestPermissions(new[] { Android.Manifest.Permission.PostNotifications }, 101);
+            }
+        }
+        catch { }
+    }
+
+    private void SyncLiveClockNotification()
+    {
+        if (!_liveNotifEnabled || !_connected || string.IsNullOrWhiteSpace(_host))
+        {
+            StopLiveClockNotification();
+            return;
+        }
+
+        try
+        {
+            var last = _lastCardFallback;
+            // Prefer the most recently placed card on the board if available
+            BoardCardSlot? newest = null;
+            foreach (var c in _boardCards)
+                if (newest == null || c.Order > newest.Order) newest = c;
+            var display = newest ?? last;
+
+            var intent = new Intent(this, typeof(WearLiveNotifService));
+            intent.SetAction(WearLiveNotifService.ActionSync);
+            intent.PutExtra("host", _host);
+            intent.PutExtra("song", display?.Name ?? "");
+            intent.PutExtra("artist", display?.Artist ?? "");
+            intent.PutExtra("type", display?.Type ?? "");
+            intent.PutExtra("image", display?.Image ?? "");
+            intent.PutExtra("modeTitle", _modeTitle);
+            intent.PutExtra("bpm", _bpm);
+            intent.PutExtra("muted", _allMuted);
+            StartForegroundService(intent);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, "SyncLiveClockNotification failed: " + ex.Message);
+        }
+    }
+
+    private void StopLiveClockNotification()
+    {
+        try
+        {
+            var intent = new Intent(this, typeof(WearLiveNotifService));
+            intent.SetAction(WearLiveNotifService.ActionStop);
+            StartService(intent);
+        }
+        catch { }
+    }
+
+    private void OnDoubleTapMute(int pad, int? part)
+    {
+        string json = part is int p
+            ? $"{{\"action\":\"muteslot\",\"slot\":{pad},\"part\":{p}}}"
+            : $"{{\"action\":\"muteslot\",\"slot\":{pad}}}";
+        SendActionAsync(json);
+    }
+
+    private void OnTripleTapSolo(int pad)
+    {
+        SendActionAsync($"{{\"action\":\"soloslot\",\"slot\":{pad}}}", showMessage: true, flashColor: StemColors.Yellow);
+    }
+
+    private void OnVolumeChanged(int pad, int? part, double level)
+    {
+        string val = Math.Clamp(level, 0.0, 1.0).ToString("0.###", CultureInfo.InvariantCulture);
+        string json = part is int p
+            ? $"{{\"action\":\"slotvol\",\"slot\":{pad},\"part\":{p},\"value\":{val}}}"
+            : $"{{\"action\":\"slotvol\",\"slot\":{pad},\"value\":{val}}}";
+        SendActionAsync(json);
+    }
+
+    private void ShowQuickDjMenu()
+    {
+        var items = new[]
+        {
+            "⚡ DropMix Transition",
+            "🎵 Crown BPM Dial",
+            "📚 Mixes & Collection",
+            "🔊 Reset All (0 dB)",
+            "🎲 Surprise Mix",
+            _paused ? "▶ Resume Mix" : "⏸ Pause Mix",
+            _liveNotifEnabled ? "🔔 Clock Notif: ON" : "🔔 Clock Notif: OFF",
+            _shakeEnabled ? "✨ Shake DropMix: ON" : "✨ Shake DropMix: OFF",
+            _ultraDim ? "🌙 AOD Dim: ULTRA" : "🌙 AOD Dim: LOW",
+            "📡 Auto-Find Phone",
+            "⌨️ Enter Phone IP",
+            "❓ Gestures Guide"
+        };
+
+        new AlertDialog.Builder(this)
+            .SetTitle(string.IsNullOrWhiteSpace(_host) ? "OpenMix" : _host.Replace($":{DefaultHttpPort}", ""))
+            ?.SetItems(items, (_, args) =>
+            {
+                TriggerHaptic("tap");
+                switch (args.Which)
+                {
+                    case 0:
+                        TriggerHaptic("heavy");
+                        _deck.ShowFlash("DROPMIX!", StemColors.Purple);
+                        SendActionAsync("{\"action\":\"dropmix\"}");
+                        break;
+                    case 1:
+                        OnUserInteracted();
+                        _deck.EnterBpmDialMode();
+                        break;
+                    case 2:
+                        ShowOfflineBrowser(manual: true);
+                        break;
+                    case 3:
+                        _deck.ShowFlash("ALL 0 dB", StemColors.Green);
+                        SendActionAsync("{\"action\":\"unmuteall\"}");
+                        break;
+                    case 4:
+                        TriggerHaptic("heavy");
+                        _deck.ShowFlash("SURPRISE MIX!", StemColors.Yellow);
+                        SendActionAsync("{\"action\":\"surprise\"}");
+                        break;
+                    case 5:
+                        SendActionAsync("{\"action\":\"pause\"}", showMessage: true, flashColor: StemColors.Cyan);
+                        break;
+                    case 6:
+                        SetLiveNotifEnabled(!_liveNotifEnabled);
+                        _deck.ShowFlash(_liveNotifEnabled ? "NOTIF: ON" : "NOTIF: OFF", StemColors.Cyan);
+                        break;
+                    case 7:
+                        SetShakeEnabled(!_shakeEnabled);
+                        _deck.ShowFlash(_shakeEnabled ? "SHAKE: ON" : "SHAKE: OFF", StemColors.Cyan);
+                        break;
+                    case 8:
+                        SetUltraDim(!_ultraDim);
+                        _deck.ShowFlash(_ultraDim ? "DIM: ULTRA" : "DIM: LOW", StemColors.Cyan);
+                        break;
+                    case 9:
+                        StartDiscoveryAsync(showFeedback: true, forceBroadcast: true);
+                        break;
+                    case 10:
+                        ShowIpPrompt();
+                        break;
+                    case 11:
+                        ShowGesturesGuide();
+                        break;
+                }
+            })
+            ?.Show();
+    }
+
+    private void SetLiveNotifEnabled(bool on)
+    {
+        _liveNotifEnabled = on;
+        try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutBoolean(PrefLiveNotifKey, on)?.Apply(); } catch { }
+        if (on) SyncLiveClockNotification();
+        else StopLiveClockNotification();
+    }
+
+    private void ShowGesturesGuide()
+    {
+        const string msg =
+            "• Crown / Swipe L-R:\n  Switch board cards\n\n" +
+            "• Single Tap:\n  Card details (art, BPM, year, genre)\n\n" +
+            "• Swipe Down / Up:\n  Volume fader (Wild = split L/R)\n\n" +
+            "• Double Tap:\n  Mute stem (Wild = L/R)\n\n" +
+            "• Triple Tap:\n  Solo / Un-solo card\n\n" +
+            "• Shake Wrist:\n  DropMix transition\n\n" +
+            "• Long Press:\n  Quick DJ menu";
+
+        new AlertDialog.Builder(this)
+            .SetTitle("Gestures")
+            ?.SetMessage(msg)
+            ?.SetPositiveButton("GOT IT", (_, _) => { })
+            ?.Show();
+    }
+
+    private void ShowIpPrompt()
+    {
+        var input = new EditText(this)
+        {
+            Hint = "192.168.1.x",
+            Text = _host.Replace($":{DefaultHttpPort}", ""),
+            InputType = InputTypes.ClassText | InputTypes.TextVariationUri
+        };
+        input.SetTextColor(Color.White);
+        input.SetHintTextColor(Color.ParseColor("#9AA3BC"));
+
+        new AlertDialog.Builder(this)
+            .SetTitle("Phone IP")
+            ?.SetView(input)
+            ?.SetPositiveButton("CONNECT", (_, _) =>
+            {
+                var entered = input.Text ?? "";
+                if (!string.IsNullOrWhiteSpace(entered))
+                {
+                    SaveHost(entered);
+                    _deck.ShowFlash("CONNECTING…", StemColors.Cyan);
+                    FetchStatusAsync();
+                }
+            })
+            ?.SetNegativeButton("CANCEL", (_, _) => { })
+            ?.Show();
+    }
+
+    private void SetShakeEnabled(bool on)
+    {
+        _shakeEnabled = on;
+        try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutBoolean(PrefShakeKey, on)?.Apply(); } catch { }
+        if (_isActive && _accel != null)
+        {
+            if (on) _sensorMgr?.RegisterListener(this, _accel, SensorDelay.Game);
+            else _sensorMgr?.UnregisterListener(this);
+        }
+    }
+
+    private void SetUltraDim(bool on)
+    {
+        _ultraDim = on;
+        try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutBoolean(PrefUltraDimKey, on)?.Apply(); } catch { }
+        UpdateClockAndDim();
+    }
+
+    private void PollTick()
+    {
+        if (!_isActive) return;
+
+        if (string.IsNullOrWhiteSpace(_host))
+        {
+            long now = SystemClock.ElapsedRealtime();
+            if (!_isDiscovering && now - _lastAutoDiscoverMs > 6000)
+                StartDiscoveryAsync(showFeedback: false);
+        }
+        else
+        {
+            FetchStatusAsync();
+        }
+
+        _ui.PostDelayed(_pollRunnable!, _connected ? (_isDimmed ? 1100 : 750) : 1800);
+    }
+
+    private void SaveHost(string host)
+    {
+        _host = NormalizeHost(host);
+        try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutString(PrefHostKey, _host)?.Apply(); } catch { }
+    }
+
+    private static string NormalizeHost(string raw)
+    {
+        var h = (raw ?? "").Trim();
+        if (h.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) h = h[7..];
+        if (h.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) h = h[8..];
+        h = h.TrimEnd('/');
+        if (string.IsNullOrWhiteSpace(h)) return "";
+        if (!h.Contains(':')) h += $":{DefaultHttpPort}";
+        return h;
+    }
+
+    private void TriggerHaptic(string kind)
+    {
+        try
+        {
+            Vibrator? vib;
+            if (OperatingSystem.IsAndroidVersionAtLeast(31))
+            {
+                vib = ((VibratorManager?)GetSystemService(VibratorManagerService))?.DefaultVibrator;
+            }
+            else
+            {
+#pragma warning disable CA1422
+                vib = (Vibrator?)GetSystemService(VibratorService);
+#pragma warning restore CA1422
+            }
+            if (vib == null || !vib.HasVibrator) return;
+
+            var effect = kind switch
+            {
+                "tick" => VibrationEffect.CreatePredefined(VibrationEffect.EffectTick),
+                "heavy" => VibrationEffect.CreatePredefined(VibrationEffect.EffectHeavyClick),
+                "double" => VibrationEffect.CreatePredefined(VibrationEffect.EffectDoubleClick),
+                _ => VibrationEffect.CreatePredefined(VibrationEffect.EffectClick),
+            };
+            if (effect != null) vib.Vibrate(effect);
+        }
+        catch { }
+    }
+
+    private void StartDiscoveryAsync(bool showFeedback, bool forceBroadcast = false)
+    {
+        if (_isDiscovering) return;
+        _isDiscovering = true;
+        _lastAutoDiscoverMs = SystemClock.ElapsedRealtime();
+
+        if (showFeedback)
+            RunOnUiThread(() => _deck.ShowFlash("SEARCHING…", StemColors.Cyan));
+
+        _ = Task.Run(async () =>
+        {
+            string? found = null;
+            try
+            {
+                if (!forceBroadcast && !string.IsNullOrWhiteSpace(_host))
+                {
+                    try
+                    {
+                        using var resp = await Http.GetAsync($"http://{_host}/api/wear/status");
+                        if (resp.IsSuccessStatusCode) found = _host;
+                    }
+                    catch { }
+                }
+
+                if (found == null)
+                {
+                    using var udp = new UdpClient();
+                    udp.EnableBroadcast = true;
+                    var payload = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+
+                    var targets = new List<IPEndPoint> { new(IPAddress.Broadcast, DiscoveryPort) };
+                    foreach (var bc in GetSubnetBroadcasts()) targets.Add(new(bc, DiscoveryPort));
+
+                    for (int attempt = 0; attempt < 2 && found == null; attempt++)
+                    {
+                        foreach (var ep in targets)
+                        {
+                            try { await udp.SendAsync(payload, payload.Length, ep); } catch { }
+                        }
+
+                        try
+                        {
+                            using var cts = new CancellationTokenSource(1100);
+                            var recv = await udp.ReceiveAsync(cts.Token);
+                            var json = Encoding.UTF8.GetString(recv.Buffer);
+                            using var doc = JsonDocument.Parse(json);
+                            if (doc.RootElement.TryGetProperty("ip", out var ipEl))
+                            {
+                                var ip = ipEl.GetString() ?? recv.RemoteEndPoint.Address.ToString();
+                                int port = doc.RootElement.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : DefaultHttpPort;
+                                found = $"{ip}:{port}";
+                            }
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
+            finally
+            {
+                _isDiscovering = false;
+            }
+
+            RunOnUiThread(() =>
+            {
+                if (found != null)
+                {
+                    SaveHost(found);
+                    _consecutiveFailures = 0;
+                    TriggerHaptic("double");
+                    if (showFeedback) _deck.ShowFlash("CONNECTED", StemColors.Green);
+                    FetchStatusAsync();
+                }
+                else if (showFeedback)
+                {
+                    _deck.ShowFlash("NO PHONE FOUND", StemColors.Red);
+                }
+            });
+        });
+    }
+
+    private static List<IPAddress> GetSubnetBroadcasts()
+    {
+        var list = new List<IPAddress>();
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork || ua.IPv4Mask == null) continue;
+                    var ip = ua.Address.GetAddressBytes();
+                    var mask = ua.IPv4Mask.GetAddressBytes();
+                    var bc = new byte[4];
+                    for (int i = 0; i < 4; i++) bc[i] = (byte)(ip[i] | ~mask[i]);
+                    list.Add(new IPAddress(bc));
+                }
+            }
+        }
+        catch { }
+        return list;
+    }
+
+    private void FetchStatusAsync()
+    {
+        if (!_isActive || string.IsNullOrWhiteSpace(_host)) return;
+        var h = _host;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var body = await Http.GetStringAsync($"http://{h}/api/wear/status");
+                _consecutiveFailures = 0;
+                ApplyStatusJson(body);
+            }
+            catch (Exception ex)
+            {
+                bool refused = IsConnectionRefused(ex);
+                _consecutiveFailures += refused ? 2 : 1;
+                if (_consecutiveFailures >= 3)
+                {
+                    RunOnUiThread(() =>
+                    {
+                        _connected = false;
+                        StopLiveClockNotification();
+                        RefreshDeckView();
+                        if (_offlineBrowser.Visibility != ViewStates.Visible)
+                            ShowOfflineBrowser(manual: false);
+                        else
+                            _offlineBrowser.SetConnected(false);
+                    });
+                    long now = SystemClock.ElapsedRealtime();
+                    if (now - _lastAutoDiscoverMs > 10000)
+                        StartDiscoveryAsync(showFeedback: false, forceBroadcast: true);
+                }
+            }
+        });
+    }
+
+    private static bool IsConnectionRefused(Exception ex)
+    {
+        for (var cur = ex; cur != null; cur = cur.InnerException)
+            if (cur is SocketException se && se.SocketErrorCode == SocketError.ConnectionRefused)
+                return true;
+        return false;
+    }
+
+    private void SendActionAsync(string jsonBody, bool showMessage = false, Color? flashColor = null)
+    {
+        if (string.IsNullOrWhiteSpace(_host)) return;
+        var h = _host;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+                using var resp = await Http.PostAsync($"http://{h}/api/wear/action", content);
+                var body = await resp.Content.ReadAsStringAsync();
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("status", out var stEl))
+                    ApplyStatusJson(stEl.GetRawText());
+                if (showMessage && doc.RootElement.TryGetProperty("message", out var msgEl))
+                {
+                    var m = msgEl.GetString();
+                    if (!string.IsNullOrWhiteSpace(m))
+                        RunOnUiThread(() => _deck.ShowFlash(m, flashColor ?? Color.White));
+                }
+            }
+            catch { }
+        });
+    }
+
+    private void EnsureArtLoaded(string imageName)
+    {
+        if (string.IsNullOrWhiteSpace(imageName)) return;
+        if (_artCache.ContainsKey(imageName)) return;
+
+        // Try local watch disk cache first (instant & works offline!)
+        var fromDisk = _library.LoadDiskBitmap(imageName);
+        if (fromDisk != null)
+        {
+            CacheFullArtInRam(imageName, fromDisk);
+            RefreshDeckView();
+            if (_cardDetails.Visibility == ViewStates.Visible && _cardDetails.CurrentImage == imageName)
+                _cardDetails.SetArtBitmap(fromDisk);
+            if (_fullArt.Visibility == ViewStates.Visible && _fullArt.CurrentImage == imageName)
+                _fullArt.SetArtBitmap(fromDisk);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_host) || !_loadingArt.Add(imageName)) return;
+
+        var url = $"http://{_host}/art/{Uri.EscapeDataString(imageName)}";
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var bytes = await ArtHttp.GetByteArrayAsync(url);
+                _library.SaveDiskArt(imageName, bytes);
+                var opts = new BitmapFactory.Options { InPreferredConfig = Bitmap.Config.Rgb565 };
+                var bmp = BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, opts);
+                if (bmp != null)
+                {
+                    RunOnUiThread(() =>
+                    {
+                        CacheFullArtInRam(imageName, bmp);
+                        RefreshDeckView();
+                        if (_cardDetails.Visibility == ViewStates.Visible && _cardDetails.CurrentImage == imageName)
+                            _cardDetails.SetArtBitmap(bmp);
+                        if (_fullArt.Visibility == ViewStates.Visible && _fullArt.CurrentImage == imageName)
+                            _fullArt.SetArtBitmap(bmp);
+                        _offlineBrowser.RefreshIfVisible();
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Tag, $"Art fetch failed ({imageName}): {ex.Message}");
+            }
+            finally
+            {
+                _loadingArt.Remove(imageName);
+            }
+        });
+    }
+
+    private void ApplyStatusJson(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+
+            string modeTitle = root.TryGetProperty("modeTitle", out var mtEl) ? (mtEl.GetString() ?? "Freestyle") : "Freestyle";
+            bool paused = root.TryGetProperty("paused", out var pEl) && pEl.GetBoolean();
+
+            int bat = -1;
+            if (root.TryGetProperty("board", out var bEl) &&
+                bEl.TryGetProperty("battery", out var batEl) &&
+                batEl.ValueKind == JsonValueKind.Number)
+            {
+                bat = batEl.GetInt32();
+            }
+
+            int tempo = _bpm;
+            int minTempo = _minBpm;
+            int maxTempo = _maxBpm;
+            bool allMuted = _allMuted;
+            string keyText = "";
+            if (root.TryGetProperty("mix", out var mEl))
+            {
+                if (mEl.TryGetProperty("tempo", out var tEl) && tEl.ValueKind == JsonValueKind.Number)
+                    tempo = tEl.GetInt32();
+                if (mEl.TryGetProperty("minTempo", out var mnEl) && mnEl.ValueKind == JsonValueKind.Number)
+                    minTempo = mnEl.GetInt32();
+                if (mEl.TryGetProperty("maxTempo", out var mxEl) && mxEl.ValueKind == JsonValueKind.Number)
+                    maxTempo = mxEl.GetInt32();
+                if (mEl.TryGetProperty("muted", out var muEl))
+                    allMuted = muEl.GetBoolean();
+                if (mEl.TryGetProperty("key", out var kEl) && kEl.ValueKind == JsonValueKind.String)
+                {
+                    var k = kEl.GetString() ?? "";
+                    bool min = mEl.TryGetProperty("minor", out var miEl) && miEl.ValueKind == JsonValueKind.True;
+                    if (!string.IsNullOrWhiteSpace(k)) keyText = $"{k} {(min ? "MIN" : "MAJ")}";
+                }
+            }
+
+            var activeCards = new List<BoardCardSlot>();
+            if (root.TryGetProperty("slots", out var sArr) && sArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var s in sArr.EnumerateArray())
+                {
+                    if (!s.TryGetProperty("hasCard", out var hc) || !hc.GetBoolean()) continue;
+                    var slot = new BoardCardSlot
+                    {
+                        Pad = s.TryGetProperty("pad", out var pe) ? pe.GetInt32() : 0,
+                        Cid = s.TryGetProperty("cid", out var ce) ? (ce.GetString() ?? "") : "",
+                        Name = s.TryGetProperty("name", out var ne) ? (ne.GetString() ?? "") : "",
+                        Artist = s.TryGetProperty("artist", out var ae) ? (ae.GetString() ?? "") : "",
+                        Type = s.TryGetProperty("type", out var te) ? (te.GetString() ?? "") : "",
+                        Power = s.TryGetProperty("power", out var pwe) && pwe.ValueKind == JsonValueKind.Number ? pwe.GetInt32() : 0,
+                        Image = s.TryGetProperty("image", out var ie) ? (ie.GetString() ?? "") : "",
+                        Bpm = s.TryGetProperty("bpm", out var bpe) && bpe.ValueKind == JsonValueKind.Number ? (int)Math.Round(bpe.GetDouble()) : 0,
+                        Key = s.TryGetProperty("key", out var ke) ? (ke.GetString() ?? "") : "",
+                        Mode = s.TryGetProperty("mode", out var mde) ? (mde.GetString() ?? "") : "",
+                        Genres = s.TryGetProperty("genres", out var ge) ? (ge.GetString() ?? "") : "",
+                        Year = s.TryGetProperty("year", out var ye) ? (ye.GetString() ?? "") : "",
+                        Illustrator = s.TryGetProperty("illustrator", out var ile) ? (ile.GetString() ?? "") : "",
+                        Pack = s.TryGetProperty("pack", out var pke) ? (pke.GetString() ?? "") : "",
+                        Order = s.TryGetProperty("order", out var oe) && oe.ValueKind == JsonValueKind.Number ? oe.GetInt64() : 0,
+                        Muted = s.TryGetProperty("muted", out var me) && me.GetBoolean(),
+                        Vol = s.TryGetProperty("vol", out var ve) && ve.ValueKind == JsonValueKind.Number ? ve.GetDouble() : 0.683,
+                        IsDualWild = s.TryGetProperty("isDualWild", out var dw) && dw.GetBoolean()
+                    };
+
+                    if (s.TryGetProperty("partLabels", out var pl) && pl.ValueKind == JsonValueKind.Array)
+                    {
+                        var labels = new List<string>();
+                        foreach (var x in pl.EnumerateArray()) labels.Add(x.GetString() ?? "");
+                        slot.PartLabels = labels.ToArray();
+                    }
+                    if (s.TryGetProperty("partVols", out var pv) && pv.ValueKind == JsonValueKind.Array)
+                    {
+                        var vols = new List<double>();
+                        foreach (var x in pv.EnumerateArray())
+                            vols.Add(x.ValueKind == JsonValueKind.Number ? x.GetDouble() : 0.683);
+                        if (vols.Count >= 2) slot.PartVols = new[] { vols[0], vols[1] };
+                    }
+
+                    activeCards.Add(slot);
+                }
+            }
+
+            BoardCardSlot? lastFallback = null;
+            if (root.TryGetProperty("lastCard", out var lcEl) && lcEl.ValueKind == JsonValueKind.Object)
+            {
+                lastFallback = new BoardCardSlot
+                {
+                    Pad = -1,
+                    Cid = lcEl.TryGetProperty("cid", out var e1) ? (e1.GetString() ?? "") : "",
+                    Name = lcEl.TryGetProperty("name", out var e2) ? (e2.GetString() ?? "") : "",
+                    Artist = lcEl.TryGetProperty("artist", out var e3) ? (e3.GetString() ?? "") : "",
+                    Type = lcEl.TryGetProperty("type", out var e4) ? (e4.GetString() ?? "") : "",
+                    Power = lcEl.TryGetProperty("power", out var e6) && e6.ValueKind == JsonValueKind.Number ? e6.GetInt32() : 0,
+                    Image = lcEl.TryGetProperty("image", out var e5) ? (e5.GetString() ?? "") : "",
+                    Bpm = lcEl.TryGetProperty("bpm", out var e7) && e7.ValueKind == JsonValueKind.Number ? (int)Math.Round(e7.GetDouble()) : 0,
+                    Key = lcEl.TryGetProperty("key", out var e8) ? (e8.GetString() ?? "") : "",
+                    Mode = lcEl.TryGetProperty("mode", out var e9) ? (e9.GetString() ?? "") : "",
+                    Genres = lcEl.TryGetProperty("genres", out var e10) ? (e10.GetString() ?? "") : "",
+                    Year = lcEl.TryGetProperty("year", out var e11) ? (e11.GetString() ?? "") : "",
+                    Illustrator = lcEl.TryGetProperty("illustrator", out var e12) ? (e12.GetString() ?? "") : "",
+                    Pack = lcEl.TryGetProperty("pack", out var e13) ? (e13.GetString() ?? "") : ""
+                };
+            }
+
+            RunOnUiThread(() =>
+            {
+                bool wasConnected = _connected;
+                _connected = true;
+                _ui.RemoveCallbacks(_startupOfflineRunnable!);
+                if (!wasConnected && _offlineBrowser.Visibility == ViewStates.Visible && !_manualLibraryOpen)
+                {
+                    _offlineBrowser.Visibility = ViewStates.Gone;
+                    OnUserInteracted();
+                }
+                else if (_offlineBrowser.Visibility == ViewStates.Visible)
+                {
+                    _offlineBrowser.SetConnected(true);
+                }
+
+                _modeTitle = modeTitle;
+                _paused = paused;
+                _allMuted = allMuted;
+                _bpm = tempo;
+                _minBpm = minTempo;
+                _maxBpm = maxTempo;
+                _keyText = keyText;
+                _battery = bat;
+                _boardCards = activeCards;
+                if (lastFallback != null) _lastCardFallback = lastFallback;
+
+                SyncLibraryOnceAsync();
+
+                // One-time gentle haptic alert if physical DropMix board battery drops <= 15%
+                if (bat is >= 0 and <= 15 && !_lowBatAlerted)
+                {
+                    _lowBatAlerted = true;
+                    TriggerHaptic("double");
+                    _deck.ShowFlash($"🔋 BOARD {bat}%", StemColors.Red);
+                }
+                else if (bat > 20)
+                {
+                    _lowBatAlerted = false;
+                }
+
+                foreach (var c in activeCards)
+                    if (!string.IsNullOrWhiteSpace(c.Image)) EnsureArtLoaded(c.Image);
+                if (lastFallback != null && !string.IsNullOrWhiteSpace(lastFallback.Image))
+                    EnsureArtLoaded(lastFallback.Image);
+
+                BoardCardSlot? newest = null;
+                foreach (var c in activeCards)
+                    if (newest == null || c.Order > newest.Order) newest = c;
+
+                if (newest != null && newest.Order > _highestOrderSeen)
+                {
+                    _highestOrderSeen = newest.Order;
+                    if (_selectedPad != newest.Pad) _deck.TriggerSwitchAnimation(1);
+                    _selectedPad = newest.Pad;
+                }
+                else if (activeCards.Count > 0 && !activeCards.Any(c => c.Pad == _selectedPad))
+                {
+                    _selectedPad = newest?.Pad ?? activeCards[0].Pad;
+                }
+
+                RefreshDeckView();
+                SyncLiveClockNotification();
+            });
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, "Status parse error: " + ex.Message);
+        }
+    }
+}
