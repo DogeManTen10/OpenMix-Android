@@ -6,7 +6,7 @@
   <p>
     <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Foldables%20%7C%20Wear%20OS-00BFF3?style=for-the-badge" alt="Platforms" />
     <img src="https://img.shields.io/badge/.NET-9.0%20Android-A855F7?style=for-the-badge" alt=".NET 9 Android" />
-    <img src="https://img.shields.io/badge/Google%20TV-Coming%20Soon-F43F5E?style=for-the-badge" alt="VR Coming Soon" />
+    <img src="https://img.shields.io/badge/Google%20TV-Coming%20Soon-F43F5E?style=for-the-badge" alt="Google TV Coming Soon" />
     <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="GPL-3.0" />
   </p>
 
