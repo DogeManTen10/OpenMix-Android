@@ -65,6 +65,7 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
 - **Personalization** — 16 switchable app icons, Material You / custom background theming, adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
+- **Clasic DropMix Mode** - Should remove all new gamemodes (On TV app aswell)
 
 ### 2. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
