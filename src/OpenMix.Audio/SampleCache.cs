@@ -48,12 +48,16 @@ public sealed class SampleCache
     public PcmSample Load(string oggPath)
     {
         var lazy = _cache.GetOrAdd(oggPath, p => new Lazy<PcmSample>(() => Decode(p), LazyThreadSafetyMode.ExecutionAndPublication));
-        try { return lazy.Value; }
+        PcmSample result;
+        try { result = lazy.Value; }
         catch
         {
             _cache.TryRemove(KeyValuePair.Create(oggPath, lazy));
             throw;
         }
+        if (_cache.Count > 120)
+            foreach (var oldKey in _cache.Keys.Take(40)) _cache.TryRemove(oldKey, out _);
+        return result;
     }
 
     /// <summary>
@@ -86,12 +90,16 @@ public sealed class SampleCache
             if (keepFormants) stretched = Formant.Correct(stretched, ch, pitch);
             return new PcmSample { Data = stretched, Channels = ch, SampleRate = targetRate };
         }, LazyThreadSafetyMode.ExecutionAndPublication));
-        try { return lazy.Value; }
+        PcmSample result;
+        try { result = lazy.Value; }
         catch
         {
             _processed.TryRemove(KeyValuePair.Create(key, lazy));
             throw;
         }
+        if (_processed.Count > 64)
+            foreach (var oldKey in _processed.Keys.Take(24)) _processed.TryRemove(oldKey, out _);
+        return result;
     }
 
     static PcmSample Decode(string path)

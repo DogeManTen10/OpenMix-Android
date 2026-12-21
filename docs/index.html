@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>OpenMix — Android, Foldable, Wear OS &amp; Google TV Suite for DropMix</title>
-  <meta name="description" content="OpenMix brings DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Wi-Fi Web Remotes, and soon Google TV — running 100% locally." />
+  <meta name="description" content="OpenMix brings DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Google TV, and Wi-Fi Web Remotes — running 100% locally." />
   <link rel="icon" type="image/png" href="assets/icon-wild_prism.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -40,7 +40,7 @@
           <h1>DropMix, <span class="prism-text">Reborn</span> Across Every Screen.</h1>
           <p>
             Keep your physical DropMix board and cards alive on modern <strong>Android phones</strong>,
-            <strong>Foldables (Flex Mode)</strong>, <strong>Wear OS watches</strong>, and any browser over Wi-Fi —
+            <strong>Foldables (Flex Mode)</strong>, <strong>Wear OS watches</strong>, <strong>Google TV</strong>, and any browser over Wi-Fi —
             with real-time stem mixing, custom NFC card remapping, AI art upscaling, and zero cloud servers.
           </p>
           <div class="hero-actions">
@@ -59,7 +59,7 @@
             </div>
             <div class="stat">
               <strong>3 Platforms</strong>
-              <span>Android · Wear OS · TV Soon</span>
+              <span>Android · Wear OS · Google TV</span>
             </div>
           </div>
         </div>
@@ -179,8 +179,8 @@
             </article>
             <article class="card">
               <div class="card-ico">📡</div>
-              <h3>Zero-Config Wi-Fi Auto-Discovery</h3>
-              <p>UDP port 5051 broadcast finds your phone automatically on the same network, with manual IP entry always available via Long Press.</p>
+              <h3>Google TV &amp; Phone Auto-Discovery</h3>
+              <p>Directed-subnet UDP + fast LAN sweep finds both your <strong>Google TV</strong> and <strong>Phone</strong> automatically, with a 1-tap <strong>Switch TV / Phone</strong> picker in the Quick DJ Menu.</p>
             </article>
             <article class="card">
               <div class="card-ico">⚡</div>
@@ -308,42 +308,29 @@
       </div>
     </section>
 
-    <!-- Google TV Coming Soon -->
+    <!-- Google TV -->
     <section id="tv">
       <div class="wrap">
         <div class="tv-card">
           <div>
-            <div class="tv-badge">✦ Coming Next · In Development</div>
+            <div class="tv-badge">✦ Hybrid Standalone + Beat-Locked Phone Companion</div>
             <h2>OpenMix for Google TV</h2>
             <p>
-              Turn your living room TV into the ultimate DropMix party stage. Built from the ground up for 16:9 big screens,
-              Google TV D-pad remotes, and couch multiplayer nights.
+              Turn your living room TV into the ultimate DropMix concert stage. Runs either <strong>Standalone</strong> on Google TV (direct Bluetooth LE board, 48 kHz HDMI audio, Wi-Fi Web Remote, Wear OS watch support) or in <strong>Phone Companion Mode</strong> with <strong>seamless beat-locked Phone ↔ TV audio handoff</strong> — tap the <strong>📺 TV AUDIO</strong> pill right in Freestyle or Settings to switch audio mid-song on the exact same beat!
             </p>
             <ul class="tv-list">
-              <li>Full-bleed 4K living-room board display &amp; live audio visualizer</li>
-              <li>Direct Bluetooth DropMix board support or instant Wi-Fi sync with OpenMix Android</li>
-              <li>D-Pad friendly Freestyle, Party, MixGrid &amp; 8-Player Showdown couch UI</li>
-              <li>On-screen QR code so every guest joins from their phone in seconds</li>
+              <li><strong>Subwoofer Bass Heaviness (0 to +12 dB):</strong> 78 Hz tactile low-shelf + 210 Hz anti-mud dip for under-seat subwoofers without muddying vocals</li>
+              <li><strong>Real 30 fps Per-Stem VU Bars &amp; Wild Slot Colors:</strong> Latency-compensated stem meters, per-slot Wild dual colors, and a living 5-stem concert backdrop</li>
+              <li><strong>4-Style 4K Visualizer:</strong> Stem-aligned <em>Prism Stage</em>, <em>Radial Orb</em>, <em>Neon Waves</em> &amp; <em>Gallery Showcase</em> with <code>◀ ▶</code> touchpad card switching</li>
+              <li><strong>Full D-Pad 7-Mode UI &amp; Polish:</strong> DropMix shield Badge Unlocked popups, Full-Screen Big Card Art viewer, responsive TV Size/Overscan fit, OG-card fallback for custom cards, and Pixel Watch 4 TV support</li>
             </ul>
           </div>
 
-          <div>
-            <div class="tv-mock">
-              <div class="tv-screen">
-                <span class="tv-badge" style="margin-bottom:0;">OPENMIX TV · PREVIEW</span>
-                <div class="tv-slots">
-                  <div class="tv-slot" style="border-color:var(--yellow)"></div>
-                  <div class="tv-slot" style="border-color:var(--pink)"></div>
-                  <div class="tv-slot" style="border-color:var(--purple)"></div>
-                  <div class="tv-slot" style="border-color:var(--cyan)"></div>
-                  <div class="tv-slot" style="border-color:var(--green)"></div>
-                </div>
-                <div style="font-size:0.8rem; color:var(--muted); font-weight:700; letter-spacing:0.08em;">
-                  BIG-SCREEN PARTY STAGE · COMING SOON
-                </div>
-              </div>
-            </div>
-            <div class="tv-stand"></div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <img src="assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
+            <img src="assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Menu" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
+            <img src="assets/tv-badge-popup.jpg" alt="OpenMix Google TV Badge Unlocked Popup" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
+            <img src="assets/tv-stage.jpg" alt="OpenMix Google TV Living-Room Stage" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
           </div>
         </div>
       </div>
@@ -377,7 +364,7 @@
               <span class="chip">Web Remote Host</span>
             </div>
             <p style="font-size:0.9rem; color:var(--muted);">
-              Full standalone DropMix engine with local audio mixing, all 6 modes, AI upscaled collection art, custom card remapping, and live board battery chip. Requires your own local DropMix content folder.
+              Full standalone DropMix engine with local audio mixing, all 7 modes, AI upscaled collection art, custom card remapping, live board battery chip, and 1-tap seamless Phone ↔ Google TV audio handoff. Requires your own local DropMix content folder.
             </p>
             <div style="margin-top:auto;">
               <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Android Source</a>
@@ -405,6 +392,28 @@
               <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Wear OS Source</a>
             </div>
           </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <img src="assets/icon-neon_synth.png" alt="OpenMix Google TV icon" />
+              <div>
+                <h3>OpenMix Google TV</h3>
+                <div style="font-size:0.84rem; color:var(--muted);">Google TV / Android TV · Source Only</div>
+              </div>
+            </div>
+            <div class="dl-meta">
+              <span class="chip">Android TV API 24+</span>
+              <span class="chip">armeabi-v7a &amp; arm64-v8a</span>
+              <span class="chip">Hybrid Standalone + Mirror</span>
+              <span class="chip">D-Pad + Party Visualizer</span>
+            </div>
+            <p style="font-size:0.9rem; color:var(--muted);">
+              Full-bleed 4K living-room stage with Subwoofer Bass Heaviness EQ, 4-style stem-aligned Visualizer, real 30 fps VU bars, DropMix shield Badge popups, Full-Screen Card Art viewer, D-Pad 7-mode UI, Bluetooth LE board, and beat-locked Phone ↔ TV audio handoff.
+            </p>
+            <div style="margin-top:auto;">
+              <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Google TV Source</a>
+            </div>
+          </div>
         </div>
 
         <div class="code-box">
@@ -412,9 +421,10 @@
             <span>Build &amp; Install Locally (.NET 9 Android Workload + ADB)</span>
             <button id="copy-adb-btn" class="btn btn-sm" type="button">Copy Commands</button>
           </div>
-          <pre id="adb-snippet"># 1. Build both Android &amp; Wear OS apps locally
+          <pre id="adb-snippet"># 1. Build Android, Wear OS &amp; Google TV apps locally
 dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Debug
 dotnet build src/OpenMix.Wear/OpenMix.Wear.csproj -c Debug
+dotnet build src/OpenMix.TV/OpenMix.TV.csproj -c Debug
 
 # 2. Install on your Android phone over USB
 adb install --no-incremental -r src/OpenMix.Android/bin/Debug/net9.0-android/com.DogeManTen.OpenMixAndroid-Signed.apk
@@ -423,13 +433,17 @@ adb install --no-incremental -r src/OpenMix.Android/bin/Debug/net9.0-android/com
 adb pair &lt;WATCH_IP&gt;:&lt;PAIR_PORT&gt; &lt;6_DIGIT_CODE&gt;
 adb connect &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt;
 adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; install -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
-adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS</pre>
+adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS
+
+# 4. Install on Google TV / Android TV via Wireless ADB
+adb connect &lt;TV_IP&gt;:5555
+adb -s &lt;TV_IP&gt;:5555 install --no-incremental -r src/OpenMix.TV/bin/Debug/net9.0-android/com.DogeManTen.OpenMixTV-Signed.apk</pre>
         </div>
 
         <div class="card" style="margin-top:22px; background:var(--bg-elev);">
           <h3 style="margin-bottom:8px;">🙏 Built on OpenMix by unisasquatch</h3>
           <p style="font-size:0.92rem; color:var(--muted);">
-            This Android, Foldable, Wear OS, and upcoming Google TV suite is proudly built on top of the original Windows
+            This Android, Foldable, Wear OS, and Google TV suite is proudly built on top of the original Windows
             <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener" style="color:var(--cyan); font-weight:700;">OpenMix by unisasquatch</a>
             (licensed under GPL-3.0), which engineered the core DropMix Bluetooth LE board protocol, audio mixing engine, card database, and game rules.
             Huge thanks to <strong>unisasquatch</strong> for keeping DropMix alive! On-device Collection art enhancement uses MIT-licensed

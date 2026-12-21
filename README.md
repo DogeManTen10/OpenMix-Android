@@ -1,12 +1,11 @@
 <div align="center">
   <img src="docs/assets/icon-default.png" alt="OpenMix" width="100" />
-  <h1>OpenMix for Android, Foldables &amp; Wear OS</h1>
-  <p><strong>An unofficial, 100% local fan suite that brings physical DropMix boards and cards back to life on Android, Foldables, Wear OS watches — and soon Google TV.</strong></p>
+  <h1>OpenMix for Android, Foldables, Wear OS &amp; Google TV</h1>
+  <p><strong>An unofficial, 100% local fan suite that brings physical DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Google TV, and Wi-Fi browsers.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Foldables%20%7C%20Wear%20OS-00BFF3?style=for-the-badge" alt="Platforms" />
+    <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Foldables%20%7C%20Wear%20OS%20%7C%20Google%20TV-00BFF3?style=for-the-badge" alt="Platforms" />
     <img src="https://img.shields.io/badge/.NET-9.0%20Android-A855F7?style=for-the-badge" alt=".NET 9 Android" />
-    <img src="https://img.shields.io/badge/Google%20TV-Coming%20Soon-F43F5E?style=for-the-badge" alt="Google TV Coming Soon" />
     <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="GPL-3.0" />
   </p>
 
@@ -50,6 +49,16 @@
   <img src="docs/assets/watch-collection.png" alt="Wear OS Offline Collection" width="22%" />
 </p>
 
+### Google TV & Android TV
+<p align="center">
+  <img src="docs/assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness" width="48%" />
+  <img src="docs/assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Menu" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/assets/tv-badge-popup.jpg" alt="OpenMix Google TV DropMix Shield Badge Unlocked Popup" width="48%" />
+  <img src="docs/assets/tv-stage.jpg" alt="OpenMix Google TV Living-Room Stage" width="48%" />
+</p>
+
 ---
 
 ## Apps in This Suite
@@ -64,12 +73,13 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Digital Cards** — Enable the setting and unlock a whole digital library of every card in the game 
 - **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
+- **Seamless Phone ↔ Google TV Audio Handoff** — when Google TV connects in Companion Mode, a 1-tap **`📺 TV AUDIO` / `📱 PHONE AUDIO`** pill appears right on the Freestyle top bar, menus, and Settings to hand off audio mid-song on the exact same beat (automatically playing the official OG card on TV if a custom physical card is on the board).
 - **Personalization** — 16 switchable app icons, Material You / custom background theming, adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
 - **Clasic DropMix Mode** - Should remove all new gamemodes (On TV app aswell)
 
 ### 2. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
-- **Zero-Config Auto-Discovery** over Wi-Fi (UDP port `5051`) plus manual IP fallback.
+- **Google TV & Phone Auto-Discovery** — finds both your **OpenMix Google TV** and **OpenMix Phone** automatically over Wi-Fi (directed-subnet UDP `:5051` + fast `/24` LAN `:5050` sweep) with a 1-tap **`📺 Switch TV / Phone`** picker in the Quick DJ Menu.
 - **Pure Always-On Card Display** with live volume-gauge bezel rings and tempo-synced breathing.
 - **Half-and-Half Wild Card Faders** — swipe down/up on the left half for the left instrument (`LEAD` / `LOOP` / `BEAT`) and on the right half for the right instrument (`LOOP` / `BEAT` / `BASS`).
 - **Live Clock-Screen Song Notification** — native `PROMOTED_ONGOING` indicator showing the last played song while OpenMix is open on your phone, automatically clearing when disconnected.
@@ -87,8 +97,13 @@ A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 /
 | **Shake Wrist** | Trigger a DropMix transition |
 | **Long Press** | Quick DJ Menu (Crown BPM Dial, Mixes & Collection, Reset All `0 dB`, Surprise Mix, Pause, settings) |
 
-### 3. OpenMix Google TV *(Coming Next)*
-A dedicated big-screen living-room TV app with 4K Freestyle & Party visuals, D-Pad navigation, QR code phone join, and Bluetooth / Wi-Fi board support.
+### 3. OpenMix Google TV (`src/OpenMix.TV`)
+A hybrid **Standalone + Seamless Phone Companion** living-room TV app for Google TV & Android TV (`armeabi-v7a` + `arm64-v8a`, Leanback banner included):
+- **Hybrid Standalone + Beat-Locked Companion Mode** — runs **Standalone** on your TV (Bluetooth LE DropMix board, 48 kHz HDMI audio, Wi-Fi Web Remote host, Wear OS watch auto-discovery) OR links with **OpenMix Android** over Wi-Fi with pre-warmed, beat-locked **seamless Phone ↔ TV audio handoff** (and automatic OG-card fallback for custom physical cards).
+- **Subwoofer Bass Heaviness DSP (`0` to `+12 dB`)** — real-time 78 Hz tactile low-shelf + gentle 210 Hz anti-mud dip + headroom guard in TV **Settings** so under-seat subwoofers hit deep without muddying vocals or melody.
+- **Real 30 fps Per-Stem Pulsating Bars & Wild Colors** — latency-compensated per-stem VU meters that track what each individual stem is actually playing, with authentic per-slot Wild card dual colors (`Yellow+Red`, `Red`, `Red+Blue`, `Blue`, `Blue+Green`) and a living 5-stem concert lighting backdrop.
+- **Redesigned 4-Style 4K Visualizer** — switchable with `▲ ▼` (`PRISM STAGE` with pixel-aligned 5-stem equalizer columns, `RADIAL ORB`, `NEON WAVES`, `GALLERY SHOWCASE`) + `◀ ▶` touchpad card spotlighting.
+- **Full D-Pad Experience & Responsive TV Fit** — native zero-lag 7-mode HUDs, DropMix shield **Badge Unlocked** popups, compact card menu with **Full-Screen Big Card Art Viewer**, **TV UI Size** + **Overscan Safe Margin** controls, `+ SAVE MIX`, and scannable **Join QR Code**.
 
 ---
 
@@ -102,9 +117,12 @@ dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Debug
 
 # Build OpenMix Wear (Wear OS 3/4/5/6, armeabi-v7a + arm64-v8a)
 dotnet build src/OpenMix.Wear/OpenMix.Wear.csproj -c Debug
+
+# Build OpenMix Google TV (Android TV / Google TV, armeabi-v7a + arm64-v8a)
+dotnet build src/OpenMix.TV/OpenMix.TV.csproj -c Debug
 ```
 
-### Installing on Android & Wear OS via ADB
+### Installing on Android, Wear OS & Google TV via ADB
 
 ```powershell
 # Install phone APK
@@ -115,6 +133,10 @@ adb pair <WATCH_IP>:<PAIR_PORT> <6_DIGIT_CODE>
 adb connect <WATCH_IP>:<CONNECT_PORT>
 adb -s <WATCH_IP>:<CONNECT_PORT> install --no-incremental -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
 adb -s <WATCH_IP>:<CONNECT_PORT> shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS
+
+# Install Google TV APK over Wireless ADB
+adb connect <TV_IP>:5555
+adb -s <TV_IP>:5555 install --no-incremental -r src/OpenMix.TV/bin/Debug/net9.0-android/com.DogeManTen.OpenMixTV-Signed.apk
 ```
 
 ---

@@ -113,6 +113,33 @@ internal sealed class AndroidLocalServer : IDisposable
     private bool _keepAwake = true;
     private bool _batteryNotif = true;
     private double _vocalBoostDb = 2.0;
+    private double _bassBoostDb = 0.0;
+    private bool _tvAudioOutput = false;
+    private DateTime _tvCompanionLastSeen = DateTime.MinValue;
+    private bool _tvCompanionReady = false;
+    private bool _lastTvConnectedState = false;
+
+    private bool TvCompanionConnected => !IsTvDevice() && (DateTime.UtcNow - _tvCompanionLastSeen) < TimeSpan.FromSeconds(5.5);
+    private DateTime _tvAudioHandoffAt = DateTime.MinValue;
+    // Phone holds audio briefly (~220ms) while pre-warmed TV picks up the exact same beat for a gapless handoff
+    private bool TvAudioActive => _tvAudioOutput && TvCompanionConnected && _tvCompanionReady;
+    private bool MuteLocalForTvAudio => TvAudioActive && DateTime.UtcNow >= _tvAudioHandoffAt;
+
+    private bool IsTvDevice()
+    {
+        try
+        {
+            var pm = _context.PackageManager;
+            if (pm != null && (pm.HasSystemFeature(PackageManager.FeatureLeanback) || pm.HasSystemFeature(PackageManager.FeatureTelevision)))
+                return true;
+            if (_context.PackageName?.Contains("TV", StringComparison.OrdinalIgnoreCase) == true)
+                return true;
+        }
+        catch { }
+        return false;
+    }
+
+    private string HostDeviceLabel => IsTvDevice() ? "Google TV" : "Phone";
 
     private static readonly (string Id, string Name, string Alias)[] AppIcons =
     {
@@ -269,7 +296,7 @@ internal sealed class AndroidLocalServer : IDisposable
                     if (msg.StartsWith("OPENMIX_DISCOVER", StringComparison.OrdinalIgnoreCase))
                     {
                         var ip = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
-                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, port = Port, mode = _table.Mode.Id });
+                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, port = Port, mode = _table.Mode.Id, hostName = HostDeviceLabel });
                         await _udpDiscovery.SendAsync(reply, reply.Length, res.RemoteEndPoint);
                     }
                 }
@@ -277,6 +304,22 @@ internal sealed class AndroidLocalServer : IDisposable
             catch (System.OperationCanceledException) { }
             catch (ObjectDisposedException) { }
             catch (Exception ex) { Log.Warn(Tag, $"Wear discovery error: {ex.Message}"); }
+        }, ct);
+
+        // Background watchdog: detect when Google TV Companion disconnects so phone audio restores automatically!
+        _ = Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(1500, ct); } catch { break; }
+                bool nowConn = TvCompanionConnected;
+                if (nowConn != _lastTvConnectedState)
+                {
+                    _lastTvConnectedState = nowConn;
+                    ApplySettings();
+                    _table.Touch();
+                }
+            }
         }, ct);
 
         // Background UID poller when Add to Collection screen is open
@@ -328,6 +371,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("keepAwake", out var kav)) _keepAwake = kav.GetBoolean();
                 if (r.TryGetProperty("batteryNotif", out var bnv)) _batteryNotif = bnv.GetBoolean();
                 if (r.TryGetProperty("vocalBoostDb", out var vbv)) _vocalBoostDb = Math.Clamp(vbv.GetDouble(), 0, 9);
+                if (r.TryGetProperty("bassBoostDb", out var bbv)) _bassBoostDb = Math.Clamp(bbv.GetDouble(), 0, 12);
             }
         }
         catch { }
@@ -410,18 +454,22 @@ internal sealed class AndroidLocalServer : IDisposable
         }
     }
 
+    public void ReapplyAudioSettings() => ApplySettings();
+
     private void ApplySettings()
     {
+        bool muteForTv = MuteLocalForTvAudio;
         if (_mix != null)
         {
-            _mix.MusicGain = (float)(_musicVol * _musicVol);
+            _mix.MusicGain = muteForTv ? 0f : (float)(_musicVol * _musicVol);
             _mix.VocalBoostGain = (float)Math.Pow(10.0, _vocalBoostDb / 20.0);
+            _mix.BassBoostDb = _bassBoostDb;
         }
         Loc.Language = _language;
         if (_director != null)
         {
-            _director.SfxGain = 0.6 * _fxVol * _fxVol;
-            _director.CrowdGain = _crowdVol * _crowdVol;
+            _director.SfxGain = muteForTv ? 0.0 : (0.6 * _fxVol * _fxVol);
+            _director.CrowdGain = muteForTv ? 0.0 : (_crowdVol * _crowdVol);
         }
     }
 
@@ -446,6 +494,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 keepAwake = _keepAwake,
                 batteryNotif = _batteryNotif,
                 vocalBoostDb = _vocalBoostDb,
+                bassBoostDb = _bassBoostDb,
             }));
         }
         catch { }
@@ -486,6 +535,10 @@ internal sealed class AndroidLocalServer : IDisposable
         keepAwake = _keepAwake,
         batteryNotif = _batteryNotif,
         vocalBoostDb = _vocalBoostDb,
+        bassBoostDb = _bassBoostDb,
+        tvAudioOutput = _tvAudioOutput,
+        tvCompanionConnected = TvCompanionConnected,
+        tvCompanionReady = _tvCompanionReady,
         appIcons = AppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
         remapCount = _remaps.Count,
         languages = Loc.Languages.ToArray(),
@@ -782,6 +835,17 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (req.KeepAwake is bool ka) _keepAwake = ka;
                 if (req.BatteryNotif is bool bn) _batteryNotif = bn;
                 if (req.VocalBoostDb is double vb) _vocalBoostDb = Math.Clamp(vb, 0, 9);
+                if (req.BassBoostDb is double bb) _bassBoostDb = Math.Clamp(bb, 0, 12);
+                if (req.TvAudioOutput is bool tva)
+                {
+                    if (tva && !_tvAudioOutput)
+                    {
+                        _tvAudioHandoffAt = DateTime.UtcNow.AddMilliseconds(220);
+                        _ = Task.Delay(250).ContinueWith(_ => { try { ApplySettings(); _table.Touch(); } catch { } });
+                    }
+                    _tvAudioOutput = tva;
+                    _table.Touch();
+                }
                 if (req.Language is string lg && Loc.Languages.Contains(lg))
                 {
                     _language = lg;
@@ -1132,10 +1196,28 @@ internal sealed class AndroidLocalServer : IDisposable
             await HandleSaveMixAsync(ctx);
             return;
         }
-        // ---- Wear OS Companion API ----
+        // ---- Wear OS / Google TV Companion API ----
         if (method == "GET" && r == "wear/status")
         {
+            var qs = ctx.Request.QueryString;
+            if (!IsTvDevice() && string.Equals(qs["tv"], "1", StringComparison.Ordinal))
+            {
+                bool wasConn = TvCompanionConnected;
+                _tvCompanionLastSeen = DateTime.UtcNow;
+                _tvCompanionReady = string.Equals(qs["tvReady"], "1", StringComparison.Ordinal);
+                if (!wasConn)
+                {
+                    _lastTvConnectedState = true;
+                    ApplySettings();
+                    _table.Touch();
+                }
+            }
             await WriteJsonAsync(ctx, BuildWearStatus());
+            return;
+        }
+        if (method == "GET" && r == "wear/vu")
+        {
+            await WriteJsonAsync(ctx, _vu?.NowLevels() ?? new float[5]);
             return;
         }
         if (method == "GET" && r == "wear/library")
@@ -2007,6 +2089,23 @@ internal sealed class AndroidLocalServer : IDisposable
         if (File.Exists(jpg)) { await WriteFileAsync(ctx, jpg, "image/jpeg"); return; }
         var png = IOPath.Combine(_pngDir, safe + ".png");
         if (File.Exists(png)) { await WriteFileAsync(ctx, png, "image/png"); return; }
+        // Case-insensitive fallback on Linux/Android filesystems
+        try
+        {
+            if (Directory.Exists(_thumbDir))
+            {
+                var match = Directory.EnumerateFiles(_thumbDir)
+                    .FirstOrDefault(f => string.Equals(IOPath.GetFileNameWithoutExtension(f), safe, StringComparison.OrdinalIgnoreCase));
+                if (match != null) { await WriteFileAsync(ctx, match, "image/jpeg"); return; }
+            }
+            if (Directory.Exists(_pngDir))
+            {
+                var match = Directory.EnumerateFiles(_pngDir)
+                    .FirstOrDefault(f => string.Equals(IOPath.GetFileNameWithoutExtension(f), safe, StringComparison.OrdinalIgnoreCase));
+                if (match != null) { await WriteFileAsync(ctx, match, "image/png"); return; }
+            }
+        }
+        catch { }
         await WriteStatusAsync(ctx, 404);
     }
 
@@ -2079,6 +2178,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private static async Task WriteJsonAsync(HttpListenerContext ctx, object data, int status = 200)
     {
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(data, JsonOpts));
+        ctx.Response.KeepAlive = false;
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = "application/json; charset=utf-8";
         ctx.Response.Headers["Cache-Control"] = "no-cache";
@@ -2090,6 +2190,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private static async Task WriteTextAsync(HttpListenerContext ctx, string text, string contentType, int status = 200)
     {
         var bytes = Encoding.UTF8.GetBytes(text);
+        ctx.Response.KeepAlive = false;
         ctx.Response.StatusCode = status;
         ctx.Response.ContentType = contentType;
         ctx.Response.ContentLength64 = bytes.Length;
@@ -2100,6 +2201,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private static async Task WriteFileAsync(HttpListenerContext ctx, string file, string contentType)
     {
         var bytes = await File.ReadAllBytesAsync(file);
+        ctx.Response.KeepAlive = false;
         ctx.Response.ContentType = contentType;
         ctx.Response.ContentLength64 = bytes.Length;
         await ctx.Response.OutputStream.WriteAsync(bytes);
@@ -2108,6 +2210,7 @@ internal sealed class AndroidLocalServer : IDisposable
 
     private static Task WriteStatusAsync(HttpListenerContext ctx, int status)
     {
+        ctx.Response.KeepAlive = false;
         ctx.Response.StatusCode = status;
         ctx.Response.Close();
         return Task.CompletedTask;
@@ -2172,6 +2275,8 @@ internal sealed class AndroidLocalServer : IDisposable
         pack = !string.IsNullOrEmpty(c.Icon) && deckMap.TryGetValue(c.Icon, out var pn) ? pn : (c.Icon ?? ""),
     };
 
+    public string GetWearLibraryJson() => JsonSerializer.Serialize(BuildWearLibrary(), JsonOpts);
+
     private object BuildWearLibrary()
     {
         var deckMap = _decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
@@ -2210,6 +2315,8 @@ internal sealed class AndroidLocalServer : IDisposable
         return new { decks, mixes };
     }
 
+    public string GetWearStatusJson() => JsonSerializer.Serialize(BuildWearStatus(), JsonOpts);
+
     private object BuildWearStatus()
     {
         var m = _table.Mode;
@@ -2233,11 +2340,21 @@ internal sealed class AndroidLocalServer : IDisposable
                 ? (i == 0 ? new[] { "LEAD", "LOOP" } : i == 2 ? new[] { "LOOP", "BEAT" } : new[] { "BEAT", "BASS" })
                 : null;
             bool isMuted = top != null && (isDualWild ? (pv0 < 0.04 && pv1 < 0.04) : vol < 0.04);
+            bool hasCustomAudio = top != null && (top.CustomParts is { Count: > 0 }
+                || (!string.IsNullOrEmpty(top.AudioId) && (top.AudioId.Contains('/') || top.AudioId.Contains('\\'))));
+            string? ogCid = (top != null && top.Cti != 0) ? _db.Resolve(new Cti(top.Cti))?.Cid : null;
+            string? tvPlayCid = top == null ? null
+                : hasCustomAudio ? (ogCid ?? top.Cid)
+                : top.Cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase) ? (ogCid ?? top.Cid)
+                : top.Cid;
             slots[i] = new
             {
                 pad = i,
                 hasCard = top != null,
                 cid = top?.Cid,
+                ogCid = ogCid ?? top?.Cid,
+                tvPlayCid,
+                isCustom = hasCustomAudio,
                 name = top?.Name ?? "",
                 artist = top?.Artist ?? "",
                 type = top?.Type.ToString() ?? "",
@@ -2277,6 +2394,10 @@ internal sealed class AndroidLocalServer : IDisposable
         };
         return new
         {
+            hostName = HostDeviceLabel,
+            tvCompanionConnected = TvCompanionConnected,
+            tvCompanionReady = _tvCompanionReady,
+            tvAudioOutput = TvAudioActive,
             mode = m.Id,
             modeTitle = m.Title,
             paused = _table.Paused,
@@ -2290,6 +2411,7 @@ internal sealed class AndroidLocalServer : IDisposable
             mix = new
             {
                 tempo = Math.Round(_mix?.IsTransitioning == true ? _mix.PlayBpm : master.Tempo),
+                beat = _mix != null && !_mix.IsEmpty ? Math.Round(_mix.BeatPosition, 4) : -1.0,
                 minTempo = Math.Round(_director?.MinTempo ?? 70),
                 maxTempo = Math.Round(_director?.MaxTempo ?? 155),
                 key = master.Key is int mk ? MixDirector.KeyName(mk) : null,
@@ -2297,8 +2419,19 @@ internal sealed class AndroidLocalServer : IDisposable
                 muted = _musicVol < 0.02,
                 activeFx = _activeFxName,
             },
+            settings = new
+            {
+                music = Math.Round(_musicVol, 2),
+                effects = Math.Round(_fxVol, 2),
+                crowd = Math.Round(_crowdVol, 2),
+                vocalBoostDb = Math.Round(_vocalBoostDb, 1),
+                bassBoostDb = Math.Round(_bassBoostDb, 1),
+            },
+            badges = _badges.Recent(),
             lastCard,
             slots,
+            vu = _vu?.Now(),
+            game = (m.Id == "freestyle" || m.Id == "mixplay") ? null : m.View(null),
         };
     }
 
@@ -2456,9 +2589,11 @@ internal sealed class AndroidLocalServer : IDisposable
             case "clearall":
                 for (int pad = 0; pad < 5; pad++)
                 {
-                    var top = _table.Top(pad);
-                    if (top != null) _table.BoardCard(pad, top, false);
+                    int guard = 0;
+                    while (_table.Top(pad) is Card top && guard++ < 32)
+                        _table.BoardCard(pad, top, false);
                 }
+                _lastPlayedCard = null;
                 msg = "BOARD CLEARED";
                 break;
             case "pause":
@@ -2491,7 +2626,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
     private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
     private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);

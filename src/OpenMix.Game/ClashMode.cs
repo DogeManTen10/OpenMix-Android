@@ -210,7 +210,9 @@ public sealed class ClashMode : GameMode
         if (BoardMustBeCleared()) { Notice("Clear the board before starting."); return ActionResult.Fail(GameTables.Caps("IconSelect_ReadyToStart", "CLEAR THE BOARD FIRST")); }
         if (S.Phase == Phase.Play) return ActionResult.Fail("Already playing.");
         if (GameTables.Clash == null) return ActionResult.Fail($"Clash rules aren't imported ({GameTables.Error}). Run setup again.");
-        if (TeamOf(Side.Blue).Count == 0 || TeamOf(Side.Red).Count == 0) return ActionResult.Fail("Each team needs at least one player.");
+        // Allow tabletop physical-board 1v1 when zero remote players have joined; if remote players join, require both teams
+        bool anyRemote = TeamOf(Side.Blue).Count > 0 || TeamOf(Side.Red).Count > 0;
+        if (anyRemote && (TeamOf(Side.Blue).Count == 0 || TeamOf(Side.Red).Count == 0)) return ActionResult.Fail("Each team needs at least one player.");
         if (S.Phase == Phase.Over)
         {   // rematch: clear the board, return everything to the deck
             for (int i = 0; i < Rules.Slots; i++) while (T.Pads[i].Count > 0) T.PopTop(i);

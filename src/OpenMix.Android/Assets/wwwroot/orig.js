@@ -412,7 +412,7 @@
       ? `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M35 19l9 10M44 19l-9 10"/></svg>`
       : `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M34 17a10 10 0 0 1 0 14"/><path d="M39 12a17 17 0 0 1 0 24"/></svg>`;
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span></div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -2109,10 +2109,16 @@
     { id: 'showdown', icon: 'sys_showdown', label: 'SHOWDOWN', count: '2-8' },
     { id: 'mixgrid', icon: 'sys_mixgrid', label: 'MIXGRID', count: '1' },
   ];
+  function tvAudioPillHtml() {
+    if (!settingsCache || !settingsCache.tvCompanionConnected || !settingsCache.tvCompanionReady) return '';
+    return `<span data-a="st-tvaudio" class="tv-aud-pill${settingsCache.tvAudioOutput ? ' on' : ''}" title="Switch audio seamlessly between Phone and Google TV">${settingsCache.tvAudioOutput ? '📺 TV AUDIO' : '📱 PHONE AUDIO'}</span>`;
+  }
   function topbar(title, left, right) {
+    // One-tap TV Audio switch pill appears automatically whenever Google TV is connected in Companion Mode!
+    const tvPill = tvAudioPillHtml();
     // the ? on the right of every top bar opens "Connect a phone" (address + port + QR)
     const connect = `<span data-a="connect" class="cn-ic" title="Connect a phone" aria-label="Connect a phone">${WIFI_SVG}</span>`;
-    return `<div class="o-topbar">${left ? `<div class="l">${left}</div>` : ''}${title}<div class="r">${(right || '') + connect}</div></div>`;
+    return `<div class="o-topbar">${left ? `<div class="l">${left}</div>` : ''}${title}<div class="r">${tvPill + (right || '') + connect}</div></div>`;
   }
   const backBtn = to => `<img data-a="mn-go" data-to="${to}" src="/ui/sys_back" alt="back" class="mn-top-ic">`;
   function menuSlots(state) { return `<div class="mn-slots"><div class="o-slots" style="top:calc(1012px + var(--pad-y, 0px))">${slotsHtml(state)}</div></div>`; }
@@ -2135,6 +2141,8 @@
     .st-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 14px; border-top: 2px solid #ffffff1c; }
     .st-links { display: flex; gap: 16px; flex-wrap: wrap; }
     .st-links span { padding: 12px 24px; border-radius: 99px; border: 2px solid #ffffff38; background: #0e0e14; font-size: 24px; font-weight: 700; letter-spacing: .12em; cursor: pointer; }
+    .tv-aud-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; margin: 0 12px; border-radius: 99px; border: 2px solid #ffffff55; background: rgba(14, 16, 26, 0.9); color: #e2e8f8; font-size: 24px; font-weight: 900; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
+    .tv-aud-pill.on { border-color: #24e5ff; background: rgba(36, 229, 255, 0.24); color: #ffffff; }
     .st-list::-webkit-scrollbar { display: none; }
     .st-row { position: relative; min-height: 102px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 32px; border-bottom: 2px solid #ffffff28; font-size: 38px; letter-spacing: .11em; box-sizing: border-box; }
     .st-row.off { opacity: .35; }
@@ -2148,6 +2156,19 @@
     .st-ver { padding: 0; font-size: 22px; letter-spacing: .1em; color: #888; text-align: right; }
   </style>`);
   let settingsCache = null, pauseOpen = false;
+  // Auto-detect when Google TV connects/disconnects in Companion Mode so the TV Audio switch appears live
+  setInterval(() => {
+    fetch('/api/settings').then(r => r.json()).then(d => {
+      if (!d) return;
+      const prev = settingsCache;
+      const changed = !prev
+        || prev.tvCompanionConnected !== d.tvCompanionConnected
+        || prev.tvCompanionReady !== d.tvCompanionReady
+        || prev.tvAudioOutput !== d.tvAudioOutput;
+      settingsCache = d;
+      if (changed && lastState) window.OrigUI.render(lastState);
+    }).catch(() => {});
+  }, 2500);
   function pauseHtml() {
     const curId = (lastState.mode || {}).id || '';
     const qm = MODE_LIST.map(x => `<span class="pz-m${x.id === curId ? ' on' : ''}" data-a="pz-mode" data-mode="${x.id}">${x.label}</span>`).join('');
@@ -2517,6 +2538,7 @@
         </div>
         <div class="st-foot">
           <div class="st-links">
+            ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">📺 AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
             <span class="${(st.vocalBoostDb ?? 2) > 0 ? 'st-on' : ''}" data-a="st-vocal">VOCALS: ${(st.vocalBoostDb ?? 2) > 0 ? '+' + Math.round(st.vocalBoostDb ?? 2) + 'dB' : 'STD'}</span>
             <span class="${st.haptics === false ? '' : 'st-on'}" data-a="st-hap">HAPTICS: ${st.haptics === false ? 'OFF' : 'ON'}</span>
             <span class="${st.keepAwake === false ? '' : 'st-on'}" data-a="st-awake">AWAKE: ${st.keepAwake === false ? 'OFF' : 'ON'}</span>
@@ -3416,6 +3438,12 @@
       }
       else if (a === 'st-livecfg') {
         try { if (window.OMNative && window.OMNative.openLiveNotifSettings) window.OMNative.openLiveNotifSettings(); } catch { }
+      }
+      else if (a === 'st-tvaudio') {
+        const next = !(settingsCache && settingsCache.tvAudioOutput);
+        if (settingsCache) settingsCache.tvAudioOutput = next;
+        haptic('heavy');
+        post('/api/settings', { tvAudioOutput: next }).then(r => r.json()).then(d => { settingsCache = d; window.OrigUI.render(lastState); });
       }
       else if (a === 'st-vocal') {
         const steps = [0, 2, 4, 6];

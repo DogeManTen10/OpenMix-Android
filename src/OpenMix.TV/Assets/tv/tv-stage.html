@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OpenMix Google TV</title>
+  <link rel="stylesheet" href="tv-stage.css" />
+  <script src="../wwwroot/vendor/qrcode.js"></script>
+</head>
+<body>
+  <div id="ambient-bg" class="ambient-bg"></div>
+  <div id="dot-grid" class="dot-grid"></div>
+  <div class="prism-top-line"></div>
+
+  <!-- ULTRA-CLEAN 4K LIVING-ROOM STAGE (ALL 7 MODES NATIVE!) -->
+  <div id="stage-view" class="stage-view">
+    <!-- Minimal Studio Top Bar (zero overlap!) -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <div class="om-brand">
+          <div class="om-prism-badge">
+            <span class="p-y"></span><span class="p-r"></span><span class="p-b"></span><span class="p-g"></span>
+          </div>
+          <span class="om-title">OPENMIX</span>
+        </div>
+        <div id="mode-chip" class="mode-chip">
+          <span class="status-dot" id="status-dot"></span>
+          <span id="mode-chip-text">FREESTYLE</span>
+        </div>
+      </div>
+
+      <div class="hud-center" id="hud-tempo-pill" title="Focus with ▲ to tweak BPM & Key">
+        <span id="hud-bpm" class="center-bpm">120 BPM</span>
+        <span class="center-dot">·</span>
+        <span id="hud-key" class="center-key">FREESTYLE</span>
+        <span id="hud-fx" class="readout-fx hidden">FX</span>
+      </div>
+
+      <div class="hud-right">
+        <span id="sub-tag" class="sub-tag hidden">SUB +6dB</span>
+        <span id="board-tag" class="board-tag hidden"></span>
+        <span id="hud-clock" class="hud-clock">12:00</span>
+      </div>
+    </header>
+
+    <!-- Native 4K Live Game HUD (Hidden in Freestyle; shows Clash/Party/Puzzle/Overdrive/Showdown/MixGrid live!) -->
+    <section id="game-hud" class="game-hud hidden"></section>
+
+    <!-- Contextual Game Action Bar (Start / Difficulty / Players / Vote / Lobby — Hidden in Freestyle) -->
+    <section id="game-controls" class="game-controls hidden"></section>
+
+    <!-- 5 Clean Frameless DropMix Cards -->
+    <main class="slots-stage" id="slots-stage"></main>
+
+    <!-- Clean Centered DropMix Now-Playing Typography -->
+    <section class="now-playing-strip" id="np-strip">
+      <div class="np-line">
+        <span id="np-artist" class="np-artist">OPENMIX</span>
+        <span id="np-dash" class="np-dash hidden">—</span>
+        <span id="np-title" class="np-title">DROP A CARD TO START MIXING</span>
+      </div>
+      <div id="np-sub" class="np-sub">Place cards on your DropMix board or press SURPRISE below</div>
+    </section>
+
+    <!-- Sleek Floating Studio Action Dock -->
+    <footer class="action-dock-wrap">
+      <div class="prism-dock-line"></div>
+      <div class="action-dock" id="action-dock">
+        <button class="dock-btn dock-primary" data-dock="dropmix">
+          <span class="dock-lbl">✦ DROPMIX</span>
+        </button>
+        <button class="dock-btn" data-dock="modes">
+          <span class="dock-dot" style="background:#a855f7"></span>
+          <span class="dock-lbl">MODES</span>
+        </button>
+        <button class="dock-btn" data-dock="clear">
+          <span class="dock-dot" style="background:#ff2b5e"></span>
+          <span class="dock-lbl">CLEAR BOARD</span>
+        </button>
+        <button class="dock-btn" data-dock="visualizer">
+          <span class="dock-dot" style="background:#24e5ff"></span>
+          <span class="dock-lbl">VISUALIZER</span>
+        </button>
+        <button class="dock-btn" data-dock="library">
+          <span class="dock-dot" style="background:#ffd21f"></span>
+          <span class="dock-lbl">MIXES &amp; PACKS</span>
+        </button>
+        <button class="dock-btn" data-dock="surprise">
+          <span class="dock-dot" style="background:#42d95c"></span>
+          <span class="dock-lbl">SURPRISE</span>
+        </button>
+        <button class="dock-btn" data-dock="mute" id="btn-mute">
+          <span class="dock-lbl" id="mute-lbl">MUTE</span>
+        </button>
+        <button class="dock-btn" data-dock="qr">
+          <span class="dock-lbl">JOIN QR</span>
+        </button>
+        <button class="dock-btn" data-dock="settings">
+          <span class="dock-dot" style="background:#38bdf8"></span>
+          <span class="dock-lbl">SETTINGS</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- NATIVE ZERO-LAG 7-MODE PICKER MODAL -->
+  <div id="modal-modes" class="tv-modal hidden">
+    <div class="modal-card modal-modes-card">
+      <div class="modes-header">
+        <div>
+          <div class="modal-kicker">NATIVE GOOGLE TV STAGE</div>
+          <h2 class="modal-title">CHOOSE GAME MODE</h2>
+        </div>
+        <div class="modes-sub-hint">D-PAD SELECT · OK LAUNCH · BACK CLOSE</div>
+      </div>
+      <div id="modes-grid" class="modes-grid">
+        <button class="mode-tile" data-mode-id="freestyle" style="--mc:#24e5ff">
+          <div class="mt-tag">OPEN STUDIO</div>
+          <div class="mt-name">FREESTYLE</div>
+          <div class="mt-desc">Drop any cards, tweak BPM &amp; key, mix stems, or run the 4K Party Visualizer.</div>
+        </button>
+        <button class="mode-tile" data-mode-id="clash" style="--mc:#ff2b5e">
+          <div class="mt-tag">1V1 / 2V2 BATTLE</div>
+          <div class="mt-name">CLASH</div>
+          <div class="mt-desc">Red vs. Blue head-to-head DropMix showdown with bonuses, FX, and the spin wheel.</div>
+        </button>
+        <button class="mode-tile" data-mode-id="party" style="--mc:#ffd21f">
+          <div class="mt-tag">1–5P CO-OP</div>
+          <div class="mt-name">PARTY</div>
+          <div class="mt-desc">Team up to hit timed couch requests before the bar runs out and chase a high score.</div>
+        </button>
+        <button class="mode-tile" data-mode-id="lanes" style="--mc:#a855f7">
+          <div class="mt-tag">SOLO ARCADE</div>
+          <div class="mt-name">PUZZLE</div>
+          <div class="mt-desc">Match falling color &amp; level blocks across all 5 lanes before they reach the bottom.</div>
+        </button>
+        <button class="mode-tile" data-mode-id="overdrive" style="--mc:#ff6b2b">
+          <div class="mt-tag">1–4P FUSE BLITZ</div>
+          <div class="mt-name">OVERDRIVE</div>
+          <div class="mt-desc">High-voltage timed wave challenges — defuse each prompt before the fuse burns out!</div>
+        </button>
+        <button class="mode-tile" data-mode-id="showdown" style="--mc:#ec4899">
+          <div class="mt-tag">2–8P TOURNAMENT</div>
+          <div class="mt-name">SHOWDOWN</div>
+          <div class="mt-desc">Up to 8 DJs build themed mixes head-to-head while the couch votes &amp; sends hype.</div>
+        </button>
+        <button class="mode-tile" data-mode-id="mixgrid" style="--mc:#42d95c">
+          <div class="mt-tag">PUZZLE LEVELS</div>
+          <div class="mt-name">MIXGRID</div>
+          <div class="mt-desc">Clear target tiles and hit score goals across curated DropMix grid levels.</div>
+        </button>
+        <button class="mode-tile mode-tile-close" data-mode-id="close" style="--mc:#98a0b8">
+          <div class="mt-tag">RETURN</div>
+          <div class="mt-name">BACK TO STAGE</div>
+          <div class="mt-desc">Keep your current session running and close the mode selector.</div>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PARTY VISUALIZER / 4K AUDIOVISUAL STAGE -->
+  <div id="visualizer-view" class="visualizer-view hidden">
+    <canvas id="viz-canvas" class="viz-canvas"></canvas>
+    <div class="viz-overlay">
+      <div class="viz-top">
+        <div class="viz-top-left">
+          <div class="viz-badge">OPENMIX VISUALIZER</div>
+          <div id="viz-theme-chip" class="viz-theme-chip">PRISM STAGE</div>
+        </div>
+        <div class="viz-stats">
+          <span id="viz-bpm">120 BPM</span>
+          <span class="center-dot">·</span>
+          <span id="viz-key">FREESTYLE</span>
+          <span class="center-dot">·</span>
+          <span id="viz-clock">12:00</span>
+        </div>
+      </div>
+
+      <div class="viz-center" id="viz-center">
+        <div class="viz-art-stage" id="viz-art-stage">
+          <div class="viz-art-rim" id="viz-art-rim"></div>
+          <img id="viz-art" class="viz-hero-art" src="" alt="" />
+        </div>
+        <div class="viz-track-info">
+          <div id="viz-type-pill" class="viz-type-pill">FREESTYLE</div>
+          <div id="viz-song" class="viz-song">WAITING FOR MIX...</div>
+          <div id="viz-artist" class="viz-artist">OPENMIX</div>
+          <div id="viz-pack-line" class="viz-pack-line"></div>
+        </div>
+      </div>
+
+      <!-- 5-STEM ALIGNED BOTTOM BAR (EACH STEM'S VISUALIZER BARS RISE DIRECTLY ABOVE ITS CARD!) -->
+      <div class="viz-bottom-block">
+        <div class="viz-stem-dock" id="viz-stem-dock"></div>
+        <div class="viz-hint">
+          <span>▲ ▼ STYLE</span>
+          <span>·</span>
+          <span>◀ ▶ SWITCH CARD</span>
+          <span>·</span>
+          <span>OK: DROPMIX</span>
+          <span>·</span>
+          <span>PLAY/PAUSE: MUTE</span>
+          <span>·</span>
+          <span>BACK: EXIT</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SLOT CONTROLS & CARD DETAILS -->
+  <div id="modal-slot" class="tv-modal hidden">
+    <div class="modal-card modal-slot-card">
+      <div class="slot-modal-head">
+        <button id="sm-art-btn" class="sm-art-btn" data-sm="bigart" title="View Full Screen Art">
+          <img id="sm-art" class="sm-art" src="" alt="" />
+          <span class="sm-art-zoom-tag">FULL ART</span>
+        </button>
+        <div class="sm-meta">
+          <div id="sm-badge" class="sm-badge">SLOT 1</div>
+          <div id="sm-song" class="sm-song">EMPTY SLOT</div>
+          <div id="sm-artist" class="sm-artist"></div>
+          <div id="sm-details" class="sm-details"></div>
+          <div id="sm-credit" class="sm-credit"></div>
+        </div>
+      </div>
+      <div id="sm-controls" class="sm-controls"></div>
+      <div class="modal-footer-hint">▲ ART FOR FULL SCREEN · ◀ ▶ ADJUST / MOVE · OK SELECT · BACK CLOSE</div>
+    </div>
+  </div>
+
+  <!-- MODAL: FULL-SCREEN BIG CARD ART VIEWER -->
+  <div id="modal-art-full" class="tv-modal art-full-modal hidden">
+    <div class="art-full-backdrop" id="af-bg"></div>
+    <div class="art-full-layout">
+      <div class="art-full-frame" id="af-frame">
+        <img id="af-img" class="art-full-img" src="" alt="" />
+      </div>
+      <div class="art-full-info">
+        <div id="af-badge" class="af-badge">SLOT 1</div>
+        <h1 id="af-song" class="af-song">SONG TITLE</h1>
+        <div id="af-artist" class="af-artist">ARTIST</div>
+        <div id="af-meta" class="af-meta"></div>
+        <div id="af-pack" class="af-pack"></div>
+        <div id="af-credit" class="af-credit"></div>
+        <div class="af-hint">◀ ▶ NEXT / PREV CARD ON BOARD · OK / BACK CLOSE</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: TV AUDIO, SUBWOOFER BASS & DISPLAY SETTINGS -->
+  <div id="modal-settings" class="tv-modal hidden">
+    <div class="modal-card modal-settings-card">
+      <div class="settings-header">
+        <div>
+          <div class="modal-kicker">AUDIO · SUBWOOFER · DISPLAY</div>
+          <h2 class="modal-title">OPENMIX TV SETTINGS</h2>
+        </div>
+        <div id="set-sub-tag" class="set-sub-tag">SUB-BASS OFF</div>
+      </div>
+      <div id="settings-list" class="settings-list"></div>
+      <div class="modal-footer-hint">▲ ▼ SELECT · ◀ ▶ ADJUST LIVE · OK ACTION · BACK CLOSE</div>
+    </div>
+  </div>
+
+  <!-- MODAL: JOIN QR CODE -->
+  <div id="modal-qr" class="tv-modal hidden">
+    <div class="modal-card modal-qr-card">
+      <div class="qr-left">
+        <canvas id="qr-canvas" width="280" height="280"></canvas>
+      </div>
+      <div class="qr-right">
+        <div class="modal-kicker">COUCH MULTIPLAYER &amp; WEB REMOTE</div>
+        <h2 class="modal-title">SCAN TO JOIN ON YOUR PHONE</h2>
+        <p class="modal-desc">Friends on the same Wi-Fi can browse all 30 packs, drop cards onto the TV, trigger DropMix transitions, and join Party, Clash, Overdrive, or Showdown (2–8P).</p>
+        <div id="qr-url-box" class="qr-url-box">http://192.168.1.x:5050</div>
+        <div class="qr-wear-note">Wear OS Pixel Watch also auto-discovers this TV over UDP :5051.</div>
+        <div class="modal-btn-row">
+          <button class="modal-btn" data-modal-action="close">DONE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SAVED MIXES & 30-PACK COLLECTION -->
+  <div id="modal-library" class="tv-modal hidden">
+    <div class="modal-card modal-lib-card">
+      <div class="lib-header">
+        <div>
+          <div class="modal-kicker">TV REMOTE BROWSER</div>
+          <h2 class="modal-title" id="lib-title">SAVED MIXES &amp; PACKS</h2>
+        </div>
+        <div class="lib-tabs">
+          <button class="lib-tab active" data-lib-tab="mixes">SAVED MIXES</button>
+          <button class="lib-tab" data-lib-tab="savemix">+ SAVE MIX</button>
+          <button class="lib-tab" data-lib-tab="packs">30 PACKS</button>
+          <button class="lib-tab" data-lib-tab="close">CLOSE</button>
+        </div>
+      </div>
+      <div id="lib-subbar" class="lib-subbar hidden">
+        <button class="lib-back-pack" data-lib-back="1">◀ ALL PACKS</button>
+        <span id="lib-pack-name" class="lib-pack-name"></span>
+        <span id="lib-slot-picker-hint" class="lib-slot-hint">Target Slot: <strong id="lib-target-slot">SLOT 1</strong> (CH +/- to change)</span>
+      </div>
+      <div id="lib-grid" class="lib-grid"></div>
+      <div class="modal-footer-hint">D-PAD NAVIGATE · OK PLAY / DROP · BACK RETURN</div>
+    </div>
+  </div>
+
+  <!-- MODAL: HYBRID MODE & CONNECTION SETUP -->
+  <div id="modal-setup" class="tv-modal hidden">
+    <div class="modal-card modal-setup-card">
+      <div class="modal-kicker">HYBRID ENGINE &amp; CONNECTION</div>
+      <h2 class="modal-title">OPENMIX GOOGLE TV SETUP</h2>
+      <div id="setup-status-box" class="setup-status-box">Checking connection...</div>
+
+      <div class="setup-section-label">OPERATION MODE</div>
+      <div class="setup-row">
+        <button class="modal-btn" data-setup="mode-standalone" id="btn-mode-standalone">STANDALONE TV</button>
+        <button class="modal-btn" data-setup="mode-companion" id="btn-mode-companion">PHONE COMPANION</button>
+        <button class="modal-btn" data-setup="discover">AUTO-FIND PHONE</button>
+      </div>
+
+      <div class="setup-section-label">PHONE IP ADDRESS (COMPANION MODE)</div>
+      <div class="ip-entry-row">
+        <div id="ip-display" class="ip-display">192.168.1.69:5050</div>
+        <button class="modal-btn" data-setup="connect-ip">CONNECT</button>
+      </div>
+      <div class="numpad-grid" id="numpad-grid">
+        <button class="num-btn" data-num="1">1</button>
+        <button class="num-btn" data-num="2">2</button>
+        <button class="num-btn" data-num="3">3</button>
+        <button class="num-btn" data-num="4">4</button>
+        <button class="num-btn" data-num="5">5</button>
+        <button class="num-btn" data-num="6">6</button>
+        <button class="num-btn" data-num="7">7</button>
+        <button class="num-btn" data-num="8">8</button>
+        <button class="num-btn" data-num="9">9</button>
+        <button class="num-btn" data-num=".">.</button>
+        <button class="num-btn" data-num="0">0</button>
+        <button class="num-btn" data-num=":">:</button>
+        <button class="num-btn" data-num="BS">⌫</button>
+        <button class="num-btn" data-num="CLR">CLR</button>
+      </div>
+
+      <div class="setup-section-label">TOOLS &amp; HARDWARE</div>
+      <div class="setup-row">
+        <button class="modal-btn" data-setup="retry-board">SCAN BLE BOARD</button>
+        <button class="modal-btn" data-setup="rescan-content">RESCAN TV STORAGE</button>
+        <button class="modal-btn" data-setup="close">CLOSE</button>
+      </div>
+      <div id="setup-path-note" class="setup-path-note"></div>
+    </div>
+  </div>
+
+  <!-- BADGE UNLOCKED POPUP (AUTHENTIC DROPMIX SHIELD) -->
+  <div id="badge-toast" class="badge-toast hidden">
+    <div class="bt-shield" id="bt-shield">
+      <div class="bt-shield-art" id="bt-shield-art"></div>
+      <div class="bt-shield-frame" id="bt-shield-frame"></div>
+    </div>
+    <div class="bt-copy">
+      <div class="bt-kicker">★ BADGE UNLOCKED</div>
+      <div class="bt-title" id="bt-title">BADGE</div>
+      <div class="bt-text" id="bt-text"></div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="tv-toast" class="tv-toast hidden"></div>
+
+  <script src="tv-stage.js"></script>
+</body>
+</html>

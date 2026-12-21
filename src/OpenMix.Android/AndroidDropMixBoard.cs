@@ -166,13 +166,35 @@ public void StartScan()
     if (_scanner == null) { Log.Warn(Tag, "BluetoothLeScanner is null."); StateChanged?.Invoke("failed"); return; }
 
     _scanCb = new BoardScanCallback(this);
+    // If the user paired or connected the DropMix board via Android/Google TV Bluetooth Settings, connect directly
+    try
+    {
+        var mgr = (BluetoothManager?)_context.GetSystemService(Context.BluetoothService);
+        var connected = mgr?.GetConnectedDevices(ProfileType.Gatt);
+        if (connected != null)
+        {
+            foreach (var d in connected)
+            {
+                string dn = "";
+                try { dn = d.Name ?? ""; } catch { }
+                if (dn.StartsWith(BoardUuids.NamePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    Log.Info(Tag, $"Found already-connected DropMix GATT device: {dn} ({d.Address})");
+                    OnDeviceFound(d, -40);
+                    return;
+                }
+            }
+        }
+    }
+    catch (Exception ex) { Log.Warn(Tag, $"Connected GATT check skipped: {ex.Message}"); }
+
     var settings = new ScanSettings.Builder()
         .SetScanMode(global::Android.Bluetooth.LE.ScanMode.LowLatency)
         .Build();
 
     _scanning = true;
     StateChanged?.Invoke("scanning");
-    Log.Info(Tag, "Starting unfiltered BLE scan for DropMix...");
+    Log.Info(Tag, "Starting BLE scan for DropMix...");
     _scanner.StartScan(null, settings, _scanCb);
         }
         catch (global::Java.Lang.SecurityException ex)
@@ -459,13 +481,21 @@ private sealed class BoardScanCallback : ScanCallback
         var dev = result?.Device;
         if (dev == null) return;
 
-        var name = dev.Name ?? result?.ScanRecord?.DeviceName ?? "";
+        string devName = "";
+        try { devName = dev.Name ?? ""; } catch { }
+        var name = !string.IsNullOrEmpty(devName) ? devName : (result?.ScanRecord?.DeviceName ?? "");
         var uuids = result?.ScanRecord?.ServiceUuids;
         bool hasUuid = uuids != null && uuids.Any(u => u.Equals(BoardServiceParcel));
         bool hasName = name.StartsWith(BoardUuids.NamePrefix, StringComparison.OrdinalIgnoreCase);
 
         if (hasUuid || hasName)
             _owner.OnDeviceFound(dev, result!.Rssi);
+    }
+
+    public override void OnBatchScanResults(IList<ScanResult>? results)
+    {
+        if (results == null) return;
+        foreach (var r in results) OnScanResult(ScanCallbackType.AllMatches, r);
     }
 
     public override void OnScanFailed(ScanFailure errorCode)

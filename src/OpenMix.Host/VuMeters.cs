@@ -45,8 +45,8 @@ public sealed class VuMeters
         }
     }, ct);
 
-    /// <summary>What the meters should show now: levels from OutputLatency ago, the heard beat, and the tempo.</summary>
-    public object Now()
+    /// <summary>Fast zero-JSON per-slot latency-compensated levels (0..1) for 30fps native TV VU bars.</summary>
+    public float[] NowLevels()
     {
         double lat = _mix.OutputLatency;
         float[] lv = new float[5];
@@ -55,6 +55,14 @@ public sealed class VuMeters
             var cut = DateTime.UtcNow.AddSeconds(-lat);
             foreach (var (t, l) in _hist) { if (t > cut) break; lv = l; }
         }
+        return lv;
+    }
+
+    /// <summary>What the meters should show now: levels from OutputLatency ago, the heard beat, and the tempo.</summary>
+    public object Now()
+    {
+        double lat = _mix.OutputLatency;
+        float[] lv = NowLevels();
         double bpm = _mix.PlayBpm;
         return new
         {

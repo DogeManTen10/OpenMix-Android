@@ -57,6 +57,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
     private Sensor? _accel;
 
     private string _host = "";
+    private string _hostLabel = "Host";
     private bool _shakeEnabled = true;
     private bool _ultraDim = true;
     private bool _liveNotifEnabled = true;
@@ -139,7 +140,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
         _offlineBrowser.CardSelected += OnOpenCardDetails;
         _offlineBrowser.CardArtExpandRequested += OnOpenFullScreenArt;
         _offlineBrowser.PlayMixOnPhoneRequested += OnPlayMixOnPhone;
-        _offlineBrowser.ReconnectRequested += () => StartDiscoveryAsync(showFeedback: true, forceBroadcast: true);
+        _offlineBrowser.ReconnectRequested += () => StartDiscoveryAsync(showFeedback: true, forceBroadcast: true, showPicker: true);
         _offlineBrowser.EnterIpRequested += ShowIpPrompt;
         _offlineBrowser.ReturnToLiveRequested += CloseOfflineBrowser;
         _offlineBrowser.HapticRequested += TriggerHaptic;
@@ -792,13 +793,14 @@ public sealed class MainActivity : Activity, ISensorEventListener
             _liveNotifEnabled ? "🔔 Clock Notif: ON" : "🔔 Clock Notif: OFF",
             _shakeEnabled ? "✨ Shake DropMix: ON" : "✨ Shake DropMix: OFF",
             _ultraDim ? "🌙 AOD Dim: ULTRA" : "🌙 AOD Dim: LOW",
-            "📡 Auto-Find Phone",
-            "⌨️ Enter Phone IP",
+            "📺 Switch TV / Phone",
+            "⌨️ Enter TV / Phone IP",
             "❓ Gestures Guide"
         };
 
+        string hostShort = string.IsNullOrWhiteSpace(_host) ? "OpenMix" : $"{_hostLabel} · {_host.Replace($":{DefaultHttpPort}", "")}";
         new AlertDialog.Builder(this)
-            .SetTitle(string.IsNullOrWhiteSpace(_host) ? "OpenMix" : _host.Replace($":{DefaultHttpPort}", ""))
+            .SetTitle(hostShort)
             ?.SetItems(items, (_, args) =>
             {
                 TriggerHaptic("tap");
@@ -841,7 +843,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
                         _deck.ShowFlash(_ultraDim ? "DIM: ULTRA" : "DIM: LOW", StemColors.Cyan);
                         break;
                     case 9:
-                        StartDiscoveryAsync(showFeedback: true, forceBroadcast: true);
+                        StartDiscoveryAsync(showFeedback: true, forceBroadcast: true, showPicker: true);
                         break;
                     case 10:
                         ShowIpPrompt();
@@ -892,7 +894,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
         input.SetHintTextColor(Color.ParseColor("#9AA3BC"));
 
         new AlertDialog.Builder(this)
-            .SetTitle("Phone IP")
+            .SetTitle("TV / Phone IP")
             ?.SetView(input)
             ?.SetPositiveButton("CONNECT", (_, _) =>
             {
@@ -990,60 +992,178 @@ public sealed class MainActivity : Activity, ISensorEventListener
         catch { }
     }
 
-    private void StartDiscoveryAsync(bool showFeedback, bool forceBroadcast = false)
+    private sealed record DiscoveredHost(string Host, string Label);
+
+    private static string GetLocalLanIp()
+    {
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var ua in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
+                    var ip = ua.Address.ToString();
+                    if (ip.StartsWith("127.") || ip.StartsWith("169.254.")) continue;
+                    return ip;
+                }
+            }
+        }
+        catch { }
+        return "";
+    }
+
+    private static async Task<DiscoveredHost?> ProbeHostAsync(string host, int timeoutMs = 1100)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(timeoutMs);
+            using var resp = await Http.GetAsync($"http://{host}/api/wear/status", cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+            var txt = await resp.Content.ReadAsStringAsync(cts.Token);
+            if (!txt.Contains("\"slots\"", StringComparison.Ordinal)) return null;
+            string label = "OpenMix";
+            try
+            {
+                using var doc = JsonDocument.Parse(txt);
+                if (doc.RootElement.TryGetProperty("hostName", out var hn) && hn.ValueKind == JsonValueKind.String)
+                {
+                    var s = hn.GetString();
+                    if (!string.IsNullOrWhiteSpace(s)) label = s;
+                }
+            }
+            catch { }
+            return new DiscoveredHost(host, label);
+        }
+        catch { return null; }
+    }
+
+    private void StartDiscoveryAsync(bool showFeedback, bool forceBroadcast = false, bool showPicker = false)
     {
         if (_isDiscovering) return;
         _isDiscovering = true;
         _lastAutoDiscoverMs = SystemClock.ElapsedRealtime();
 
         if (showFeedback)
-            RunOnUiThread(() => _deck.ShowFlash("SEARCHING…", StemColors.Cyan));
+            RunOnUiThread(() => _deck.ShowFlash("FINDING TV/PHONE…", StemColors.Cyan));
 
         _ = Task.Run(async () =>
         {
-            string? found = null;
+            var foundMap = new Dictionary<string, DiscoveredHost>(StringComparer.OrdinalIgnoreCase);
+            var mapLock = new object();
+            void AddFound(DiscoveredHost dh)
+            {
+                lock (mapLock)
+                {
+                    if (!foundMap.ContainsKey(dh.Host) || foundMap[dh.Host].Label == "OpenMix")
+                        foundMap[dh.Host] = dh;
+                }
+            }
+
             try
             {
-                if (!forceBroadcast && !string.IsNullOrWhiteSpace(_host))
+                // 1. Fast path: verify saved host first when not forcing a full multi-device scan
+                if (!forceBroadcast && !showPicker && !string.IsNullOrWhiteSpace(_host))
+                {
+                    var probe = await ProbeHostAsync(_host, 1200);
+                    if (probe != null) AddFound(probe);
+                }
+
+                // 2. UDP broadcast to BOTH directed subnet (<a.b.c>.255:5051) and 255.255.255.255:5051
+                if (foundMap.Count == 0 || showPicker)
                 {
                     try
                     {
-                        using var resp = await Http.GetAsync($"http://{_host}/api/wear/status");
-                        if (resp.IsSuccessStatusCode) found = _host;
+                        using var udp = new UdpClient();
+                        udp.EnableBroadcast = true;
+                        var payload = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+
+                        var targets = new List<IPEndPoint>();
+                        foreach (var bc in GetSubnetBroadcasts()) targets.Add(new(bc, DiscoveryPort));
+                        targets.Add(new(IPAddress.Broadcast, DiscoveryPort));
+
+                        for (int attempt = 0; attempt < 2; attempt++)
+                        {
+                            foreach (var ep in targets)
+                            {
+                                try { await udp.SendAsync(payload, payload.Length, ep); } catch { }
+                            }
+
+                            var deadline = DateTime.UtcNow.AddMilliseconds(750);
+                            while (DateTime.UtcNow < deadline)
+                            {
+                                try
+                                {
+                                    using var cts = new CancellationTokenSource(220);
+                                    var recv = await udp.ReceiveAsync(cts.Token);
+                                    var json = Encoding.UTF8.GetString(recv.Buffer);
+                                    using var doc = JsonDocument.Parse(json);
+                                    if (doc.RootElement.TryGetProperty("ip", out var ipEl))
+                                    {
+                                        var ip = ipEl.GetString() ?? recv.RemoteEndPoint.Address.ToString();
+                                        int port = doc.RootElement.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : DefaultHttpPort;
+                                        string lbl = doc.RootElement.TryGetProperty("hostName", out var hn) && hn.ValueKind == JsonValueKind.String
+                                            ? (hn.GetString() ?? "OpenMix")
+                                            : "OpenMix";
+                                        AddFound(new DiscoveredHost($"{ip}:{port}", lbl));
+                                    }
+                                }
+                                catch { break; }
+                            }
+                            if (foundMap.Count > 0 && !showPicker) break;
+                        }
                     }
                     catch { }
                 }
 
-                if (found == null)
+                // 3. Bulletproof fallback: parallel /24 LAN TCP :5050 sweep (finds Google TV & Phone even when routers block UDP broadcasts!)
+                if (foundMap.Count == 0 || showPicker)
                 {
-                    using var udp = new UdpClient();
-                    udp.EnableBroadcast = true;
-                    var payload = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
-
-                    var targets = new List<IPEndPoint> { new(IPAddress.Broadcast, DiscoveryPort) };
-                    foreach (var bc in GetSubnetBroadcasts()) targets.Add(new(bc, DiscoveryPort));
-
-                    for (int attempt = 0; attempt < 2 && found == null; attempt++)
+                    var myIp = GetLocalLanIp();
+                    var parts = myIp.Split('.');
+                    if (parts.Length == 4)
                     {
-                        foreach (var ep in targets)
+                        string prefix = $"{parts[0]}.{parts[1]}.{parts[2]}.";
+                        Log.Info(Tag, $"Running LAN :5050 sweep on {prefix}1-254 (showPicker={showPicker})...");
+                        using var sweepCts = new CancellationTokenSource(2800);
+                        using var gate = new SemaphoreSlim(48);
+                        var tasks = new List<Task>();
+                        for (int last = 1; last <= 254; last++)
                         {
-                            try { await udp.SendAsync(payload, payload.Length, ep); } catch { }
-                        }
-
-                        try
-                        {
-                            using var cts = new CancellationTokenSource(1100);
-                            var recv = await udp.ReceiveAsync(cts.Token);
-                            var json = Encoding.UTF8.GetString(recv.Buffer);
-                            using var doc = JsonDocument.Parse(json);
-                            if (doc.RootElement.TryGetProperty("ip", out var ipEl))
+                            string ip = prefix + last;
+                            if (ip == myIp) continue;
+                            string cand = $"{ip}:{DefaultHttpPort}";
+                            lock (mapLock) { if (foundMap.ContainsKey(cand)) continue; }
+                            tasks.Add(Task.Run(async () =>
                             {
-                                var ip = ipEl.GetString() ?? recv.RemoteEndPoint.Address.ToString();
-                                int port = doc.RootElement.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : DefaultHttpPort;
-                                found = $"{ip}:{port}";
-                            }
+                                try
+                                {
+                                    await gate.WaitAsync(sweepCts.Token);
+                                    try
+                                    {
+                                        if (!showPicker)
+                                        {
+                                            lock (mapLock) { if (foundMap.Count > 0) return; }
+                                        }
+                                        using var tcp = new TcpClient();
+                                        using var connCts = CancellationTokenSource.CreateLinkedTokenSource(sweepCts.Token);
+                                        connCts.CancelAfter(450);
+                                        await tcp.ConnectAsync(ip, DefaultHttpPort, connCts.Token);
+                                        var verified = await ProbeHostAsync(cand, 900);
+                                        if (verified != null)
+                                        {
+                                            AddFound(verified);
+                                            Log.Info(Tag, $"Discovered OpenMix host via LAN sweep: {verified.Label} ({verified.Host})");
+                                            if (!showPicker) sweepCts.Cancel();
+                                        }
+                                    }
+                                    finally { gate.Release(); }
+                                }
+                                catch { }
+                            }));
                         }
-                        catch { }
+                        try { await Task.WhenAll(tasks); } catch { }
                     }
                 }
             }
@@ -1053,22 +1173,53 @@ public sealed class MainActivity : Activity, ISensorEventListener
                 _isDiscovering = false;
             }
 
+            List<DiscoveredHost> results;
+            lock (mapLock) results = foundMap.Values.OrderBy(x => x.Label).ThenBy(x => x.Host).ToList();
+
             RunOnUiThread(() =>
             {
-                if (found != null)
+                if (results.Count > 1 && showPicker)
                 {
-                    SaveHost(found);
-                    _consecutiveFailures = 0;
-                    TriggerHaptic("double");
-                    if (showFeedback) _deck.ShowFlash("CONNECTED", StemColors.Green);
-                    FetchStatusAsync();
+                    var labels = results.Select(r =>
+                    {
+                        string icon = r.Label.Contains("TV", StringComparison.OrdinalIgnoreCase) ? "📺" : "📱";
+                        string cur = string.Equals(r.Host, _host, StringComparison.OrdinalIgnoreCase) ? " ✓" : "";
+                        return $"{icon} {r.Label} ({r.Host.Replace($":{DefaultHttpPort}", "")}){cur}";
+                    }).ToArray();
+
+                    new AlertDialog.Builder(this)
+                        .SetTitle("Select OpenMix Device")
+                        ?.SetItems(labels, (_, args) =>
+                        {
+                            var pick = results[args.Which];
+                            ConnectToDiscoveredHost(pick, showFeedback: true);
+                        })
+                        ?.Show();
+                }
+                else if (results.Count > 0)
+                {
+                    // If picker requested and only 1 host exists, or auto-discovery found a host
+                    var pick = results.FirstOrDefault(r => string.Equals(r.Host, _host, StringComparison.OrdinalIgnoreCase)) ?? results[0];
+                    ConnectToDiscoveredHost(pick, showFeedback);
                 }
                 else if (showFeedback)
                 {
-                    _deck.ShowFlash("NO PHONE FOUND", StemColors.Red);
+                    _deck.ShowFlash("NO TV / PHONE FOUND", StemColors.Red);
                 }
             });
         });
+    }
+
+    private void ConnectToDiscoveredHost(DiscoveredHost pick, bool showFeedback)
+    {
+        bool changed = !string.Equals(_host, pick.Host, StringComparison.OrdinalIgnoreCase);
+        _hostLabel = pick.Label;
+        SaveHost(pick.Host);
+        _consecutiveFailures = 0;
+        if (changed) _librarySyncedThisSession = false;
+        TriggerHaptic("double");
+        if (showFeedback) _deck.ShowFlash(pick.Label.ToUpperInvariant(), StemColors.Green);
+        FetchStatusAsync();
     }
 
     private static List<IPAddress> GetSubnetBroadcasts()
@@ -1225,6 +1376,9 @@ public sealed class MainActivity : Activity, ISensorEventListener
             var root = doc.RootElement;
 
             string modeTitle = root.TryGetProperty("modeTitle", out var mtEl) ? (mtEl.GetString() ?? "Freestyle") : "Freestyle";
+            string hostName = root.TryGetProperty("hostName", out var hnEl) && hnEl.ValueKind == JsonValueKind.String
+                ? (hnEl.GetString() ?? _hostLabel)
+                : _hostLabel;
             bool paused = root.TryGetProperty("paused", out var pEl) && pEl.GetBoolean();
 
             int bat = -1;
@@ -1342,6 +1496,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
                 }
 
                 _modeTitle = modeTitle;
+                if (!string.IsNullOrWhiteSpace(hostName)) _hostLabel = hostName;
                 _paused = paused;
                 _allMuted = allMuted;
                 _bpm = tempo;

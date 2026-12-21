@@ -149,6 +149,18 @@ public sealed class MixEngine
     /// <summary>The first card into an empty mix restarts the timeline from bar 1.</summary>
     public void RestartTimeline() { lock (_lock) _beat = 0; }
 
+    /// <summary>Snap the beat clock to an external host beat (seamless Phone ↔ Google TV audio handoff).</summary>
+    public void SyncBeat(double targetBeat)
+    {
+        if (double.IsNaN(targetBeat) || double.IsInfinity(targetBeat) || targetBeat < 0) return;
+        lock (_lock)
+        {
+            _beat = targetBeat;
+            foreach (var v in _voices.Values)
+                if (v.Loop != null && v.StartBeat > targetBeat) v.StartBeat = targetBeat;
+        }
+    }
+
     public void SetCard(int slot, CardAudio card) => SetCard(slot, new[] { card });
 
     /// <summary>Put a card in a slot; a Wild in a two-colour slot passes both parts.</summary>
@@ -177,6 +189,39 @@ public sealed class MixEngine
     /// <summary>Extra vocal/lead presence gain (linear, e.g. 1.0 = 0 dB, 1.26 = +2 dB, 1.58 = +4 dB, 2.0 = +6 dB)
     /// applied to Lead parts and Slot 1 so vocals stay loud and clear over Beats, Bass, and Loops.</summary>
     public float VocalBoostGain { get; set; } = 1.26f;
+
+    // Tactile Subwoofer Sub-Bass EQ: deep 78 Hz low-shelf + gentle 210 Hz anti-mud dip + headroom guard
+    // so under-seat subwoofers hit hard without muddying or overpowering vocals and melody.
+    double _bassBoostDb;
+    MixBus.Biquad? _subShelf;
+    MixBus.Biquad? _subDeMud;
+    double _subHeadroom = 1.0;
+
+    public double BassBoostDb
+    {
+        get { lock (_lock) return _bassBoostDb; }
+        set
+        {
+            double clamped = Math.Clamp(value, 0.0, 12.0);
+            lock (_lock)
+            {
+                if (Math.Abs(clamped - _bassBoostDb) < 0.05) return;
+                _bassBoostDb = clamped;
+                if (clamped < 0.1)
+                {
+                    _subShelf = null;
+                    _subDeMud = null;
+                    _subHeadroom = 1.0;
+                }
+                else
+                {
+                    _subShelf = MixBus.Biquad.Shelf(SampleRate, 78.0, clamped, high: false);
+                    _subDeMud = MixBus.Biquad.Peaking(SampleRate, 210.0, 0.9, -clamped * 0.22);
+                    _subHeadroom = Math.Pow(10.0, -clamped * 0.08 / 20.0);
+                }
+            }
+        }
+    }
 
     // per-slot loudness meter for the board lights (sum of squares since the last Take)
     readonly double[] _lvlSum = new double[5]; readonly double[] _lvlPeak = new double[5]; long _lvlFrames;
@@ -454,9 +499,11 @@ public sealed class MixEngine
     {
         while (true)
         {
-            await _signal.WaitAsync();
-            while (_signal.CurrentCount > 0) await _signal.WaitAsync();
-            for (int guard = 0; guard < 8; guard++)
+            try
+            {
+                await _signal.WaitAsync();
+                while (_signal.CurrentCount > 0) await _signal.WaitAsync();
+                for (int guard = 0; guard < 8; guard++)
             {
                 (double bpm, int? key, bool? minor) target;
                 List<(int id, Voice v)> snapshot;
@@ -516,18 +563,31 @@ public sealed class MixEngine
                     var (id, v) = todo[0];
                     Rendered rr;
                     try { rr = RenderFor(v.Card, target, v.Slot == 0); }
-                    catch (Exception ex) { Console.WriteLine($"mix: render failed for {Path.GetFileName(v.Card.SongDir)}: {ex.Message}"); rr = new Rendered(new float[2], 4, Array.Empty<double>(), ""); }
+                    catch (Exception ex) { string m = $"mix: render failed for {Path.GetFileName(v.Card.SongDir)}: {ex.GetType().Name}: {ex.Message}"; Console.WriteLine(m); Log?.Invoke(m); rr = new Rendered(new float[2], 4, Array.Empty<double>(), ""); }
                     results[id] = rr;
                 }
                 else
                 {
-                    await Task.WhenAll(todo.Select(item => Task.Run(() =>
+                    int maxPar = Math.Max(1, Math.Min(todo.Count, Math.Max(2, Environment.ProcessorCount / 2)));
+                    using var sem = new SemaphoreSlim(maxPar);
+                    await Task.WhenAll(todo.Select(item => Task.Run(async () =>
                     {
-                        var (id, v) = item;
-                        Rendered rr;
-                        try { rr = RenderFor(v.Card, target, v.Slot == 0); }
-                        catch (Exception ex) { Console.WriteLine($"mix: render failed for {Path.GetFileName(v.Card.SongDir)}: {ex.Message}"); rr = new Rendered(new float[2], 4, Array.Empty<double>(), ""); }
-                        lock (resultsLock) results[id] = rr;
+                        await sem.WaitAsync();
+                        var prevPri = Thread.CurrentThread.Priority;
+                        try
+                        {
+                            try { Thread.CurrentThread.Priority = ThreadPriority.BelowNormal; } catch { }
+                            var (id, v) = item;
+                            Rendered rr;
+                            try { rr = RenderFor(v.Card, target, v.Slot == 0); }
+                            catch (Exception ex) { string m = $"mix: render failed for {Path.GetFileName(v.Card.SongDir)}: {ex.GetType().Name}: {ex.Message}"; Console.WriteLine(m); Log?.Invoke(m); rr = new Rendered(new float[2], 4, Array.Empty<double>(), ""); }
+                            lock (resultsLock) results[id] = rr;
+                        }
+                        finally
+                        {
+                            try { Thread.CurrentThread.Priority = prevPri; } catch { }
+                            sem.Release();
+                        }
                     })));
                 }
 
@@ -570,6 +630,12 @@ public sealed class MixEngine
                         _swapAt = _trActive ? Math.Max(_swapAt, _trStart + _tr!.EndBeat) : _beat;
                     }
                 }
+            }
+            }
+            catch (Exception ex)
+            {
+                Log?.Invoke($"mix: worker error: {ex.GetType().Name}: {ex.Message}");
+                try { await Task.Delay(100); } catch { }
             }
         }
     }
@@ -729,8 +795,8 @@ public sealed class MixEngine
             _rendered.TryRemove(KeyValuePair.Create(cacheKey, lazy));
             throw;
         }
-        if (_rendered.Count > 400)
-            foreach (var oldKey in _rendered.Keys.Take(100)) _rendered.TryRemove(oldKey, out _);
+        if (_rendered.Count > 36)
+            foreach (var oldKey in _rendered.Keys.Take(16)) _rendered.TryRemove(oldKey, out _);
         sw.Stop();
         Log?.Invoke($"mix: render {variant} ({(hit ? "cache" : $"{sw.ElapsedMilliseconds}ms")}, bpm={at.bpm:0.#}, tr={tr:+#;-#;0})");
         return r;
@@ -799,6 +865,7 @@ public sealed class MixEngine
                             var v = kv.Value;
                             var loop = v.Loop; if (loop == null || _beat < v.StartBeat) continue;
                             int frames = loop.Length / 2;
+                            if (frames <= 0) continue;
                             double lb = v.LoopBeats, pb = ((b % lb) + lb) % lb;             // phase-locked to the master beat
                             double p = Math.Min(pb * fpb, frames - 1);
                             // at the rendered tempo the read head moves exactly 1 frame per frame: take the nearest
@@ -854,10 +921,17 @@ public sealed class MixEngine
                     }
                     if (done != null) foreach (var id in done) _loops.Remove(id);
                 }
-                // FMOD chain (MixBus): cardSlot1 effects â†’ bus:/CardMusic â†’ master compressor + limiter
+                // FMOD chain (MixBus): cardSlot1 effects → bus:/CardMusic → tactile Sub-Bass EQ → master compressor + limiter
                 _bus.Slot1(ref l0, ref r0);
                 l += l0; r += r0;
                 _bus.CardMusic(ref l, ref r);
+                if (_subShelf != null)
+                {
+                    _subShelf.Process(ref l, ref r);
+                    _subDeMud?.Process(ref l, ref r);
+                    l *= _subHeadroom;
+                    r *= _subHeadroom;
+                }
                 l += xl; r += xr;
                 _bus.Master(ref l, ref r);
                 buffer[offset + i] = (float)Math.Clamp(l, -1, 1);
@@ -879,6 +953,7 @@ public sealed class MixEngine
     /// <summary>4-point, 3rd-order Hermite interpolation on an interleaved stereo loop (wrapping).</summary>
     internal static double Hermite(float[] d, int frames, double pos, int ch)
     {
+        if (frames <= 0 || d.Length < 2) return 0;
         int i = (int)Math.Floor(pos); double t = pos - i;
         double xm1 = d[((i - 1 + frames) % frames) * 2 + ch], x0 = d[(i % frames) * 2 + ch];
         double x1 = d[((i + 1) % frames) * 2 + ch], x2 = d[((i + 2) % frames) * 2 + ch];

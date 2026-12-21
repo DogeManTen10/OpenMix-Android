@@ -427,7 +427,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
         rootCol.SetPadding(padH, OverlayUi.Dp(ctx, 18f), padH, OverlayUi.Dp(ctx, 36f));
 
         // Top status / return pill
-        _statusBtn = OverlayUi.Pill(ctx, "● OFFLINE · FIND PHONE", 9f, OverlayUi.Surface, OverlayUi.Border, StemColors.Amber, 10, 4);
+        _statusBtn = OverlayUi.Pill(ctx, "● OFFLINE · FIND TV/PHONE", 9f, OverlayUi.Surface, OverlayUi.Border, StemColors.Amber, 10, 4);
         _statusBtn.Click += (_, _) =>
         {
             HapticRequested?.Invoke("tap");
@@ -518,7 +518,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
         }
         else
         {
-            _statusBtn.Text = "● OFFLINE · FIND PHONE";
+            _statusBtn.Text = "● OFFLINE · FIND TV/PHONE";
             _statusBtn.SetTextColor(StemColors.Amber);
             _statusBtn.Background = OverlayUi.Box(Context!, OverlayUi.Surface, OverlayUi.Border, 999f, 1f);
         }
@@ -569,7 +569,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
         {
             var empty = new TextView(Context!)
             {
-                Text = "Open OpenMix on your phone once on Wi-Fi to sync your Saved Mixes & Collection to your watch.",
+                Text = "Open OpenMix on your Google TV or phone on Wi-Fi to sync your Saved Mixes & Collection.",
                 Gravity = GravityFlags.Center
             };
             empty.SetTextSize(ComplexUnitType.Sp, 10.5f);
@@ -580,7 +580,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
                 TopMargin = OverlayUi.Dp(Context!, 10f)
             });
 
-            var findBtn = OverlayUi.Pill(Context!, "AUTO-FIND PHONE", 10.5f, Color.ParseColor("#132535"), StemColors.Cyan, StemColors.Cyan, 14, 8);
+            var findBtn = OverlayUi.Pill(Context!, "FIND TV / PHONE", 10.5f, Color.ParseColor("#132535"), StemColors.Cyan, StemColors.Cyan, 14, 8);
             findBtn.Click += (_, _) => { HapticRequested?.Invoke("tap"); ReconnectRequested?.Invoke(); };
             _content.AddView(findBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
@@ -588,7 +588,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
                 TopMargin = OverlayUi.Dp(Context!, 10f)
             });
 
-            var ipBtn = OverlayUi.Pill(Context!, "ENTER PHONE IP", 10.5f, OverlayUi.Surface, OverlayUi.Border, Color.White, 14, 8);
+            var ipBtn = OverlayUi.Pill(Context!, "ENTER TV / PHONE IP", 10.5f, OverlayUi.Surface, OverlayUi.Border, Color.White, 14, 8);
             ipBtn.Click += (_, _) => { HapticRequested?.Invoke("tap"); EnterIpRequested?.Invoke(); };
             _content.AddView(ipBtn, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
