@@ -23,7 +23,7 @@
 
 ## Screenshots
 
-### Android — Folded (Landscape Cover Screen on Pixel 11 Pro Fold)
+### Android — Folded (Pixel 11 Pro Fold)
 <p align="center">
   <img src="docs/assets/phone-folded-home.jpg" alt="OpenMix Android Folded Main Menu" width="32%" />
   <img src="docs/assets/phone-folded-collection.jpg" alt="OpenMix Android Folded Collection" width="32%" />
@@ -34,7 +34,7 @@
   <img src="docs/assets/phone-folded-modes.jpg" alt="OpenMix Android Folded 7 Game Modes" width="48%" />
 </p>
 
-### Android — Unfolded (Foldable / Tablet Display on Pixel 11 Pro Fold)
+### Android — Unfolded (Pixel 11 Pro Fold)
 <p align="center">
   <img src="docs/assets/phone-unfolded-freestyle.jpg" alt="OpenMix Android Unfolded Freestyle" width="24%" />
   <img src="docs/assets/phone-unfolded-home.jpg" alt="OpenMix Android Unfolded Main Menu" width="24%" />
