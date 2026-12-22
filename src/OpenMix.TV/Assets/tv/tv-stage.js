@@ -146,12 +146,15 @@
   let toastTimer = null;
   let autoDiscovering = false;
 
+  const CLASSIC_TV_MODES = new Set(['freestyle', 'clash', 'party', 'lanes', 'close']);
+
   // TV Display & Audio Settings state
   const tvSettings = {
     music: 1.0,
     effects: 1.0,
     vocalBoostDb: 2.0,
     bassBoostDb: 0.0,
+    classicDropMixMode: localStorage.getItem('om_tv_classic_mode') === '1',
     uiScale: localStorage.getItem('om_tv_scale') || 'auto',       // 'auto' | 'compact' | 'large'
     overscan: localStorage.getItem('om_tv_overscan') || 'auto',   // 'auto' | 'tight' | 'wide'
     vizIdleSec: Number(localStorage.getItem('om_tv_viz_idle') || 90), // 0 | 60 | 90 | 180
@@ -714,6 +717,10 @@
       if (typeof st.settings.effects === 'number') tvSettings.effects = st.settings.effects;
       if (typeof st.settings.vocalBoostDb === 'number') tvSettings.vocalBoostDb = st.settings.vocalBoostDb;
       if (typeof st.settings.bassBoostDb === 'number') tvSettings.bassBoostDb = st.settings.bassBoostDb;
+      if (typeof st.settings.classicDropMixMode === 'boolean') {
+        tvSettings.classicDropMixMode = st.settings.classicDropMixMode;
+        try { localStorage.setItem('om_tv_classic_mode', tvSettings.classicDropMixMode ? '1' : '0'); } catch { }
+      }
     }
     if (Array.isArray(st.badges)) processBadges(st.badges);
     if (zone === 'modal-slot') refreshSlotModalContent();
@@ -1148,11 +1155,20 @@
     });
   }
 
-  // ---- NATIVE 7-MODE PICKER MODAL (ZERO-REFLOW O(1) 4-COL GRID) ----
+  // ---- NATIVE MODE PICKER MODAL (ZERO-REFLOW O(1) GRID, SUPPORTS CLASSIC DROPMIX MODE) ----
   function openModesModal() {
     zone = 'modal-modes';
     stopAnimLoop();
-    modeTiles = Array.from(document.querySelectorAll('#modes-grid .mode-tile'));
+    const isClassic = Boolean(tvSettings.classicDropMixMode);
+    const grid = $('modes-grid');
+    if (grid) grid.classList.toggle('classic-modes', isClassic);
+    const allTiles = Array.from(document.querySelectorAll('#modes-grid .mode-tile'));
+    allTiles.forEach(t => {
+      const id = t.dataset.modeId || '';
+      const hide = isClassic && !CLASSIC_TV_MODES.has(id);
+      t.classList.toggle('hidden', hide);
+    });
+    modeTiles = allTiles.filter(t => !t.classList.contains('hidden'));
     const curMode = String(lastStatus?.mode || 'freestyle').toLowerCase();
     modeTileIdx = 0;
     modeTiles.forEach((t, idx) => {
@@ -1170,8 +1186,18 @@
     const cols = 4;
     if (key === 'left') { modeTileIdx = (modeTileIdx - 1 + modeTiles.length) % modeTiles.length; setFocusEl(modeTiles[modeTileIdx], false); return; }
     if (key === 'right') { modeTileIdx = (modeTileIdx + 1) % modeTiles.length; setFocusEl(modeTiles[modeTileIdx], false); return; }
-    if (key === 'down') { modeTileIdx = (modeTileIdx + cols) % modeTiles.length; setFocusEl(modeTiles[modeTileIdx], false); return; }
-    if (key === 'up') { modeTileIdx = (modeTileIdx - cols + modeTiles.length) % modeTiles.length; setFocusEl(modeTiles[modeTileIdx], false); return; }
+    if (key === 'down') {
+      if (modeTiles.length === 5) modeTileIdx = modeTileIdx < 4 ? 4 : 0;
+      else modeTileIdx = (modeTileIdx + cols) % modeTiles.length;
+      setFocusEl(modeTiles[modeTileIdx], false);
+      return;
+    }
+    if (key === 'up') {
+      if (modeTiles.length === 5) modeTileIdx = modeTileIdx === 4 ? 0 : 4;
+      else modeTileIdx = (modeTileIdx - cols + modeTiles.length) % modeTiles.length;
+      setFocusEl(modeTiles[modeTileIdx], false);
+      return;
+    }
     if (key === 'ok') {
       const id = modeTiles[modeTileIdx]?.dataset.modeId;
       if (!id || id === 'close') { closeAllModals(); return; }
@@ -1585,6 +1611,10 @@
         if (typeof r.json.effects === 'number') tvSettings.effects = r.json.effects;
         if (typeof r.json.vocalBoostDb === 'number') tvSettings.vocalBoostDb = r.json.vocalBoostDb;
         if (typeof r.json.bassBoostDb === 'number') tvSettings.bassBoostDb = r.json.bassBoostDb;
+        if (typeof r.json.classicDropMixMode === 'boolean') {
+          tvSettings.classicDropMixMode = r.json.classicDropMixMode;
+          try { localStorage.setItem('om_tv_classic_mode', tvSettings.classicDropMixMode ? '1' : '0'); } catch { }
+        }
         renderSettingsModal();
       }
     });
@@ -1605,6 +1635,7 @@
     const scaleLbl = tvSettings.uiScale === 'compact' ? 'COMPACT' : tvSettings.uiScale === 'large' ? 'LARGE' : 'AUTO FIT';
     const overLbl = tvSettings.overscan === 'tight' ? 'TIGHT' : tvSettings.overscan === 'wide' ? 'OVERSCAN SAFE' : 'AUTO';
     const vizLbl = tvSettings.vizIdleSec === 0 ? 'OFF' : tvSettings.vizIdleSec >= 180 ? '3 MIN' : `${tvSettings.vizIdleSec} SEC`;
+    const classicLbl = tvSettings.classicDropMixMode ? 'ON · 4 CLASSIC' : 'OFF · ALL 7';
 
     list.innerHTML = `
       <div class="set-row set-bass-row" data-set="bass">
@@ -1646,6 +1677,13 @@
           <div class="set-bar"><div class="set-bar-fill" style="width:${vocPct}%"></div></div>
           <span class="set-val">+${vocDb} dB</span>
         </div>
+      </div>
+      <div class="set-row" data-set="classic">
+        <div class="set-info">
+          <div class="set-name">CLASSIC DROPMIX MODE</div>
+          <div class="set-hint">Show only Freestyle, Puzzle, Party &amp; Clash (Versus) — hide extra modes</div>
+        </div>
+        <div class="set-val-wrap"><span class="set-val">◀ ${classicLbl} ▶</span></div>
       </div>
       <div class="set-row" data-set="scale">
         <div class="set-info">
@@ -1719,6 +1757,12 @@
         tvSettings.vocalBoostDb = Math.max(0, Math.min(9, Math.round(tvSettings.vocalBoostDb) + dir));
         pushAudioSettingsDebounced();
         renderSettingsModal();
+      } else if (act === 'classic') {
+        tvSettings.classicDropMixMode = !tvSettings.classicDropMixMode;
+        try { localStorage.setItem('om_tv_classic_mode', tvSettings.classicDropMixMode ? '1' : '0'); } catch { }
+        apiRequest('POST', '/api/settings', { classicDropMixMode: tvSettings.classicDropMixMode });
+        renderSettingsModal();
+        showToast(tvSettings.classicDropMixMode ? 'CLASSIC DROPMIX MODE: ON' : 'CLASSIC DROPMIX MODE: OFF');
       } else if (act === 'scale') {
         const opts = ['compact', 'auto', 'large'];
         const i = (opts.indexOf(tvSettings.uiScale) + dir + opts.length) % opts.length;
@@ -1755,7 +1799,7 @@
         pushAudioSettingsDebounced();
         renderSettingsModal();
         showToast(`SUB-BASS: ${bassPresetLabel(next)}`);
-      } else if (act === 'scale' || act === 'overscan' || act === 'vizidle') {
+      } else if (act === 'classic' || act === 'scale' || act === 'overscan' || act === 'vizidle') {
         handleSettingsKey('right');
       } else if (act === 'open-setup') {
         $('modal-settings').classList.add('hidden');

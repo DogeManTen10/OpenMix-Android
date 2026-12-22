@@ -1152,7 +1152,10 @@ html, body {
   margin-top: clamp(8px, 1.2vh, 13px);
   display: flex;
   flex-direction: column;
-  gap: clamp(5px, 0.72vh, 7px);
+  gap: clamp(4px, 0.65vh, 6px);
+  max-height: 70vh;
+  overflow-y: auto;
+  scrollbar-width: none;
 }
 .set-row {
   display: flex;
@@ -1698,6 +1701,14 @@ html, body {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
+}
+.modes-grid.classic-modes .mode-tile-close {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 13px 20px;
+}
+.modes-grid.classic-modes .mode-tile-close .mt-desc {
+  display: none;
 }
 .mode-tile {
   appearance: none;

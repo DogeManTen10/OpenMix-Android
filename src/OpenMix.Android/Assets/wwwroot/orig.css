@@ -219,6 +219,14 @@ body.fold-tall .mn-cards-wrap {
   justify-content: center;
   gap: 36px 76px;
 }
+.mn-modes-grid.classic {
+  top: 295px;
+  gap: 40px 84px;
+}
+body.fold-tall .mn-modes-grid.classic {
+  top: calc(300px - var(--pad-y, 0px) * 0.35);
+  gap: 56px 90px;
+}
 .mn-modes-grid .mn-mbtn {
   position: relative !important;
   left: auto !important;

@@ -114,6 +114,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private bool _batteryNotif = true;
     private double _vocalBoostDb = 2.0;
     private double _bassBoostDb = 0.0;
+    private bool _classicDropMixMode = false;
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -372,6 +373,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("batteryNotif", out var bnv)) _batteryNotif = bnv.GetBoolean();
                 if (r.TryGetProperty("vocalBoostDb", out var vbv)) _vocalBoostDb = Math.Clamp(vbv.GetDouble(), 0, 9);
                 if (r.TryGetProperty("bassBoostDb", out var bbv)) _bassBoostDb = Math.Clamp(bbv.GetDouble(), 0, 12);
+                if (r.TryGetProperty("classicDropMixMode", out var cmv)) _classicDropMixMode = cmv.GetBoolean();
             }
         }
         catch { }
@@ -495,6 +497,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 batteryNotif = _batteryNotif,
                 vocalBoostDb = _vocalBoostDb,
                 bassBoostDb = _bassBoostDb,
+                classicDropMixMode = _classicDropMixMode,
             }));
         }
         catch { }
@@ -536,6 +539,7 @@ internal sealed class AndroidLocalServer : IDisposable
         batteryNotif = _batteryNotif,
         vocalBoostDb = _vocalBoostDb,
         bassBoostDb = _bassBoostDb,
+        classicDropMixMode = _classicDropMixMode,
         tvAudioOutput = _tvAudioOutput,
         tvCompanionConnected = TvCompanionConnected,
         tvCompanionReady = _tvCompanionReady,
@@ -836,6 +840,13 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (req.BatteryNotif is bool bn) _batteryNotif = bn;
                 if (req.VocalBoostDb is double vb) _vocalBoostDb = Math.Clamp(vb, 0, 9);
                 if (req.BassBoostDb is double bb) _bassBoostDb = Math.Clamp(bb, 0, 12);
+                if (req.ClassicDropMixMode is bool cdm)
+                {
+                    _classicDropMixMode = cdm;
+                    if (_classicDropMixMode && _table.Mode.Id is "overdrive" or "showdown" or "mixgrid")
+                        _table.SetMode("freestyle", new Dictionary<string, string>());
+                    _table.Touch();
+                }
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -863,6 +874,8 @@ internal sealed class AndroidLocalServer : IDisposable
         {
             var req = await ReadJsonAsync<ModeRequest>(ctx) ?? new ModeRequest(null, null);
             string modeName = (req.Mode ?? "freestyle").ToLowerInvariant();
+            if (_classicDropMixMode && modeName is "overdrive" or "showdown" or "mixgrid")
+                modeName = "freestyle";
             var o = new Dictionary<string, string>(_modePrefs.TryGetValue(modeName, out var saved) ? saved : new Dictionary<string, string>());
             if (req.Options != null) foreach (var kv in req.Options) o[kv.Key] = kv.Value;
             o["leaderboard"] = _lanesBoard;
@@ -2426,6 +2439,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 crowd = Math.Round(_crowdVol, 2),
                 vocalBoostDb = Math.Round(_vocalBoostDb, 1),
                 bassBoostDb = Math.Round(_bassBoostDb, 1),
+                classicDropMixMode = _classicDropMixMode,
             },
             badges = _badges.Recent(),
             lastCard,
@@ -2626,7 +2640,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
     private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
     private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);

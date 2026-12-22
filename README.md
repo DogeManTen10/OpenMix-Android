@@ -51,12 +51,15 @@
 
 ### Google TV & Android TV
 <p align="center">
-  <img src="docs/assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness" width="48%" />
-  <img src="docs/assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Menu" width="48%" />
+  <img src="docs/assets/tv-stage.jpg" alt="OpenMix Google TV Live 5-Card Stage with Real Pulsating VU Bars" width="97%" />
 </p>
 <p align="center">
-  <img src="docs/assets/tv-badge-popup.jpg" alt="OpenMix Google TV DropMix Shield Badge Unlocked Popup" width="48%" />
-  <img src="docs/assets/tv-stage.jpg" alt="OpenMix Google TV Living-Room Stage" width="48%" />
+  <img src="docs/assets/tv-visualizer.jpg" alt="OpenMix Google TV 4K Gallery Showcase Visualizer" width="48%" />
+  <img src="docs/assets/tv-art-full.jpg" alt="OpenMix Google TV Full-Screen Card Art Viewer" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Menu" width="48%" />
+  <img src="docs/assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness and Classic DropMix Mode" width="48%" />
 </p>
 
 ---
@@ -75,7 +78,7 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
 - **Seamless Phone ↔ Google TV Audio Handoff** — when Google TV connects in Companion Mode, a 1-tap **`📺 TV AUDIO` / `📱 PHONE AUDIO`** pill appears right on the Freestyle top bar, menus, and Settings to hand off audio mid-song on the exact same beat (automatically playing the official OG card on TV if a custom physical card is on the board).
 - **Personalization** — 16 switchable app icons, Material You / custom background theming, adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
-- **Clasic DropMix Mode** - Should remove all new gamemodes (On TV app aswell)
+- **Classic DropMix Mode** — toggle in Mobile or Google TV **Settings** to hide extra modes and keep only the original 4 DropMix modes (**Freestyle**, **Puzzle**, **Party**, and **Clash**).
 
 ### 2. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
@@ -103,7 +106,7 @@ A hybrid **Standalone + Seamless Phone Companion** living-room TV app for Google
 - **Subwoofer Bass Heaviness DSP (`0` to `+12 dB`)** — real-time 78 Hz tactile low-shelf + gentle 210 Hz anti-mud dip + headroom guard in TV **Settings** so under-seat subwoofers hit deep without muddying vocals or melody.
 - **Real 30 fps Per-Stem Pulsating Bars & Wild Colors** — latency-compensated per-stem VU meters that track what each individual stem is actually playing, with authentic per-slot Wild card dual colors (`Yellow+Red`, `Red`, `Red+Blue`, `Blue`, `Blue+Green`) and a living 5-stem concert lighting backdrop.
 - **Redesigned 4-Style 4K Visualizer** — switchable with `▲ ▼` (`PRISM STAGE` with pixel-aligned 5-stem equalizer columns, `RADIAL ORB`, `NEON WAVES`, `GALLERY SHOWCASE`) + `◀ ▶` touchpad card spotlighting.
-- **Full D-Pad Experience & Responsive TV Fit** — native zero-lag 7-mode HUDs, DropMix shield **Badge Unlocked** popups, compact card menu with **Full-Screen Big Card Art Viewer**, **TV UI Size** + **Overscan Safe Margin** controls, `+ SAVE MIX`, and scannable **Join QR Code**.
+- **Full D-Pad Experience, Classic DropMix Mode & Responsive TV Fit** — native zero-lag 7-mode HUDs (or 4 classic DropMix modes with **Classic DropMix Mode** enabled), DropMix shield **Badge Unlocked** popups, compact card menu with **Full-Screen Big Card Art Viewer**, **TV UI Size** + **Overscan Safe Margin** controls, `+ SAVE MIX`, and scannable **Join QR Code**.
 
 ---
 

@@ -2100,6 +2100,7 @@
     t.style.left = ((r.left + r.width / 2 - sr.left) / sc) + 'px'; t.style.top = ((r.bottom - sr.top) / sc + 16) + 'px';
     stage.appendChild(t); setTimeout(() => t.remove(), 1600);
   }
+  const CLASSIC_MODE_IDS = new Set(['clash', 'party', 'lanes', 'freestyle']);
   const MODE_LIST = [
     { id: 'clash', icon: 'sys_clash', label: 'CLASH', count: '2-4' },
     { id: 'party', icon: 'sys_party', label: 'PARTY', count: '1-5' },
@@ -2109,6 +2110,12 @@
     { id: 'showdown', icon: 'sys_showdown', label: 'SHOWDOWN', count: '2-8' },
     { id: 'mixgrid', icon: 'sys_mixgrid', label: 'MIXGRID', count: '1' },
   ];
+  function isClassicDropMixMode() {
+    return !!(settingsCache && settingsCache.classicDropMixMode);
+  }
+  function visibleModes() {
+    return isClassicDropMixMode() ? MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id)) : MODE_LIST;
+  }
   function tvAudioPillHtml() {
     if (!settingsCache || !settingsCache.tvCompanionConnected || !settingsCache.tvCompanionReady) return '';
     return `<span data-a="st-tvaudio" class="tv-aud-pill${settingsCache.tvAudioOutput ? ' on' : ''}" title="Switch audio seamlessly between Phone and Google TV">${settingsCache.tvAudioOutput ? '📺 TV AUDIO' : '📱 PHONE AUDIO'}</span>`;
@@ -2164,14 +2171,15 @@
       const changed = !prev
         || prev.tvCompanionConnected !== d.tvCompanionConnected
         || prev.tvCompanionReady !== d.tvCompanionReady
-        || prev.tvAudioOutput !== d.tvAudioOutput;
+        || prev.tvAudioOutput !== d.tvAudioOutput
+        || prev.classicDropMixMode !== d.classicDropMixMode;
       settingsCache = d;
       if (changed && lastState) window.OrigUI.render(lastState);
     }).catch(() => {});
   }, 2500);
   function pauseHtml() {
     const curId = (lastState.mode || {}).id || '';
-    const qm = MODE_LIST.map(x => `<span class="pz-m${x.id === curId ? ' on' : ''}" data-a="pz-mode" data-mode="${x.id}">${x.label}</span>`).join('');
+    const qm = visibleModes().map(x => `<span class="pz-m${x.id === curId ? ' on' : ''}" data-a="pz-mode" data-mode="${x.id}">${x.label}</span>`).join('');
     return `<div class="pz"><div class="dim" data-a="pz-close"></div><div class="frame"></div><div class="bg"></div><h1>PAUSED</h1>
       <div class="b" data-a="pz-menu" style="left:291px;top:290px"><i style="-webkit-mask-image:url('/ui/sys_home');mask-image:url('/ui/sys_home')"></i><span>${LU('Menu_MainMenu', 'MENU')}</span></div>
       <div class="b" data-a="pz-restart" style="left:771px;top:290px"><i style="-webkit-mask-image:url('/ui/sys_restart_game');mask-image:url('/ui/sys_restart_game')"></i><span>RESTART</span></div>
@@ -2538,6 +2546,7 @@
         </div>
         <div class="st-foot">
           <div class="st-links">
+            <span class="${st.classicDropMixMode ? 'st-on' : ''}" data-a="st-classic">CLASSIC DROPMIX MODE: ${st.classicDropMixMode ? 'ON' : 'OFF'}</span>
             ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">📺 AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
             <span class="${(st.vocalBoostDb ?? 2) > 0 ? 'st-on' : ''}" data-a="st-vocal">VOCALS: ${(st.vocalBoostDb ?? 2) > 0 ? '+' + Math.round(st.vocalBoostDb ?? 2) + 'dB' : 'STD'}</span>
             <span class="${st.haptics === false ? '' : 'st-on'}" data-a="st-hap">HAPTICS: ${st.haptics === false ? 'OFF' : 'ON'}</span>
@@ -2589,7 +2598,7 @@
       html += menuSlots(state);
     } else if (scr === 'modes') {
       html += topbar(LT('Menu_ModeSelect', 'Modes').toUpperCase(), backBtn('main'), `<img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
-      html += `<div class="mn-modes-grid">${MODE_LIST.map(x => `<div class="mn-btn mn-mbtn" data-a="mn-mode" data-mode="${x.id}">
+      html += `<div class="mn-modes-grid${isClassicDropMixMode() ? ' classic' : ''}">${visibleModes().map(x => `<div class="mn-btn mn-mbtn" data-a="mn-mode" data-mode="${x.id}">
           <div class="ic" style="-webkit-mask-image:url('/ui/${x.icon}');mask-image:url('/ui/${x.icon}')"></div>
           <div class="lb">${x.label}</div>
           <div class="pc"><i style="-webkit-mask-image:url('/ui/sys_player');mask-image:url('/ui/sys_player')"></i>${x.count ? x.count : `<i style="width:52px;-webkit-mask-image:url('/ui/sys_infinity_icon');mask-image:url('/ui/sys_infinity_icon')"></i>`}</div></div>`).join('')}</div>`;
@@ -2753,7 +2762,7 @@
     else if (on.has('fx') || on.has('fx2'))
       h += callout('FX', `<div class="it"><img src="/ui/sys_fx_card" alt="" style="height:170px"></div>`);
     if (on.has('modes'))
-      h += `<div class="wt-modes"><div class="lb">${esc(wtText('Walkthrough_GameModes', 'Ways to play')).toUpperCase()}</div><div class="row">${MODE_LIST.filter(x => x.id !== 'lanes').map(x =>   // the scene's tutorial_<mode>_overview images
+      h += `<div class="wt-modes"><div class="lb">${esc(wtText('Walkthrough_GameModes', 'Ways to play')).toUpperCase()}</div><div class="row">${visibleModes().filter(x => x.id !== 'lanes').map(x =>   // the scene's tutorial_<mode>_overview images
         `<div class="md${on.has(x.id) ? ' on' : ''}"><img src="/ui/tutorial_${x.id}_overview" alt=""><span>${x.label}</span></div>`).join('')}</div></div>`;
     if (w.popup === 'setup')
       h += `<div class="pz" style="z-index:68"><div class="dim"></div><div class="wt-pop"><div class="hd">${esc(wtText('Walkthrough_Setup', 'Before you start')).toUpperCase()}</div>
@@ -3438,6 +3447,12 @@
       }
       else if (a === 'st-livecfg') {
         try { if (window.OMNative && window.OMNative.openLiveNotifSettings) window.OMNative.openLiveNotifSettings(); } catch { }
+      }
+      else if (a === 'st-classic') {
+        const next = !(settingsCache && settingsCache.classicDropMixMode);
+        if (settingsCache) settingsCache.classicDropMixMode = next;
+        haptic('heavy');
+        post('/api/settings', { classicDropMixMode: next }).then(r => r.json()).then(d => { settingsCache = d; window.OrigUI.render(lastState); });
       }
       else if (a === 'st-tvaudio') {
         const next = !(settingsCache && settingsCache.tvAudioOutput);
