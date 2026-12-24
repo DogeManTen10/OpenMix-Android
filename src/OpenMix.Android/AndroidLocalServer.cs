@@ -54,6 +54,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private readonly AssetManager _assets;
     private readonly string _root;
     private readonly string _dataDir;
+    private readonly string _hdDir;
     private readonly string _thumbDir;
     private readonly string _pngDir;
     private readonly string _uiDir;
@@ -97,6 +98,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private string _activeFxName = "";
     private double _wearVolBeforeMute = 1.0;
     private UdpClient? _udpDiscovery;
+    private global::Android.Net.Wifi.WifiManager.MulticastLock? _multicastLock;
     public const int DiscoveryPort = 5051;
 
     // Settings state
@@ -115,6 +117,16 @@ internal sealed class AndroidLocalServer : IDisposable
     private double _vocalBoostDb = 2.0;
     private double _bassBoostDb = 0.0;
     private bool _classicDropMixMode = false;
+    private static string NormalizeUiStyle(string? raw) => (raw ?? "").Trim().ToLowerInvariant() switch
+    {
+        "neo" => "neo",
+        "hyper" => "hyper",
+        "m3" => "m3",
+        "solar" or "hifi" => "solar",
+        "vapor" => "vapor",
+        _ => "classic"
+    };
+    private string _uiStyle = "classic"; // "classic" default; also "neo", "m3", "hyper", "solar", "vapor"
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -146,20 +158,31 @@ internal sealed class AndroidLocalServer : IDisposable
     {
         ("default",         "Classic Dark",    "com.DogeManTen.OpenMixAndroid.IconDefault"),
         ("classic_dm",      "Classic DropMix", "com.DogeManTen.OpenMixAndroid.IconClassicDm"),
-        ("classic_dm_dark", "DropMix Dark",    "com.DogeManTen.OpenMixAndroid.IconClassicDmDark"),
         ("og_white",        "OG White",        "com.DogeManTen.OpenMixAndroid.IconOgWhite"),
         ("wild_prism",      "Wild Prism",      "com.DogeManTen.OpenMixAndroid.IconWildPrism"),
         ("holo_chrome",     "Holo Foil",       "com.DogeManTen.OpenMixAndroid.IconHoloChrome"),
+        ("neo_reactor",     "Neo Reactor",     "com.DogeManTen.OpenMixAndroid.IconNeoReactor"),
+        ("crimson_carbon",  "Carbon Fury",     "com.DogeManTen.OpenMixAndroid.IconCrimsonCarbon"),
+        ("solar_sun",       "Solar Sun",       "com.DogeManTen.OpenMixAndroid.IconSolarSun"),
+        ("vapor_grid",      "Vapor Grid",      "com.DogeManTen.OpenMixAndroid.IconVaporGrid"),
         ("retro_cassette",  "Tape Deck",       "com.DogeManTen.OpenMixAndroid.IconRetroCassette"),
-        ("neon_synth",      "Synthwave",       "com.DogeManTen.OpenMixAndroid.IconNeonSynth"),
-        ("gold_vinyl",      "Gold Vinyl",      "com.DogeManTen.OpenMixAndroid.IconGoldVinyl"),
-        ("royal_violet",    "Showdown",        "com.DogeManTen.OpenMixAndroid.IconRoyalViolet"),
-        ("sunset_heat",     "Sunset Heat",     "com.DogeManTen.OpenMixAndroid.IconSunsetHeat"),
-        ("ocean_bass",      "Deep Bass",       "com.DogeManTen.OpenMixAndroid.IconOceanBass"),
-        ("overdrive_red",   "Overdrive",       "com.DogeManTen.OpenMixAndroid.IconOverdriveRed"),
-        ("acid_lime",       "Acid Club",       "com.DogeManTen.OpenMixAndroid.IconAcidLime"),
-        ("mint_studio",     "Studio Mint",     "com.DogeManTen.OpenMixAndroid.IconMintStudio"),
-        ("cyber_mono",      "Cyber Noir",      "com.DogeManTen.OpenMixAndroid.IconCyberMono"),
+    };
+    private static readonly string[] RetiredIconAliases =
+    {
+        "com.DogeManTen.OpenMixAndroid.IconClassicDmDark",
+        "com.DogeManTen.OpenMixAndroid.IconNeonSynth",
+        "com.DogeManTen.OpenMixAndroid.IconGoldVinyl",
+        "com.DogeManTen.OpenMixAndroid.IconRoyalViolet",
+        "com.DogeManTen.OpenMixAndroid.IconSunsetHeat",
+        "com.DogeManTen.OpenMixAndroid.IconOceanBass",
+        "com.DogeManTen.OpenMixAndroid.IconOverdriveRed",
+        "com.DogeManTen.OpenMixAndroid.IconAcidLime",
+        "com.DogeManTen.OpenMixAndroid.IconMintStudio",
+        "com.DogeManTen.OpenMixAndroid.IconCyberMono",
+        "com.DogeManTen.OpenMixAndroid.IconSakuraBloom",
+        "com.DogeManTen.OpenMixAndroid.IconMatrixCode",
+        "com.DogeManTen.OpenMixAndroid.IconArcticPrism",
+        "com.DogeManTen.OpenMixAndroid.IconArcadePixel",
     };
 
     public volatile bool DeckBuilderOpen;
@@ -194,6 +217,7 @@ internal sealed class AndroidLocalServer : IDisposable
         _assets = assets;
         _root = root;
         _dataDir = IOPath.Combine(root, "data");
+        _hdDir = IOPath.Combine(root, "cardassets", "card_hd");
         _thumbDir = IOPath.Combine(root, "cardassets", "card_thumb");
         _pngDir = IOPath.Combine(root, "cardassets", "card_png");
         _uiDir = IOPath.Combine(root, "assets_raw");
@@ -283,6 +307,19 @@ internal sealed class AndroidLocalServer : IDisposable
             }
         }, ct);
 
+        // Acquire Wi-Fi MulticastLock so Pixel/Android doesn't drop incoming Wear OS UDP :5051 discovery broadcasts
+        try
+        {
+            var wm = (global::Android.Net.Wifi.WifiManager?)_context.GetSystemService(Context.WifiService);
+            if (wm != null)
+            {
+                _multicastLock = wm.CreateMulticastLock("OpenMixWearDiscovery");
+                _multicastLock?.SetReferenceCounted(false);
+                _multicastLock?.Acquire();
+            }
+        }
+        catch (Exception ex) { Log.Warn(Tag, $"MulticastLock acquire skipped: {ex.Message}"); }
+
         // Background UDP auto-discovery responder for Wear OS companion app (port 5051)
         _ = Task.Run(async () =>
         {
@@ -296,8 +333,9 @@ internal sealed class AndroidLocalServer : IDisposable
                     var msg = Encoding.UTF8.GetString(res.Buffer).Trim();
                     if (msg.StartsWith("OPENMIX_DISCOVER", StringComparison.OrdinalIgnoreCase))
                     {
-                        var ip = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
-                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, port = Port, mode = _table.Mode.Id, hostName = HostDeviceLabel });
+                        var ips = LanAddresses().ToArray();
+                        var ip = ips.FirstOrDefault() ?? "127.0.0.1";
+                        var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, ips, port = Port, mode = _table.Mode.Id, hostName = HostDeviceLabel });
                         await _udpDiscovery.SendAsync(reply, reply.Length, res.RemoteEndPoint);
                     }
                 }
@@ -374,6 +412,8 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("vocalBoostDb", out var vbv)) _vocalBoostDb = Math.Clamp(vbv.GetDouble(), 0, 9);
                 if (r.TryGetProperty("bassBoostDb", out var bbv)) _bassBoostDb = Math.Clamp(bbv.GetDouble(), 0, 12);
                 if (r.TryGetProperty("classicDropMixMode", out var cmv)) _classicDropMixMode = cmv.GetBoolean();
+                if (r.TryGetProperty("uiStyle", out var usv) && usv.GetString() is { Length: > 0 } us)
+                    _uiStyle = NormalizeUiStyle(us);
             }
         }
         catch { }
@@ -420,6 +460,17 @@ internal sealed class AndroidLocalServer : IDisposable
                     ComponentEnabledState.Disabled,
                     ComponentEnableOption.DontKillApp);
             }
+            foreach (var oldAlias in RetiredIconAliases)
+            {
+                try
+                {
+                    pm.SetComponentEnabledSetting(
+                        new ComponentName(pkg, oldAlias),
+                        ComponentEnabledState.Disabled,
+                        ComponentEnableOption.DontKillApp);
+                }
+                catch { }
+            }
             Log.Info(Tag, $"Switched launcher icon to {chosen.Id} ({chosen.Alias})");
         }
         catch (Exception ex)
@@ -461,9 +512,10 @@ internal sealed class AndroidLocalServer : IDisposable
     private void ApplySettings()
     {
         bool muteForTv = MuteLocalForTvAudio;
+        bool muteForPause = _table.Paused;
         if (_mix != null)
         {
-            _mix.MusicGain = muteForTv ? 0f : (float)(_musicVol * _musicVol);
+            _mix.MusicGain = (muteForTv || muteForPause) ? 0f : (float)(_musicVol * _musicVol);
             _mix.VocalBoostGain = (float)Math.Pow(10.0, _vocalBoostDb / 20.0);
             _mix.BassBoostDb = _bassBoostDb;
         }
@@ -471,7 +523,7 @@ internal sealed class AndroidLocalServer : IDisposable
         if (_director != null)
         {
             _director.SfxGain = muteForTv ? 0.0 : (0.6 * _fxVol * _fxVol);
-            _director.CrowdGain = muteForTv ? 0.0 : (_crowdVol * _crowdVol);
+            _director.CrowdGain = (muteForTv || muteForPause) ? 0.0 : (_crowdVol * _crowdVol);
         }
     }
 
@@ -498,6 +550,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 vocalBoostDb = _vocalBoostDb,
                 bassBoostDb = _bassBoostDb,
                 classicDropMixMode = _classicDropMixMode,
+                uiStyle = _uiStyle,
             }));
         }
         catch { }
@@ -520,6 +573,40 @@ internal sealed class AndroidLocalServer : IDisposable
         return "#141024";
     }
 
+    private string ResHex(int resId, string fallback)
+    {
+        try
+        {
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.S)
+            {
+                int raw = _context.GetColor(resId);
+                return $"#{(raw >> 16) & 0xFF:X2}{(raw >> 8) & 0xFF:X2}{raw & 0xFF:X2}";
+            }
+        }
+        catch { }
+        return fallback;
+    }
+
+    private object GetM3Palette() => new
+    {
+        surface = ResHex(global::Android.Resource.Color.SystemNeutral1900, "#12131A"),
+        surfaceLow = ResHex(global::Android.Resource.Color.SystemNeutral1900, "#181922"),
+        surfaceContainer = ResHex(global::Android.Resource.Color.SystemNeutral1800, "#21222E"),
+        surfaceHigh = ResHex(global::Android.Resource.Color.SystemNeutral2800, "#2A2C3B"),
+        surfaceHighest = ResHex(global::Android.Resource.Color.SystemNeutral2700, "#35384B"),
+        primary = ResHex(global::Android.Resource.Color.SystemAccent1200, "#D0BCFF"),
+        onPrimary = ResHex(global::Android.Resource.Color.SystemAccent1800, "#381E72"),
+        primaryContainer = ResHex(global::Android.Resource.Color.SystemAccent1700, "#4F378B"),
+        onPrimaryContainer = ResHex(global::Android.Resource.Color.SystemAccent1100, "#EADDFF"),
+        secondary = ResHex(global::Android.Resource.Color.SystemAccent2200, "#CCC2DC"),
+        secondaryContainer = ResHex(global::Android.Resource.Color.SystemAccent2700, "#4A4458"),
+        tertiary = ResHex(global::Android.Resource.Color.SystemAccent3200, "#EFB8C8"),
+        tertiaryContainer = ResHex(global::Android.Resource.Color.SystemAccent3700, "#633B48"),
+        onSurface = ResHex(global::Android.Resource.Color.SystemNeutral1100, "#E6E1E5"),
+        onSurfaceVariant = ResHex(global::Android.Resource.Color.SystemNeutral2200, "#CAC4D0"),
+        outline = ResHex(global::Android.Resource.Color.SystemNeutral2500, "#938F99"),
+    };
+
     private object SettingsView() => new
     {
         music = _musicVol,
@@ -531,6 +618,7 @@ internal sealed class AndroidLocalServer : IDisposable
         bgColor = _bgColor,
         bgUseM3 = _bgUseM3,
         m3Color = GetM3Color(),
+        m3Palette = GetM3Palette(),
         cardBoxScale = _cardBoxScale,
         cardBoxHeight = _cardBoxHeight,
         appIcon = _appIcon,
@@ -540,6 +628,8 @@ internal sealed class AndroidLocalServer : IDisposable
         vocalBoostDb = _vocalBoostDb,
         bassBoostDb = _bassBoostDb,
         classicDropMixMode = _classicDropMixMode,
+        uiStyle = _uiStyle,
+        isDesktop = false,
         tvAudioOutput = _tvAudioOutput,
         tvCompanionConnected = TvCompanionConnected,
         tvCompanionReady = _tvCompanionReady,
@@ -759,10 +849,18 @@ internal sealed class AndroidLocalServer : IDisposable
     {
         var r = route.ToLowerInvariant().TrimEnd('/');
 
-        // ---- Card Audio Preview (for Collection expanded card tap-to-play) ----
+        // ---- Card Audio Preview & Parallel Wild Stem Pre-Warm ----
         if (method == "GET" && r == "cards/preview")
         {
             await HandleCardPreviewAsync(ctx, ct);
+            return;
+        }
+        if (method == "POST" && r == "cards/prewarm")
+        {
+            var cid = ctx.Request.QueryString["cid"];
+            if (!string.IsNullOrWhiteSpace(cid) && _db.ResolveCid(cid.Trim()) is { } pwCard)
+                PrewarmCardStemsInBackground(pwCard);
+            await WriteJsonAsync(ctx, new { ok = true });
             return;
         }
 
@@ -846,6 +944,10 @@ internal sealed class AndroidLocalServer : IDisposable
                     if (_classicDropMixMode && _table.Mode.Id is "overdrive" or "showdown" or "mixgrid")
                         _table.SetMode("freestyle", new Dictionary<string, string>());
                     _table.Touch();
+                }
+                if (req.UiStyle is { Length: > 0 } uis)
+                {
+                    _uiStyle = NormalizeUiStyle(uis);
                 }
                 if (req.TvAudioOutput is bool tva)
                 {
@@ -950,6 +1052,7 @@ internal sealed class AndroidLocalServer : IDisposable
         {
             var req = await ReadJsonAsync<PauseRequest>(ctx);
             _table.Paused = req?.On ?? false;
+            ApplySettings();
             _table.Touch();
             await WriteJsonAsync(ctx, new { paused = _table.Paused });
             return;
@@ -1546,6 +1649,7 @@ internal sealed class AndroidLocalServer : IDisposable
                         mode = c.Mode.ToString(),
                         illustrator = c.Illustrator,
                         year = c.Year,
+                        instruments = c.Instruments,
                         owned = owned.Contains(c.Cid),
                     }).ToArray(),
                 StringComparer.OrdinalIgnoreCase);
@@ -1678,6 +1782,118 @@ internal sealed class AndroidLocalServer : IDisposable
         }
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _prewarmInFlight = new(StringComparer.OrdinalIgnoreCase);
+
+    private void PrewarmCardStemsInBackground(Card card)
+    {
+        var parts = card.Type == CardType.Wild ? new string?[] { "lead", "loop", "beat", "bass" } : new string?[] { null };
+        var cacheDir = IOPath.Combine(_root, "cache", "previews");
+        Directory.CreateDirectory(cacheDir);
+        string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
+        foreach (var part in parts)
+        {
+            string cachePath = IOPath.Combine(cacheDir, safe + (part != null ? "_" + part : "") + "_v3.wav");
+            if (File.Exists(cachePath)) continue;
+            if (!_prewarmInFlight.TryAdd(cachePath, 1)) continue;
+            _ = Task.Run(() =>
+            {
+                try { RenderPreviewToFile(card, part, cachePath); }
+                catch { }
+                finally { _prewarmInFlight.TryRemove(cachePath, out _); }
+            });
+        }
+    }
+
+    private void RenderPreviewToFile(Card card, string? wildPart, string cachePath)
+    {
+        if (File.Exists(cachePath)) return;
+        const int rate = 24000;
+        var mix = new MixEngine(rate);
+        var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
+        double bpm = card.Tempo > 0 ? card.Tempo : 120;
+        dir.SetTempo(bpm);
+        if (card.Key != MusicKey.None) dir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
+
+        if (card.Type == CardType.Wild && wildPart != null)
+        {
+            dir.SetSlotVolume(0, 0.92);
+            dir.OnSlot(0, card, new[] { wildPart }, false);
+        }
+        else if (card.Type == CardType.Wild)
+        {
+            dir.SetSlotVolume(0, 0.85);
+            dir.SetSlotVolume(4, 0.85);
+            dir.OnSlot(0, card, new[] { "lead", "loop" }, false);
+            dir.OnSlot(4, card, new[] { "beat", "bass" }, false);
+        }
+        else
+        {
+            dir.SetSlotVolume(0, 0.9);
+            dir.OnSlot(0, card, new string?[] { null }, false);
+        }
+        mix.WaitIdle(8000);
+
+        // Render 1 exact loop phrase (clamped 8..20s) — <audio loop> repeats it seamlessly!
+        int bars = card.NumBars is > 0 and <= 16 ? card.NumBars : 8;
+        double phraseSec = bars * 4.0 * 60.0 / bpm;
+        double seconds = Math.Clamp(phraseSec, 8.0, 20.0);
+        int totalFrames = (int)(seconds * rate);
+        int dataBytes = totalFrames * 4;
+
+        var header = new byte[44];
+        Encoding.ASCII.GetBytes("RIFF").CopyTo(header, 0);
+        BitConverter.GetBytes(36 + dataBytes).CopyTo(header, 4);
+        Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(header, 8);
+        BitConverter.GetBytes(16).CopyTo(header, 16);
+        BitConverter.GetBytes((short)1).CopyTo(header, 20);
+        BitConverter.GetBytes((short)2).CopyTo(header, 22);
+        BitConverter.GetBytes(rate).CopyTo(header, 24);
+        BitConverter.GetBytes(rate * 4).CopyTo(header, 28);
+        BitConverter.GetBytes((short)4).CopyTo(header, 32);
+        BitConverter.GetBytes((short)16).CopyTo(header, 34);
+        Encoding.ASCII.GetBytes("data").CopyTo(header, 36);
+        BitConverter.GetBytes(dataBytes).CopyTo(header, 40);
+
+        string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+        float peak = 0f;
+        try
+        {
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 32768, false))
+            {
+                fs.Write(header, 0, header.Length);
+                const int chunkFrames = 4096;
+                var fbuf = new float[chunkFrames * 2];
+                var bbuf = new byte[chunkFrames * 4];
+                int fin = Math.Min(totalFrames, rate / 100);
+                int fout = Math.Min(totalFrames, rate / 16);
+                int framePos = 0;
+                while (framePos < totalFrames)
+                {
+                    int frames = Math.Min(chunkFrames, totalFrames - framePos);
+                    mix.Read(fbuf, 0, frames * 2);
+                    for (int f = 0; f < frames; f++)
+                    {
+                        int absF = framePos + f;
+                        float g = absF < fin ? (float)absF / fin : absF >= totalFrames - fout ? (float)(totalFrames - 1 - absF) / fout : 1f;
+                        float l = fbuf[f * 2] * g, r = fbuf[f * 2 + 1] * g;
+                        if (Math.Abs(l) > peak) peak = Math.Abs(l);
+                        if (Math.Abs(r) > peak) peak = Math.Abs(r);
+                        short sl = (short)Math.Clamp((int)(l * 32767f), -32768, 32767);
+                        short sr = (short)Math.Clamp((int)(r * 32767f), -32768, 32767);
+                        int bi = f * 4;
+                        bbuf[bi] = (byte)(sl & 0xFF); bbuf[bi + 1] = (byte)((sl >> 8) & 0xFF);
+                        bbuf[bi + 2] = (byte)(sr & 0xFF); bbuf[bi + 3] = (byte)((sr >> 8) & 0xFF);
+                    }
+                    fs.Write(bbuf, 0, frames * 4);
+                    framePos += frames;
+                }
+            }
+            if (peak >= 0.001f) File.Move(tmp, cachePath, overwrite: true);
+            else { try { File.Delete(tmp); } catch { } }
+        }
+        catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+    }
+
     private async Task HandleCardPreviewAsync(HttpListenerContext ctx, CancellationToken ct)
     {
         var cid = ctx.Request.QueryString["cid"];
@@ -1686,80 +1902,149 @@ internal sealed class AndroidLocalServer : IDisposable
         if (card == null) { await WriteStatusAsync(ctx, 404); return; }
         _lastPlayedCard = card;
 
+        string? rawPart = ctx.Request.QueryString["part"]?.Trim().ToLowerInvariant();
+        string? wildPart = (card.Type == CardType.Wild && rawPart is "lead" or "loop" or "beat" or "bass") ? rawPart : null;
+
         try
         {
             var cacheDir = IOPath.Combine(_root, "cache", "previews");
             Directory.CreateDirectory(cacheDir);
             string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
-            string cachePath = IOPath.Combine(cacheDir, safe + ".wav");
+            string cachePath = IOPath.Combine(cacheDir, safe + (wildPart != null ? "_" + wildPart : "") + "_v3.wav");
 
-            if (!File.Exists(cachePath))
+            // Fast path: already cached on disk (or prewarmed!) -> serve immediately in <15ms
+            if (File.Exists(cachePath))
             {
-                bool rendered = await Task.Run(() =>
-                {
-                    const int rate = 24000;
-                    var mix = new MixEngine(rate);
-                    var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
-                    double bpm = card.Tempo > 0 ? card.Tempo : 120;
-                    dir.SetTempo(bpm);
-                    if (card.Key != MusicKey.None) dir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
-
-                    if (card.Type == CardType.Wild)
-                    {
-                        dir.SetSlotVolume(0, 0.85);
-                        dir.SetSlotVolume(4, 0.85);
-                        dir.OnSlot(0, card, new[] { "lead", "loop" }, false);
-                        dir.OnSlot(4, card, new[] { "beat", "bass" }, false);
-                    }
-                    else
-                    {
-                        dir.SetSlotVolume(0, 0.9);
-                        dir.OnSlot(0, card, new string?[] { null }, false);
-                    }
-                    mix.WaitIdle(12000);
-
-                    int bars = card.NumBars is > 0 and <= 8 ? card.NumBars : 8;
-                    double seconds = Math.Clamp(bars * 4.0 * 60.0 / bpm, 7.0, 16.0);
-                    int totalFrames = (int)(seconds * rate);
-                    var pcm = new float[totalFrames * 2];
-                    int pos = 0;
-                    var chunk = new float[2400];
-                    while (pos < pcm.Length)
-                    {
-                        int n = Math.Min(chunk.Length, pcm.Length - pos);
-                        mix.Read(chunk, 0, n);
-                        Array.Copy(chunk, 0, pcm, pos, n);
-                        pos += n;
-                    }
-
-                    float peak = 0;
-                    for (int i = 0; i < pcm.Length; i++)
-                    {
-                        float a = Math.Abs(pcm[i]);
-                        if (a > peak) peak = a;
-                    }
-                    if (peak < 0.001f) return false;
-
-                    int fin = Math.Min(totalFrames, rate / 60);
-                    int fout = Math.Min(totalFrames, rate / 5);
-                    for (int f = 0; f < fin; f++) { float g = (float)f / fin; pcm[f * 2] *= g; pcm[f * 2 + 1] *= g; }
-                    for (int f = 0; f < fout; f++) { float g = 1f - (float)f / fout; int at = totalFrames - fout + f; pcm[at * 2] *= g; pcm[at * 2 + 1] *= g; }
-
-                    string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
-                    WavWriter.WriteStereo16(tmp, pcm, rate);
-                    try { File.Move(tmp, cachePath, overwrite: true); } catch { try { File.Delete(tmp); } catch { } }
-                    return File.Exists(cachePath);
-                }, ct);
-
-                if (!rendered)
-                {
-                    await WriteJsonAsync(ctx, new { error = "No loop audio on this card" }, 404);
-                    return;
-                }
+                ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+                await WriteFileAsync(ctx, cachePath, "audio/wav");
+                return;
             }
 
+            // Live-streamed 1-phrase WAV rendering with immediate 1024-frame (~42ms) first flush
+            const int rate = 24000;
+            var mix = new MixEngine(rate);
+            var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
+            double bpm = card.Tempo > 0 ? card.Tempo : 120;
+            dir.SetTempo(bpm);
+            if (card.Key != MusicKey.None) dir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
+
+            if (card.Type == CardType.Wild && wildPart != null)
+            {
+                dir.SetSlotVolume(0, 0.92);
+                dir.OnSlot(0, card, new[] { wildPart }, false);
+            }
+            else if (card.Type == CardType.Wild)
+            {
+                dir.SetSlotVolume(0, 0.85);
+                dir.SetSlotVolume(4, 0.85);
+                dir.OnSlot(0, card, new[] { "lead", "loop" }, false);
+                dir.OnSlot(4, card, new[] { "beat", "bass" }, false);
+            }
+            else
+            {
+                dir.SetSlotVolume(0, 0.9);
+                dir.OnSlot(0, card, new string?[] { null }, false);
+            }
+            await Task.Run(() => mix.WaitIdle(8000), ct);
+
+            int bars = card.NumBars is > 0 and <= 16 ? card.NumBars : 8;
+            double phraseSec = bars * 4.0 * 60.0 / bpm;
+            double seconds = Math.Clamp(phraseSec, 8.0, 20.0);
+            int totalFrames = (int)(seconds * rate);
+            int dataBytes = totalFrames * 4;
+
+            var header = new byte[44];
+            Encoding.ASCII.GetBytes("RIFF").CopyTo(header, 0);
+            BitConverter.GetBytes(36 + dataBytes).CopyTo(header, 4);
+            Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(header, 8);
+            BitConverter.GetBytes(16).CopyTo(header, 16);
+            BitConverter.GetBytes((short)1).CopyTo(header, 20);
+            BitConverter.GetBytes((short)2).CopyTo(header, 22);
+            BitConverter.GetBytes(rate).CopyTo(header, 24);
+            BitConverter.GetBytes(rate * 4).CopyTo(header, 28);
+            BitConverter.GetBytes((short)4).CopyTo(header, 32);
+            BitConverter.GetBytes((short)16).CopyTo(header, 34);
+            Encoding.ASCII.GetBytes("data").CopyTo(header, 36);
+            BitConverter.GetBytes(dataBytes).CopyTo(header, 40);
+
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "audio/wav";
+            ctx.Response.ContentLength64 = header.Length + dataBytes;
             ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
-            await WriteFileAsync(ctx, cachePath, "audio/wav");
+            await ctx.Response.OutputStream.WriteAsync(header, 0, header.Length, ct);
+            await ctx.Response.OutputStream.FlushAsync(ct);
+
+            string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+            bool completed = false;
+            float peak = 0f;
+            try
+            {
+                await using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 32768, useAsync: false);
+                fs.Write(header, 0, header.Length);
+
+                const int firstChunk = 1024; // ~42ms ultra-low latency start
+                const int normalChunk = 2048;
+                var fbuf = new float[normalChunk * 2];
+                var bbuf = new byte[normalChunk * 4];
+                int fin = Math.Min(totalFrames, rate / 100);
+                int fout = Math.Min(totalFrames, rate / 16);
+                int framePos = 0;
+
+                while (framePos < totalFrames && !ct.IsCancellationRequested)
+                {
+                    int want = framePos == 0 ? firstChunk : normalChunk;
+                    int frames = Math.Min(want, totalFrames - framePos);
+                    mix.Read(fbuf, 0, frames * 2);
+
+                    for (int f = 0; f < frames; f++)
+                    {
+                        int absF = framePos + f;
+                        float g = 1f;
+                        if (absF < fin) g = (float)absF / fin;
+                        else if (absF >= totalFrames - fout) g = (float)(totalFrames - 1 - absF) / fout;
+
+                        float l = fbuf[f * 2] * g;
+                        float r = fbuf[f * 2 + 1] * g;
+                        float al = Math.Abs(l), ar = Math.Abs(r);
+                        if (al > peak) peak = al;
+                        if (ar > peak) peak = ar;
+
+                        short sl = (short)Math.Clamp((int)(l * 32767f), -32768, 32767);
+                        short sr = (short)Math.Clamp((int)(r * 32767f), -32768, 32767);
+                        int bi = f * 4;
+                        bbuf[bi] = (byte)(sl & 0xFF);
+                        bbuf[bi + 1] = (byte)((sl >> 8) & 0xFF);
+                        bbuf[bi + 2] = (byte)(sr & 0xFF);
+                        bbuf[bi + 3] = (byte)((sr >> 8) & 0xFF);
+                    }
+
+                    int byteLen = frames * 4;
+                    fs.Write(bbuf, 0, byteLen);
+                    try
+                    {
+                        await ctx.Response.OutputStream.WriteAsync(bbuf, 0, byteLen, ct);
+                        if (framePos < rate) await ctx.Response.OutputStream.FlushAsync(ct);
+                    }
+                    catch
+                    {
+                        break;
+                    }
+                    framePos += frames;
+                }
+                completed = framePos >= totalFrames && peak >= 0.001f;
+            }
+            finally
+            {
+                if (completed)
+                {
+                    try { File.Move(tmp, cachePath, overwrite: true); } catch { try { File.Delete(tmp); } catch { } }
+                }
+                else
+                {
+                    try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+                }
+                try { ctx.Response.OutputStream.Close(); } catch { }
+            }
         }
         catch (Exception ex)
         {
@@ -2000,6 +2285,7 @@ internal sealed class AndroidLocalServer : IDisposable
         }
         var path = new[]
         {
+            IOPath.Combine(_uiDir, "hd_icons", safe + ".png"),
             IOPath.Combine(_uiDir, safe + ".png"),
             IOPath.Combine(_uiDir, "obb_ui", safe + ".png"),
             IOPath.Combine(_uiDir, "obb_ui", safe + " .png"),
@@ -2007,8 +2293,7 @@ internal sealed class AndroidLocalServer : IDisposable
         }.FirstOrDefault(File.Exists);
 
         if (path == null) { await WriteStatusAsync(ctx, 404); return; }
-        ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
-        await WriteFileAsync(ctx, path, "image/png");
+        await ServeArtWithEtagAsync(ctx, path, "image/png");
     }
 
     private async Task<object> BuildRemapsViewAsync(CancellationToken ct)
@@ -2078,9 +2363,54 @@ internal sealed class AndroidLocalServer : IDisposable
         };
     }
 
+    private static (string Path, string Mime)? FindArtFile(string dir, string safe)
+    {
+        if (!Directory.Exists(dir)) return null;
+        foreach (var (ext, mime) in new[] { (".webp", "image/webp"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".png", "image/png") })
+        {
+            var p = IOPath.Combine(dir, safe + ext);
+            if (File.Exists(p)) return (p, mime);
+        }
+        try
+        {
+            var match = Directory.EnumerateFiles(dir)
+                .FirstOrDefault(f => string.Equals(IOPath.GetFileNameWithoutExtension(f), safe, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+            {
+                var mime = IOPath.GetExtension(match).ToLowerInvariant() switch
+                {
+                    ".png" => "image/png",
+                    ".webp" => "image/webp",
+                    _ => "image/jpeg",
+                };
+                return (match, mime);
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private async Task ServeArtWithEtagAsync(HttpListenerContext ctx, string path, string mime)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            var etag = $"\"{fi.Length}-{fi.LastWriteTimeUtc.Ticks}\"";
+            ctx.Response.Headers["Cache-Control"] = "no-cache";
+            ctx.Response.Headers["ETag"] = etag;
+            if (string.Equals(ctx.Request.Headers["If-None-Match"], etag, StringComparison.Ordinal))
+            {
+                ctx.Response.StatusCode = 304;
+                ctx.Response.Close();
+                return;
+            }
+        }
+        catch { }
+        await WriteFileAsync(ctx, path, mime);
+    }
+
     private async Task ServeCardArtAsync(HttpListenerContext ctx, string image)
     {
-        ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
         var fileName = IOPath.GetFileName(image);
         if (fileName.StartsWith("custom_", StringComparison.OrdinalIgnoreCase))
         {
@@ -2093,32 +2423,24 @@ internal sealed class AndroidLocalServer : IDisposable
                     ".webp" => "image/webp",
                     _ => "image/jpeg",
                 };
-                await WriteFileAsync(ctx, customPath, mime);
+                await ServeArtWithEtagAsync(ctx, customPath, mime);
                 return;
             }
         }
         var safe = IOPath.GetFileNameWithoutExtension(image);
-        var jpg = IOPath.Combine(_thumbDir, safe + ".jpg");
-        if (File.Exists(jpg)) { await WriteFileAsync(ctx, jpg, "image/jpeg"); return; }
-        var png = IOPath.Combine(_pngDir, safe + ".png");
-        if (File.Exists(png)) { await WriteFileAsync(ctx, png, "image/png"); return; }
-        // Case-insensitive fallback on Linux/Android filesystems
-        try
+        bool wantHd = string.Equals(ctx.Request.QueryString["q"], "hd", StringComparison.OrdinalIgnoreCase);
+        var dirs = wantHd
+            ? new[] { _hdDir, _pngDir, _thumbDir }
+            : new[] { _thumbDir, _pngDir, _hdDir };
+        foreach (var dir in dirs)
         {
-            if (Directory.Exists(_thumbDir))
+            var found = FindArtFile(dir, safe);
+            if (found != null)
             {
-                var match = Directory.EnumerateFiles(_thumbDir)
-                    .FirstOrDefault(f => string.Equals(IOPath.GetFileNameWithoutExtension(f), safe, StringComparison.OrdinalIgnoreCase));
-                if (match != null) { await WriteFileAsync(ctx, match, "image/jpeg"); return; }
-            }
-            if (Directory.Exists(_pngDir))
-            {
-                var match = Directory.EnumerateFiles(_pngDir)
-                    .FirstOrDefault(f => string.Equals(IOPath.GetFileNameWithoutExtension(f), safe, StringComparison.OrdinalIgnoreCase));
-                if (match != null) { await WriteFileAsync(ctx, match, "image/png"); return; }
+                await ServeArtWithEtagAsync(ctx, found.Value.Path, found.Value.Mime);
+                return;
             }
         }
-        catch { }
         await WriteStatusAsync(ctx, 404);
     }
 
@@ -2440,6 +2762,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 vocalBoostDb = Math.Round(_vocalBoostDb, 1),
                 bassBoostDb = Math.Round(_bassBoostDb, 1),
                 classicDropMixMode = _classicDropMixMode,
+                uiStyle = _uiStyle,
             },
             badges = _badges.Recent(),
             lastCard,
@@ -2612,6 +2935,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 break;
             case "pause":
                 _table.Paused = !_table.Paused;
+                ApplySettings();
                 msg = _table.Paused ? "PAUSED" : "PLAYING";
                 break;
             default:
@@ -2625,6 +2949,7 @@ internal sealed class AndroidLocalServer : IDisposable
     public void Dispose()
     {
         _cts?.Cancel();
+        try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
         try { _udpDiscovery?.Close(); _udpDiscovery?.Dispose(); } catch { }
         try { _server?.Stop(); } catch { }
         try { _server?.Close(); } catch { }
@@ -2640,7 +2965,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
     private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
     private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);

@@ -49,6 +49,12 @@
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
   }
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 120)); fit();
+  addEventListener('keydown', e => {
+    if (e.key === 'F11' || (e.altKey && e.key === 'Enter' && settingsCache && settingsCache.isDesktop)) {
+      e.preventDefault();
+      post('/api/window/fullscreen', {}).catch(() => {});
+    }
+  });
 
   // Persistent layers so animations aren't restarted on every state update.
   let stageDomVer = 0;
@@ -88,6 +94,7 @@
   // Smart native Android Back button handler for all modals & lightboxes
   window.__omBack = () => {
     for (const [id, fn] of [
+      ['om-ss', () => window.OMScreensaver && window.OMScreensaver.close()],
       ['dk-zoom', () => document.getElementById('dz-x')?.click() || document.getElementById('dk-zoom')?.remove()],
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
       ['dc-layer', () => closeDigitalDrawer()],
@@ -293,7 +300,7 @@
   // Freestyle (docs/ORIGINAL_UI.md "Freestyle")
   // ======================================================================================
   document.head.insertAdjacentHTML('beforeend', `<style>
-    .f-ticker { position: absolute; left: 0; right: 0; top: calc(615px + var(--cb-h, 333px) * 0.58); text-align: center; font-size: 54px; letter-spacing: .14em; white-space: nowrap; }
+    .f-ticker { position: absolute; left: 56px; right: 56px; top: calc(615px + var(--cb-h, 333px) * 0.54); text-align: center; font-size: 48px; line-height: 1.2; letter-spacing: .09em; white-space: normal; word-break: normal; overflow-wrap: break-word; text-wrap: balance; }
     .f-ticker b { font-weight: 800; } .f-ticker span { font-weight: 400; }
     .f-ticker i { display: inline-block; width: 52px; height: 52px; vertical-align: -6px; margin-left: 18px; background: var(--ic);
       -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
@@ -328,10 +335,10 @@
     .f-time i.tall { width: 4px; height: 26px; border-radius: 2px; background: #888; }
     .f-time i.on { background: #fff; box-shadow: 0 0 12px #fff; width: 12px; height: 12px; }
     .f-time i.tall.on { width: 6px; height: 34px; }
-    .o-slot .vol { position: absolute; inset: 0; pointer-events: none; }
+    .o-slot .vol { position: absolute; inset: 0; pointer-events: none; z-index: 5 !important; border-radius: inherit; overflow: hidden; }
     .o-slot .vol .shade { position: absolute; left: 0; right: 0; top: 0; background: #000a; border-radius: 10px 10px 0 0; }
     .o-slot .vol .tint { position: absolute; left: 0; right: 0; bottom: 0; mix-blend-mode: screen; opacity: .45; background: var(--c); border-radius: 0 0 10px 10px; }
-    .o-slot .vol .ln { position: absolute; left: -8px; right: -8px; height: 6px; margin-top: -3px; background: var(--c); box-shadow: 0 0 18px 4px var(--c); border-radius: 3px; }
+    .o-slot .vol .ln { position: absolute; left: 0; right: 0; height: 8px; margin-top: -4px; background: var(--c); box-shadow: 0 0 18px 4px var(--c); border-radius: 99px; }
     .o-slot .vol.vol-dual { display: flex; border-radius: 10px; overflow: visible; }
     .o-slot .vol.vol-dual .vh { position: relative; flex: 1; height: 100%; }
     .o-slot .vol.vol-dual .vh:first-child { border-right: 3px solid #ffffff66; }
@@ -347,7 +354,7 @@
     .f-info { position: absolute; left: 300px; top: 190px; width: 1320px; display: flex; gap: 60px; padding: 50px; box-sizing: border-box; background: #1c1c1c; border: 4px solid #fff; border-radius: 10px; cursor: pointer; }
     .f-info .art { width: 520px; height: 520px; object-fit: cover; border-radius: 12px; }
     .f-info .tx { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-    .f-info b { font-size: 64px; font-weight: 800; letter-spacing: .06em; line-height: 1.1; } .f-info span { font-size: 40px; letter-spacing: .1em; color: #bbb; }
+    .f-info b { font-size: 64px; font-weight: 800; letter-spacing: .06em; line-height: 1.12; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 40px; letter-spacing: .1em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
     .f-info .row { display: flex; align-items: center; gap: 16px; font-size: 36px; letter-spacing: .12em; } .f-info .row img { height: 60px; }
     .f-info .row i { width: 60px; height: 60px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
     .f-info .fxr { font-size: 34px; text-transform: uppercase; } .f-info .sm { font-size: 24px; color: #888; }
@@ -388,6 +395,7 @@
   const INSTR = ['synth', 'vocal', 'guitar', 'drums', 'horns', 'strings', 'sampler'];
   const KEYS = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
   const circlePos = key => { const ki = KEYS.indexOf(key); return ki < 0 ? 0 : (ki + (ki % 2 === 1 ? 6 : 0)) % 12; };
+  const CIRCLE_KEYS = KEYS.reduce((a, k, ki) => { a[(ki + (ki % 2 === 1 ? 6 : 0)) % 12] = k; return a; }, []);
 
   let toastTimer = null;
   function showToast(msg) {
@@ -400,6 +408,27 @@
   }
 
   let fMutedAll = false, fVolBeforeMute = 1.0, fSoloSlot = -1;
+  function renderCardInfoOverlay(state, opts) {
+    const showRemap = !(opts && opts.showRemap === false);
+    const vols = (state && state.mix && state.mix.volumes) || [];
+    const fi = fInfo && state && state.pads && state.pads[fInfo.slot]?.top?.cid === fInfo.card.cid ? fInfo.card : null;
+    if (!fi) fInfo = null;
+    const KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
+    setHtml(layer('f-info'), fi ? `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div><div class="f-info" data-a="f-info-x">
+        <img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""><div class="tx"><b>${esc(fi.name).toUpperCase()}</b><span>${esc(fi.artist).toUpperCase()}</span>
+        <div class="row"><img src="/ui/${CARD_SPR[fi.type] || 'sys_wild_card'}" alt=""> ${esc(fi.type === 'Fx' ? 'FX' : fi.type).toUpperCase()} · LEVEL ${fi.power || '—'}</div>
+        ${fi.icon ? `<div class="row"><i style="-webkit-mask-image:url('/ui/${esc(fi.icon)}');mask-image:url('/ui/${esc(fi.icon)}')"></i> ${esc(DECK_NAME[fi.icon] || fi.icon).toUpperCase()}</div>` : ''}
+        ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
+        <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
+        ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
+        ${(fi.genres || []).length || fi.year ? `<div class="row sm" style="font-size:28px;color:#bbb">${(fi.genres || []).map(g => esc(g).toUpperCase()).join(' · ')}${fi.year ? ` · ${esc(fi.year)}` : ''}</div>` : ''}
+        ${(() => { const p = [fi.print, fi.num].filter(Boolean).join(' '); const art = fi.illustrator ? `ART: ${fi.illustrator.toUpperCase()}` : ''; const line = [p, art].filter(Boolean).join(' · '); return line ? `<div class="row sm">${esc(line)}</div>` : ''; })()}
+        <div class="fi-acts">
+          <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
+          <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
+          ${showRemap ? `<button class="fi-btn" data-a="fi-remap">REMAP</button>` : ''}
+        </div></div></div></div>` : '');
+  }
   function freestyle(state, m) {
     const mix = state.mix || {}, open = !!mix.studioOpen, vols = mix.volumes || [];
     // the ticker names the card most recently added to the mix
@@ -411,8 +440,9 @@
     const muteSvg = fMutedAll
       ? `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M35 19l9 10M44 19l-9 10"/></svg>`
       : `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M34 17a10 10 0 0 1 0 14"/><path d="M39 12a17 17 0 0 1 0 24"/></svg>`;
+    const ssSvg = `<svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg>`;
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -533,23 +563,7 @@
     }
 
     // card info (tap a card): art, song, artist, colour/level, key, tempo, instruments, FX rule
-    const fi = fInfo && state.pads[fInfo.slot]?.top?.cid === fInfo.card.cid ? fInfo.card : null;
-    if (!fi) fInfo = null;
-    const KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
-    setHtml(layer('f-info'), fi ? `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div><div class="f-info" data-a="f-info-x">
-        <img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""><div class="tx"><b>${esc(fi.name).toUpperCase()}</b><span>${esc(fi.artist).toUpperCase()}</span>
-        <div class="row"><img src="/ui/${CARD_SPR[fi.type] || 'sys_wild_card'}" alt=""> ${esc(fi.type === 'Fx' ? 'FX' : fi.type).toUpperCase()} · LEVEL ${fi.power || '—'}</div>
-        ${fi.icon ? `<div class="row"><i style="-webkit-mask-image:url('/ui/${esc(fi.icon)}');mask-image:url('/ui/${esc(fi.icon)}')"></i> ${esc(DECK_NAME[fi.icon] || fi.icon).toUpperCase()}</div>` : ''}
-        ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
-        <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
-        ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
-        ${(fi.genres || []).length || fi.year ? `<div class="row sm" style="font-size:28px;color:#bbb">${(fi.genres || []).map(g => esc(g).toUpperCase()).join(' · ')}${fi.year ? ` · ${esc(fi.year)}` : ''}</div>` : ''}
-        ${(() => { const p = [fi.print, fi.num].filter(Boolean).join(' '); const art = fi.illustrator ? `ART: ${fi.illustrator.toUpperCase()}` : ''; const line = [p, art].filter(Boolean).join(' · '); return line ? `<div class="row sm">${esc(line)}</div>` : ''; })()}
-        <div class="fi-acts">
-          <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
-          <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
-          <button class="fi-btn" data-a="fi-remap">REMAP</button>
-        </div></div></div></div>` : '');
+    renderCardInfoOverlay(state, { showRemap: true });
 
     const t = tickerCard, tk = layer('f-ticker', 'f-ticker');
     const ins = t ? (t.instruments || []).map(x => String(x).toLowerCase()).find(x => INSTR.includes(x)) : null;
@@ -601,7 +615,7 @@
     barEl.querySelectorAll('.f-track[data-st]').forEach(tr => {
       if (tr._bound) return; tr._bound = true;
       const kind = tr.dataset.st;
-      let lastKeyPos = -1;
+      let lastKeyPos = -1, sentKeyPos = -1;
       const apply = (clientX, final) => {
         const r = tr.getBoundingClientRect(), mx = (lastState && lastState.mix) || {};
         const f = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
@@ -610,23 +624,32 @@
           const lo = mx.minTempo || 70, hi = mx.maxTempo || 155;
           const val = Math.round(lo + (hi - lo) * f);
           hapticTick('st-tempo', val);
-          const lbl = document.getElementById('f-bpm-lbl'); if (lbl) lbl.firstChild.nodeValue = val + ' BPM';
+          const lbl = document.getElementById('f-bpm-lbl'); if (lbl && lbl.firstChild) lbl.firstChild.nodeValue = val + ' BPM';
           clearTimeout(tr._t);
           tr._t = setTimeout(() => post('/api/studio', { action: 'tempo', value: val }), final ? 0 : 70);
         } else {
           const targetPos = Math.round(11 * f);
+          const keyName = (CIRCLE_KEYS[targetPos] || 'C').replace('♭', 'b');
+          const lbl = document.getElementById('f-key-lbl');
+          if (lbl && lbl.firstChild) lbl.firstChild.nodeValue = `${keyName} ${mx.minor ? 'MINOR' : 'MAJOR'}`;
           if (final || targetPos !== lastKeyPos) {
-            const cur = lastKeyPos >= 0 ? lastKeyPos : circlePos(mx.key);
             lastKeyPos = targetPos;
             hapticTick('st-key', targetPos);
-            const d = targetPos - cur;
-            if (d !== 0) {
-              (async () => { for (let i = 0; i < Math.abs(d); i++) await post('/api/studio', { action: 'key', value: Math.sign(d) }); })();
-            }
+            clearTimeout(tr._t);
+            const flush = () => {
+              const base = sentKeyPos >= 0 ? sentKeyPos : circlePos(((lastState && lastState.mix) || {}).key);
+              const d = lastKeyPos - base;
+              if (d !== 0) {
+                sentKeyPos = lastKeyPos;
+                post('/api/studio', { action: 'key', value: d });
+              }
+            };
+            if (final) flush();
+            else tr._t = setTimeout(flush, 55);
           }
         }
       };
-      tr.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); studioDrag = kind; haptic('tap'); lastKeyPos = circlePos((lastState.mix || {}).key); tr.setPointerCapture(e.pointerId); apply(e.clientX, false); };
+      tr.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); studioDrag = kind; haptic('tap'); lastKeyPos = sentKeyPos = circlePos((lastState.mix || {}).key); tr.setPointerCapture(e.pointerId); apply(e.clientX, false); };
       tr.onpointermove = e => { if (studioDrag === kind) apply(e.clientX, false); };
       tr.onpointerup = tr.onpointercancel = e => { if (studioDrag !== kind) return; apply(e.clientX, true); haptic('tap'); uiSfx('slider_'); studioDrag = null; };
     });
@@ -2026,9 +2049,9 @@
     .mx-th { display: flex; gap: 8px; flex: none; }
     .mx-th img, .mx-th i { width: 172px; height: 172px; object-fit: cover; border-radius: 4px; display: block; }
     .mx-th i { box-sizing: border-box; border: 5px solid var(--c); box-shadow: 0 0 10px var(--c), inset 0 0 10px var(--c); }
-    .mx-tx { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-    .mx-tx b { font-size: 50px; font-weight: 800; letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .mx-tx span { font-size: 36px; letter-spacing: .1em; color: #9a9a9a; line-height: 1.25; white-space: nowrap; }
+    .mx-tx { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; padding-right: 16px; }
+    .mx-tx b { font-size: 46px; font-weight: 800; letter-spacing: .08em; line-height: 1.15; white-space: normal; word-break: normal; overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .mx-tx span { font-size: 34px; letter-spacing: .09em; color: #9a9a9a; line-height: 1.22; white-space: normal; word-break: normal; overflow-wrap: break-word; }
     .mx-del { position: absolute; right: 0; top: 19px; width: 240px; height: 172px; background: #f00; border-radius: 10px; display: grid; place-items: center; font-size: 48px; font-weight: 800; letter-spacing: .1em; cursor: pointer; }
     .mx-name { width: 1100px; background: none; border: 0; outline: 0; color: #fff; font: inherit; letter-spacing: inherit; text-align: center; text-transform: uppercase; cursor: text; }
     .mx-name:focus { text-transform: none; border-bottom: 3px solid #fff8; }
@@ -2072,7 +2095,7 @@
     if (!top.contains(document.activeElement)) {
       setHtml(top, topbar(x.isDefault ? esc(x.name).toUpperCase() : `<input class="mx-name" value="${esc(x.name)}" maxlength="40" spellcheck="false" data-id="${x.id}">`,
         `<img data-a="mx-back" src="/ui/sys_back" alt="back" class="mn-top-ic">`,
-        `<span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
+        `<span data-a="ss-open" class="mx-exp" title="Visualizer Screensaver"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg></span><span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
       const inp = top.querySelector('.mx-name');
       if (inp) {
         const commit = () => { const v = inp.value.trim(); if (v && v !== x.name) post('/api/mixes/rename', { id: inp.dataset.id, name: v }).then(() => { mixesCache = null; }); else inp.value = x.name; };
@@ -2080,7 +2103,19 @@
         inp.onblur = commit;
       }
     }
-    setHtml(layer('mv-slots'), `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+    const mvSlots = layer('mv-slots');
+    setHtml(mvSlots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+    const mvVols = (state.mix && state.mix.volumes) || [];
+    mvSlots.querySelectorAll('.o-slot').forEach((el, k) => {
+      const c = state.pads[k]?.top;
+      const isMuted = c && (mvVols[k] ?? 0.683) < 0.04;
+      el.classList.toggle('sl-muted', !!isMuted);
+      el.querySelectorAll('.sl-mtag').forEach(v => v.remove());
+      if (isMuted) el.insertAdjacentHTML('beforeend', `<div class="sl-mtag">MUTED</div>`);
+      el.style.cursor = c ? 'pointer' : '';
+      el.onclick = c ? () => { haptic('tap'); fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); } : null;
+    });
+    renderCardInfoOverlay(state, { showRemap: false });
     setHtml(layer('f-ticker', 'f-ticker'), x.credit ? `<b>${esc(x.credit).toUpperCase()}</b>` : '');
     const bar = layer('f-bar', 'f-bar'); bar.style.height = '123px';
     setHtml(bar, `<div class="f-time" style="top:42px">${Array.from({ length: TB.loopBars || 0 }, (_, i) => `<i class="${i % 4 === 0 ? 'tall' : ''}"></i>`).join('')}</div>`);
@@ -2143,25 +2178,56 @@
     .pz .b.dim2 { opacity: .35; cursor: default; }
     .pz .x { position: absolute; left: 1755px; top: 93px; width: 72px; height: 72px; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
     .pz .x img { width: 54px; filter: brightness(0); }
-    .st-list { position: absolute; left: 90px; right: 90px; top: 136px; bottom: 24px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; column-gap: 88px; row-gap: 10px; align-content: space-between; }
-    .st-col { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    .st-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 14px; border-top: 2px solid #ffffff1c; }
+    .st-list { position: absolute; left: 90px; right: 90px; top: 132px; bottom: 20px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 78px; row-gap: 10px; align-content: space-between; }
+    .st-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+    .st-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 12px; border-top: 2px solid #ffffff1c; }
     .st-links { display: flex; gap: 16px; flex-wrap: wrap; }
     .st-links span { padding: 12px 24px; border-radius: 99px; border: 2px solid #ffffff38; background: #0e0e14; font-size: 24px; font-weight: 700; letter-spacing: .12em; cursor: pointer; }
     .tv-aud-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; margin: 0 12px; border-radius: 99px; border: 2px solid #ffffff55; background: rgba(14, 16, 26, 0.9); color: #e2e8f8; font-size: 24px; font-weight: 900; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
     .tv-aud-pill.on { border-color: #24e5ff; background: rgba(36, 229, 255, 0.24); color: #ffffff; }
     .st-list::-webkit-scrollbar { display: none; }
-    .st-row { position: relative; min-height: 102px; padding: 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 32px; border-bottom: 2px solid #ffffff28; font-size: 38px; letter-spacing: .11em; box-sizing: border-box; }
+    .st-row { position: relative; min-height: 92px; padding: 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 28px; border-bottom: 2px solid #ffffff28; font-size: 36px; letter-spacing: .1em; box-sizing: border-box; }
     .st-row.off { opacity: .35; }
     .st-row.link { cursor: pointer; }
     .st-row .rt { flex: none; display: flex; align-items: center; gap: 20px; font-size: 34px; color: #e2e2ee; }
     .st-row .ck { width: 72px; height: 72px; border-radius: 50%; background: #fff; }
     .st-sl { position: relative; width: 390px; height: 86px; cursor: pointer; touch-action: none; }
+    .st-sl > * { pointer-events: none; }
     .st-sl .tr { position: absolute; left: 0; right: 0; top: 40px; height: 6px; border-radius: 3px; background: #3e3e48; }
     .st-sl .fl { position: absolute; left: 0; top: 40px; height: 6px; border-radius: 3px; background: #fff; }
     .st-sl .hd { position: absolute; top: 21px; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px #000a; }
     .st-ver { padding: 0; font-size: 22px; letter-spacing: .1em; color: #888; text-align: right; }
   </style>`);
+  // Apply cached UI Style immediately on boot (6 curated themes)
+  const UI_THEMES = [
+    { id: 'neo',     name: 'OPENMIX NEO',     badge: 'DEFAULT',    accent: '#00E5FF', desc: 'Cyber-club concert reactor, 360° polar halo, neon vinyls & bevel monoliths.' },
+    { id: 'm3',      name: 'MATERIAL 3',      badge: 'EXPRESSIVE', accent: '#D0BCFF', desc: 'Google Material 3 Expressive: live wallpaper colors, M3 shapes & spring physics.' },
+    { id: 'hyper',   name: 'HYPERDECK OS',    badge: 'NEW LAYOUT', accent: '#FF2E4C', desc: 'Crimson Titanium studio: bottom dock, flipped menus, staggered Freestyle & DAW cards.' },
+    { id: 'solar',   name: 'SOLAR FLARE',     badge: 'ECLIPSE',    accent: '#FFD000', desc: 'Volcanic obsidian glass, live total solar eclipse corona & blazing plasma flares.' },
+    { id: 'vapor',   name: 'VAPORWAVE 1984',  badge: 'RETRO',      accent: '#FF2A85', desc: 'Miami chrome twilight, wireframe mountains, hot-pink/cyan outrun highway grid.' },
+    { id: 'classic', name: 'CLASSIC DROPMIX', badge: 'ORIGINAL',   accent: '#FFFFFF', desc: 'Original DropMix matte black-dot aesthetic, sharp cards & trapezoid VU bars.' },
+  ];
+  const EXTRA_UI_IDS = ['vapor'];
+  function applyUiStyleTheme(st) {
+    const raw = (st && st.uiStyle) || 'classic';
+    const valid = UI_THEMES.some(x => x.id === raw) ? raw : 'classic';
+    document.body.classList.toggle('ui-neo', valid === 'neo');
+    document.body.classList.toggle('ui-hyper', valid === 'hyper');
+    document.body.classList.toggle('ui-m3', valid === 'm3');
+    document.body.classList.toggle('ui-solar', valid === 'solar');
+    document.body.classList.toggle('ui-x', EXTRA_UI_IDS.includes(valid));
+    for (const id of EXTRA_UI_IDS) document.body.classList.toggle('ui-' + id, valid === id);
+    try { localStorage.setItem('om-ui-style', valid); } catch {}
+  }
+  function uiStyleLabel(st) {
+    const raw = (st && st.uiStyle) || 'classic';
+    const hit = UI_THEMES.find(x => x.id === raw);
+    return hit ? hit.name : 'CLASSIC DROPMIX';
+  }
+  try {
+    const bootUi = localStorage.getItem('om-ui-style') || 'classic';
+    applyUiStyleTheme({ uiStyle: bootUi });
+  } catch { applyUiStyleTheme({ uiStyle: 'classic' }); }
   let settingsCache = null, pauseOpen = false;
   // Auto-detect when Google TV connects/disconnects in Companion Mode so the TV Audio switch appears live
   setInterval(() => {
@@ -2172,8 +2238,10 @@
         || prev.tvCompanionConnected !== d.tvCompanionConnected
         || prev.tvCompanionReady !== d.tvCompanionReady
         || prev.tvAudioOutput !== d.tvAudioOutput
-        || prev.classicDropMixMode !== d.classicDropMixMode;
+        || prev.classicDropMixMode !== d.classicDropMixMode
+        || prev.uiStyle !== d.uiStyle;
       settingsCache = d;
+      applyUiStyleTheme(d);
       if (changed && lastState) window.OrigUI.render(lastState);
     }).catch(() => {});
   }, 2500);
@@ -2247,8 +2315,168 @@
     const bar = `rgb(${Math.min(255, Math.round(r * 0.72 + 10))},${Math.min(255, Math.round(g * 0.72 + 10))},${Math.min(255, Math.round(b * 0.72 + 14))})`;
     document.documentElement.style.setProperty('--om-bg', hex);
     document.documentElement.style.setProperty('--om-bar', bar);
+    if (st.m3Palette) {
+      const p = st.m3Palette, rt = document.documentElement.style;
+      const setV = (k, v) => { if (v) rt.setProperty(k, v); };
+      setV('--m3-surf', p.surface); setV('--m3-surf-low', p.surfaceLow);
+      setV('--m3-surf-c', p.surfaceContainer); setV('--m3-surf-hi', p.surfaceHigh);
+      setV('--m3-surf-top', p.surfaceHighest); setV('--m3-pri', p.primary);
+      setV('--m3-on-pri', p.onPrimary); setV('--m3-pri-c', p.primaryContainer);
+      setV('--m3-on-pri-c', p.onPrimaryContainer); setV('--m3-sec', p.secondary);
+      setV('--m3-sec-c', p.secondaryContainer); setV('--m3-ter', p.tertiary);
+      setV('--m3-ter-c', p.tertiaryContainer); setV('--m3-on-surf', p.onSurface);
+      setV('--m3-on-var', p.onSurfaceVariant); setV('--m3-out', p.outline);
+    }
     applyCardBoxTheme(st);
+    applyUiStyleTheme(st);
     syncNativeSettings(st);
+  }
+  function openUiStyleModal() {
+    if (!document.getElementById('us-style')) {
+      const s = document.createElement('style'); s.id = 'us-style';
+      s.textContent = `#us-layer{position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.86);display:grid;place-items:center;font-family:var(--o-avenir,sans-serif);color:#fff}
+        #us-layer .us-box{width:min(960px,95vw);max-height:92vh;overflow-y:auto;background:#0e101c;border:2px solid #ffffff2c;border-radius:20px;padding:18px 20px;box-sizing:border-box;display:flex;flex-direction:column;gap:12px;box-shadow:0 24px 68px #000e;animation:dc-in .32s cubic-bezier(.16,1,.3,1) both}
+        #us-layer .us-hd{display:flex;align-items:center;gap:10px}
+        #us-layer .us-hd b{font-size:17px;letter-spacing:.14em;flex:1}
+        #us-layer .us-sub{font-size:12px;color:#9ea6c2;letter-spacing:.05em;line-height:1.35;margin-top:-4px}
+        #us-layer .us-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(205px,1fr));gap:11px}
+        #us-layer .us-card{position:relative;border-radius:15px;border:2px solid #ffffff20;background:#141624;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:8px;transition:transform .12s ease,border-color .16s ease}
+        #us-layer .us-card:active{transform:scale(.97)}
+        #us-layer .us-card.on{border-color:var(--ac,#00E5FF);box-shadow:0 0 22px -2px var(--ac,#00E5FF);background:#1a1e33}
+        #us-layer .us-pv{position:relative;height:88px;border-radius:10px;overflow:hidden;border:1px solid #ffffff24;display:flex;flex-direction:column;justify-content:space-between;padding:6px;box-sizing:border-box}
+        #us-layer .us-pv.neo{background:radial-gradient(circle at 20% 25%,rgba(0,229,255,.42),transparent 58%),radial-gradient(circle at 82% 28%,rgba(255,30,138,.4),transparent 58%),#050716}
+        #us-layer .us-pv.hyper{background:radial-gradient(circle at 24% 30%,rgba(255,46,76,.45),transparent 58%),#0B0C11;flex-direction:column-reverse}
+        #us-layer .us-pv.hyper .us-bar{border-bottom:0;border-top:2px solid #FF2E4C;background:#151721}
+        #us-layer .us-pv.hyper .us-dk{border-top:0;border-bottom:2px solid #FF7A59}
+        #us-layer .us-pv.m3{background:radial-gradient(circle at 25% 25%,var(--m3-pri-c,#4F378B),transparent 62%),radial-gradient(circle at 80% 78%,var(--m3-ter-c,#633B48),transparent 60%),var(--m3-surf,#12131A);border-radius:18px}
+        #us-layer .us-pv.m3 .us-bar,#us-layer .us-pv.m3 .us-dk{border-radius:999px;border:0;background:var(--m3-surf-c,#21222E)}
+        #us-layer .us-pv.m3 .us-sq{border-radius:8px}
+        #us-layer .us-pv.solar{background:radial-gradient(circle at 50% 42%,#05020a 0 18%,#FFD000 20%,#FF4D00 34%,rgba(180,41,255,.42) 56%,transparent 76%),#06030a}
+        #us-layer .us-pv.sakura{background:radial-gradient(circle at 50% 34%,#FFE4F2 0%,#FF85C2 30%,transparent 65%),linear-gradient(180deg,#261138,#11071a)}
+        #us-layer .us-pv.matrix{background:repeating-linear-gradient(90deg,rgba(0,255,102,.18) 0 2px,transparent 2px 12px),#020904}
+        #us-layer .us-pv.vapor{background:linear-gradient(180deg,#160530 0%,#450b5e 52%,#0d0420 55%,#060212 100%)}
+        #us-layer .us-pv.arctic{background:radial-gradient(ellipse 80% 45% at 50% 20%,rgba(98,236,255,.5),rgba(123,255,206,.24) 55%,transparent 80%),#041022}
+        #us-layer .us-pv.arcade{background:repeating-linear-gradient(0deg,rgba(255,255,255,.06) 0 1px,transparent 1px 4px),linear-gradient(180deg,#14083a,#08041a)}
+        #us-layer .us-pv.classic{background:#000;background-image:radial-gradient(#ffffff24 1px,transparent 1.6px);background-size:7px 7px}
+        #us-layer .us-bar{height:9px;border-radius:6px;background:rgba(255,255,255,.14);border-bottom:2px solid var(--ac,#fff)}
+        #us-layer .us-slots{display:flex;gap:4px;justify-content:center;align-items:flex-end;flex:1;padding:4px 0}
+        #us-layer .us-sl{width:22px;display:flex;flex-direction:column;gap:2px;align-items:center}
+        #us-layer .us-vu{display:flex;gap:1.5px;height:10px;width:84%;align-items:flex-end}
+        #us-layer .us-vu i{flex:1;background:var(--sc,#fff);border-radius:99px}
+        #us-layer .us-sq{width:22px;height:22px;border-radius:5px;border:1.5px solid var(--sc,#fff);box-sizing:border-box}
+        #us-layer .us-dk{height:10px;border-radius:6px;background:rgba(0,0,0,.55);border-top:2px solid var(--ac,#fff);display:flex;align-items:center;justify-content:center}
+        #us-layer .us-dot{width:7px;height:7px;border-radius:50%;background:var(--ac,#fff)}
+        #us-layer .us-meta{display:flex;align-items:center;justify-content:space-between;gap:6px}
+        #us-layer .us-meta b{font-size:12.5px;letter-spacing:.08em}
+        #us-layer .us-tag{padding:3px 7px;border-radius:99px;font:800 9px/1 inherit;letter-spacing:.1em;background:#ffffff16;color:#d6e4ff;flex:none}
+        #us-layer .us-card.on .us-tag{background:var(--ac,#00E5FF);color:#060812}
+        #us-layer .us-desc{font-size:10.5px;color:#9ea6c2;line-height:1.32}
+        #us-layer .us-ft{display:flex;justify-content:space-between;align-items:center;margin-top:2px}
+        #us-layer .us-ft small{font-size:11px;color:#8e96b2;letter-spacing:.08em}
+        #us-layer .us-btn{padding:10px 24px;border-radius:99px;border:0;background:#fff;color:#000;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer}`;
+      document.head.appendChild(s);
+    }
+    let el = document.getElementById('us-layer');
+    if (!el) { el = document.createElement('div'); el.id = 'us-layer'; document.body.appendChild(el); }
+    const miniSlots = ['#FFF100', '#EB0C6D', '#00BFF3', '#00BFF3', '#50B048'].map((c, i) =>
+      `<div class="us-sl" style="--sc:${c}"><div class="us-vu"><i style="height:${45 + (i % 3) * 18}%"></i><i style="height:${72 - (i % 2) * 16}%"></i><i style="height:${90 - (i % 3) * 14}%"></i></div><div class="us-sq" style="background:linear-gradient(135deg,${c}66,#0c0d16)"></div></div>`
+    ).join('');
+    const renderUs = () => {
+      const raw = (settingsCache && settingsCache.uiStyle) || 'classic';
+      const cur = UI_THEMES.some(x => x.id === raw) ? raw : 'classic';
+      const curObj = UI_THEMES.find(x => x.id === cur) || UI_THEMES[0];
+      el.innerHTML = `<div class="us-box">
+        <div class="us-hd"><b>UI STYLE</b><span style="font:800 11px/1 inherit;letter-spacing:.12em;color:${curObj.accent}">${curObj.name}</span></div>
+        <div class="us-sub">Choose from ${UI_THEMES.length} custom UI styles — including full layout overhauls &amp; Material 3 Expressive.</div>
+        <div class="us-grid">${UI_THEMES.map(th => `
+          <div class="us-card${cur === th.id ? ' on' : ''}" data-pick="${th.id}" style="--ac:${th.accent}">
+            <div class="us-pv ${th.id}"><div class="us-bar"></div><div class="us-slots">${miniSlots}</div><div class="us-dk"><span class="us-dot"></span></div></div>
+            <div class="us-meta"><b>${th.name}</b><span class="us-tag">${cur === th.id ? 'ACTIVE' : th.badge}</span></div>
+            <div class="us-desc">${th.desc}</div>
+          </div>`).join('')}</div>
+        <div class="us-ft"><small>${UI_THEMES.length} THEMES AVAILABLE</small><button class="us-btn" id="us-done">DONE</button></div>
+      </div>`;
+      el.querySelectorAll('[data-pick]').forEach(card => {
+        card.onclick = () => {
+          const val = card.dataset.pick;
+          const hit = UI_THEMES.find(x => x.id === val) || UI_THEMES[0];
+          haptic('heavy'); uiSfx('button_select');
+          if (settingsCache) settingsCache.uiStyle = val;
+          applyUiStyleTheme({ uiStyle: val });
+          showToast(hit.name + ' UI');
+          renderUs();
+          post('/api/settings', { uiStyle: val }).then(r => r.json()).then(d => {
+            settingsCache = d; applyUiStyleTheme(d); window.OrigUI.render(lastState);
+          }).catch(() => {});
+        };
+      });
+      el.querySelector('#us-done').onclick = () => { haptic('tap'); el.remove(); window.OrigUI.render(lastState); };
+      el.onclick = ev => { if (ev.target === el) { el.remove(); window.OrigUI.render(lastState); } };
+    };
+    renderUs();
+  }
+  function openClassicModeModal() {
+    if (!document.getElementById('cm-style')) {
+      const s = document.createElement('style'); s.id = 'cm-style';
+      s.textContent = `#cm-layer{position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.82);display:grid;place-items:center;font-family:var(--o-avenir,sans-serif);color:#fff}
+        #cm-layer .cm-box{width:min(700px,94vw);max-height:92vh;overflow-y:auto;background:#10121e;border:2px solid #ffffff2c;border-radius:20px;padding:20px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 68px #000e;animation:dc-in .36s cubic-bezier(.16,1,.3,1) both}
+        #cm-layer .cm-hd{display:flex;align-items:center;gap:10px}
+        #cm-layer .cm-hd b{font-size:17px;letter-spacing:.14em;flex:1}
+        #cm-layer .cm-sub{font-size:12px;color:#9ea6c2;letter-spacing:.05em;line-height:1.4;margin-top:-6px}
+        #cm-layer .cm-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+        @media (max-width:520px){#cm-layer .cm-grid{grid-template-columns:1fr}}
+        #cm-layer .cm-card{border-radius:16px;border:2px solid #ffffff22;background:#141624;padding:14px;cursor:pointer;display:flex;flex-direction:column;gap:10px;transition:transform .12s ease,border-color .16s ease,box-shadow .16s ease}
+        #cm-layer .cm-card:active{transform:scale(.97)}
+        #cm-layer .cm-card.on{border-color:#00E5FF;box-shadow:0 0 28px rgba(0,229,255,.3);background:#181c30}
+        #cm-layer .cm-meta{display:flex;align-items:center;justify-content:space-between;gap:8px}
+        #cm-layer .cm-meta b{font-size:14px;letter-spacing:.1em}
+        #cm-layer .cm-tag{padding:4px 9px;border-radius:99px;font:800 10px/1 inherit;letter-spacing:.1em;background:#ffffff16;color:#d6e4ff}
+        #cm-layer .cm-card.on .cm-tag{background:#00E5FF;color:#060812}
+        #cm-layer .cm-pills{display:flex;flex-wrap:wrap;gap:6px}
+        #cm-layer .cm-pills i{font-style:normal;padding:4px 9px;border-radius:99px;font:800 10px/1 inherit;letter-spacing:.08em;background:#ffffff12;border:1px solid #ffffff26;color:#e6ecff}
+        #cm-layer .cm-pills i.ex{border-color:#00E5FF66;color:#8ceeff}
+        #cm-layer .cm-desc{font-size:11.5px;color:#9ea6c2;line-height:1.35}
+        #cm-layer .cm-ft{display:flex;justify-content:flex-end}
+        #cm-layer .cm-btn{padding:10px 24px;border-radius:99px;border:0;background:#fff;color:#000;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer}`;
+      document.head.appendChild(s);
+    }
+    let el = document.getElementById('cm-layer');
+    if (!el) { el = document.createElement('div'); el.id = 'cm-layer'; document.body.appendChild(el); }
+    const renderCm = () => {
+      const classic = !!(settingsCache && settingsCache.classicDropMixMode);
+      el.innerHTML = `<div class="cm-box">
+        <div class="cm-hd"><b>CLASSIC DROPMIX MODE</b><span style="font:800 11px/1 inherit;letter-spacing:.12em;color:#8ceeff">${classic ? 'CLASSIC 4 MODES' : 'ALL 7 MODES'}</span></div>
+        <div class="cm-sub">Choose whether Mode Select shows all 7 OpenMix game modes or only the 4 original DropMix modes.</div>
+        <div class="cm-grid">
+          <div class="cm-card${!classic ? ' on' : ''}" data-cm="0">
+            <div class="cm-meta"><b>ALL 7 MODES</b><span class="cm-tag">${!classic ? 'ACTIVE' : 'FULL'}</span></div>
+            <div class="cm-pills"><i>FREESTYLE</i><i>CLASH</i><i>PARTY</i><i>PUZZLE</i><i class="ex">OVERDRIVE</i><i class="ex">SHOWDOWN</i><i class="ex">MIXGRID</i></div>
+            <div class="cm-desc">Includes every classic mode plus OpenMix exclusives: Overdrive, Showdown & MixGrid.</div>
+          </div>
+          <div class="cm-card${classic ? ' on' : ''}" data-cm="1">
+            <div class="cm-meta"><b>CLASSIC 4 ONLY</b><span class="cm-tag">${classic ? 'ACTIVE' : 'ORIGINAL'}</span></div>
+            <div class="cm-pills"><i>FREESTYLE</i><i>CLASH</i><i>PARTY</i><i>PUZZLE</i></div>
+            <div class="cm-desc">Hides extra OpenMix modes everywhere so only the 4 classic DropMix modes appear.</div>
+          </div>
+        </div>
+        <div class="cm-ft"><button class="cm-btn" id="cm-done">DONE</button></div>
+      </div>`;
+      el.querySelectorAll('[data-cm]').forEach(card => {
+        card.onclick = () => {
+          const next = card.dataset.cm === '1';
+          haptic('heavy'); uiSfx('button_select');
+          if (settingsCache) settingsCache.classicDropMixMode = next;
+          showToast(next ? 'CLASSIC DROPMIX: 4 MODES ONLY' : 'ALL 7 MODES ENABLED');
+          renderCm();
+          post('/api/settings', { classicDropMixMode: next }).then(r => r.json()).then(d => {
+            settingsCache = d; window.OrigUI.render(lastState);
+          }).catch(() => {});
+        };
+      });
+      el.querySelector('#cm-done').onclick = () => { haptic('tap'); el.remove(); window.OrigUI.render(lastState); };
+      el.onclick = ev => { if (ev.target === el) { el.remove(); window.OrigUI.render(lastState); } };
+    };
+    renderCm();
   }
   function openCardBoxModal() {
     if (!document.getElementById('cb-style')) {
@@ -2535,6 +2763,7 @@
           ${boardRow}
           <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
         <div class="st-col">
           <div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>
@@ -2543,16 +2772,19 @@
           <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
         <div class="st-foot">
           <div class="st-links">
-            <span class="${st.classicDropMixMode ? 'st-on' : ''}" data-a="st-classic">CLASSIC DROPMIX MODE: ${st.classicDropMixMode ? 'ON' : 'OFF'}</span>
             ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">📺 AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
             <span class="${(st.vocalBoostDb ?? 2) > 0 ? 'st-on' : ''}" data-a="st-vocal">VOCALS: ${(st.vocalBoostDb ?? 2) > 0 ? '+' + Math.round(st.vocalBoostDb ?? 2) + 'dB' : 'STD'}</span>
+            ${st.isDesktop ? `<span data-a="st-fullscreen">⛶ FULLSCREEN (F11)</span>` : `
             <span class="${st.haptics === false ? '' : 'st-on'}" data-a="st-hap">HAPTICS: ${st.haptics === false ? 'OFF' : 'ON'}</span>
             <span class="${st.keepAwake === false ? '' : 'st-on'}" data-a="st-awake">AWAKE: ${st.keepAwake === false ? 'OFF' : 'ON'}</span>
-            <span class="${st.batteryNotif === false ? '' : 'st-on'}" data-a="st-bnotif">BATT NOTIF: ${st.batteryNotif === false ? 'OFF' : 'ON'}</span>
-            ${(window.OMNative && window.OMNative.canPostLiveUpdates && !window.OMNative.canPostLiveUpdates()) ? '<span data-a="st-livecfg">ENABLE LIVE CHIP</span>' : ''}
+            <span class="${st.batteryNotif === false ? '' : 'st-on'}" data-a="st-bnotif">BATT NOTIF: ${st.batteryNotif === false ? 'OFF' : 'ON'}</span>`}
+            ${(!st.isDesktop && window.OMNative && window.OMNative.canPostLiveUpdates && !window.OMNative.canPostLiveUpdates()) ? '<span data-a="st-livecfg">ENABLE LIVE CHIP</span>' : ''}
+            <span class="${window.OMScreensaver && window.OMScreensaver.getTimeoutSec() > 0 ? 'st-on' : ''}" data-a="st-ss">SCREENSAVER: ${window.OMScreensaver ? window.OMScreensaver.label() : '60 SEC'}</span>
+            <span data-a="ss-open">✨ VISUALIZER</span>
             <span data-a="st-replay">REPLAY INTRO</span>
             <span data-a="st-text" data-t="openmix-about">ABOUT</span>
           </div>
@@ -2665,7 +2897,7 @@
     const cw = root.querySelector('.col-wrap');
     if (scr === 'settings' && !stage.querySelector('[data-sl]')?._drag) bindSliders();
     if (scr === 'mixes') bindMixRows(root);
-    if (cw && !cw._wheel) { cw._wheel = true; cw.addEventListener('wheel', e => { if (!document.body.classList.contains('fold-tall')) { cw.scrollLeft += e.deltaY + e.deltaX; e.preventDefault(); } }, { passive: false }); }
+    if (cw && !cw._wheel) { cw._wheel = true; cw.addEventListener('wheel', e => { if (!document.body.classList.contains('fold-tall') && !document.body.classList.contains('ui-hyper')) { cw.scrollLeft += e.deltaY + e.deltaX; e.preventDefault(); } }, { passive: false }); }
   }
 
   // ---- Menu_DeckVerification (Menu_DeckBuilder): stack your deck on the board; the five stacks count as one deck ----
@@ -3424,7 +3656,18 @@
       else if (a === 'st-dc') post('/api/settings', { digitalCards: !(settingsCache && settingsCache.digitalCards) }).then(r => r.json()).then(d => { settingsCache = d; syncDigitalCardsUi(); window.OrigUI.render(lastState); });
       else if (a === 'st-bg') openBgPickerModal();
       else if (a === 'st-icon') openAppIconModal();
+      else if (a === 'st-fullscreen') post('/api/window/fullscreen', {}).catch(() => {});
       else if (a === 'st-cardbox') openCardBoxModal();
+      else if (a === 'st-uistyle') openUiStyleModal();
+      else if (a === 'ss-open') { if (window.OMScreensaver) window.OMScreensaver.open(); }
+      else if (a === 'st-ss') {
+        if (window.OMScreensaver) {
+          window.OMScreensaver.cycleTimeout();
+          showToast('SCREENSAVER: ' + window.OMScreensaver.label());
+          window.OrigUI.render(lastState);
+        }
+      }
+      else if (a === 'st-classicmode') openClassicModeModal();
       else if (a === 'st-remap') openRemapperModal();
       else if (a === 'st-hap') {
         const next = !(settingsCache && settingsCache.haptics !== false);
@@ -3565,9 +3808,11 @@
   function ensureDeckModalStyle() {
     if (document.getElementById('dk-style')) return;
     const s = document.createElement('style'); s.id = 'dk-style';
-    s.textContent = `#dk-layer{position:fixed;inset:0;z-index:9100;background:var(--om-bg,#040407);background-image:radial-gradient(#ffffff14 1.4px,transparent 2px);background-size:9px 9px;display:flex;flex-direction:column;font-family:var(--o-avenir,sans-serif);color:#fff;animation:dk-in .44s cubic-bezier(.16,1,.3,1) both}
+    s.textContent = `#dk-layer{position:fixed;inset:0;z-index:9100;background:#000000;display:flex;flex-direction:column;font-family:var(--o-avenir,sans-serif);color:#fff;animation:dk-in .44s cubic-bezier(.16,1,.3,1) both}
       @keyframes dk-in{from{opacity:0;transform:translate3d(0,48px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
       @keyframes dz-in{from{opacity:0;transform:translate3d(0,36px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+      @keyframes dz-slide-l{from{opacity:.35;transform:translate3d(68px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
+      @keyframes dz-slide-r{from{opacity:.35;transform:translate3d(-68px,0,0)}to{opacity:1;transform:translate3d(0,0,0)}}
       @keyframes dz-pulse{0%,100%{box-shadow:0 0 28px var(--dz-glow,#fff6)}50%{box-shadow:0 0 58px var(--dz-glow,#fffc),0 0 18px #fff8}}
       @keyframes dz-eq{0%,100%{transform:scaleY(.28)}50%{transform:scaleY(1)}}
       #dk-layer .dk-hd{display:flex;align-items:center;gap:14px;padding:10px 20px;background:#09090df5;border-bottom:1px solid #ffffff1a;flex:none;min-height:58px;box-sizing:border-box}
@@ -3593,6 +3838,8 @@
       body.fold-tall #dk-layer .dk-grid{grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:18px;padding:20px 24px 32px}
       #dk-layer .dk-card .im{position:relative;width:100%;padding-top:100%;background:#000;overflow:hidden}
       #dk-layer .dk-card .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+      #dk-layer .dk-card .dk-exp{position:absolute;right:7px;bottom:7px;width:30px;height:30px;border-radius:8px;border:1px solid #ffffff40;background:#08080dcc;color:#fff;font:800 15px/1 inherit;display:grid;place-items:center;z-index:3;cursor:pointer}
+      #dk-layer .dk-card .dk-exp:active{transform:scale(.9);background:#fff;color:#000}
       #dk-layer .dk-card .pips{position:absolute;top:7px;right:7px;display:flex;gap:3px;align-items:flex-end;background:#000b;padding:4px 6px;border-radius:6px}
       #dk-layer .dk-card .pips i{width:4px;border-radius:1px;background:var(--cc,#fff)}
       #dk-layer .dk-card .pips i:nth-child(1){height:7px}
@@ -3604,23 +3851,24 @@
       #dk-layer .dk-card .nm{font:800 13px/1.2 inherit;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dk-layer .dk-card .ar{font:600 11px/1.2 inherit;color:#a4a4b4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dk-layer .dk-card .sub{font:700 10px/1.2 inherit;color:#78788a;letter-spacing:.08em;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #dk-zoom{position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;font-family:var(--o-avenir,sans-serif);color:#fff}
+      #dk-zoom{position:fixed;inset:0;z-index:9200;background:rgba(0,0,0,.92);display:flex;align-items:center;justify-content:center;padding:18px;box-sizing:border-box;font-family:var(--o-avenir,sans-serif);color:#fff;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
       #dk-zoom .dz-wrap{position:relative;display:flex;align-items:center;gap:26px;max-width:min(980px,94vw);max-height:90vh;background:#0c0c12;border:2px solid #ffffff26;border-radius:18px;padding:22px;box-sizing:border-box;box-shadow:0 24px 72px #000;animation:dz-in .28s cubic-bezier(.16,1,.3,1) both}
-      #dk-zoom .dz-art{position:relative;flex:none;width:min(74vh,46vw,480px);aspect-ratio:1;border-radius:14px;padding:4px;background:var(--dz-bg,#fff);box-shadow:0 0 36px var(--dz-glow,#ffffff44);cursor:pointer;transition:transform .14s}
-      #dk-zoom .dz-art:active{transform:scale(.97)}
+      #dk-zoom .dz-wrap.slide-l{animation:dz-slide-l .22s cubic-bezier(.16,1,.3,1) both}
+      #dk-zoom .dz-wrap.slide-r{animation:dz-slide-r .22s cubic-bezier(.16,1,.3,1) both}
+      #dk-zoom .dz-art{position:relative;flex:none;width:min(74vh,46vw,480px);aspect-ratio:1;border-radius:14px;padding:4px;background:var(--dz-bg,#fff);box-shadow:0 0 36px var(--dz-glow,#ffffff44);cursor:pointer;transition:transform .16s ease;touch-action:none;will-change:transform}
       #dk-zoom .dz-art.playing{animation:dz-pulse 1.1s ease-in-out infinite}
-      #dk-zoom .dz-art img{width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;background:#000}
-      #dk-zoom .dz-play{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:#0c0c12e8;border:1px solid #ffffff44;color:#fff;font:800 12px/1 inherit;letter-spacing:.12em;white-space:nowrap;pointer-events:none}
-      #dk-zoom .dz-ai{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;background:#0c0c12dd;border:1px solid #ffffff38;color:#c8c8dc;font:800 10.5px/1 inherit;letter-spacing:.12em;cursor:pointer;z-index:6}
+      #dk-zoom .dz-art img{width:100%;height:100%;object-fit:cover;border-radius:10px;display:block;background:#000;pointer-events:none;-webkit-user-drag:none;user-select:none}
+      #dk-zoom .dz-play{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;padding:8px 16px;border-radius:999px;background:#0c0c12e8;border:1px solid #ffffff44;color:#fff;font:800 12px/1 inherit;letter-spacing:.12em;white-space:nowrap;pointer-events:none;transition:opacity .26s ease,transform .26s ease}
+      #dk-zoom .dz-ai{position:absolute;top:12px;left:12px;display:inline-flex;align-items:center;gap:5px;padding:6px 11px;border-radius:999px;background:#0c0c12dd;border:1px solid #ffffff38;color:#c8c8dc;font:800 10.5px/1 inherit;letter-spacing:.12em;cursor:pointer;z-index:6;transition:opacity .26s ease,transform .26s ease}
       #dk-zoom .dz-ai.on{border-color:#00bff3aa;color:#8ce8ff}
-      body.fold-tall #dk-zoom .dz-ai{top:18px;left:auto;right:74px;padding:10px 14px;font-size:12px}
+      body.fold-tall #dk-zoom .dz-ai{position:fixed;top:18px;left:auto;right:74px;padding:10px 14px;font-size:12px}
       #dk-zoom .dz-eq{display:none;align-items:flex-end;gap:3px;height:14px}
       #dk-zoom .dz-art.playing .dz-eq{display:inline-flex}
       #dk-zoom .dz-eq i{width:3px;height:14px;border-radius:2px;background:#fff;transform-origin:bottom;animation:dz-eq .65s ease-in-out infinite}
       #dk-zoom .dz-eq i:nth-child(2){animation-delay:.15s}
       #dk-zoom .dz-eq i:nth-child(3){animation-delay:.3s}
       #dk-zoom .dz-eq i:nth-child(4){animation-delay:.45s}
-      #dk-zoom .dz-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto}
+      #dk-zoom .dz-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;max-height:76vh;overflow-y:auto;transition:opacity .26s ease,transform .26s ease}
       #dk-zoom .dz-info h2{margin:0;font-size:clamp(20px,3vw,30px);font-weight:800;letter-spacing:.08em;line-height:1.15;text-transform:uppercase}
       #dk-zoom .dz-info h3{margin:0;font-size:clamp(14px,2vw,20px);font-weight:600;letter-spacing:.08em;color:#bbb;text-transform:uppercase}
       #dk-zoom .dz-row{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700;letter-spacing:.1em;color:#ddd;text-transform:uppercase}
@@ -3628,8 +3876,8 @@
       #dk-zoom .dz-row i{width:22px;height:22px;background:#fff;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat;flex:none}
       #dk-zoom .dz-tag{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:99px;background:#1a1a24;border:1px solid #ffffff24;font-size:12px;letter-spacing:.1em}
       #dk-zoom .dz-sm{font-size:12px;letter-spacing:.08em;color:#8a8a9e;margin-top:4px;text-transform:uppercase}
-      #dk-zoom .dz-x{position:absolute;top:12px;right:12px;width:42px;height:42px;border-radius:50%;border:0;background:#fff;color:#000;font:900 20px/1 inherit;cursor:pointer;display:grid;place-items:center;z-index:5}
-      #dk-zoom .dz-nav{position:fixed;top:50%;transform:translateY(-50%);width:48px;height:68px;border-radius:12px;border:1px solid #ffffff30;background:#0e0e16cc;color:#fff;font-size:34px;cursor:pointer;display:grid;place-items:center;z-index:5}
+      #dk-zoom .dz-x{position:absolute;top:12px;right:12px;width:42px;height:42px;border-radius:50%;border:0;background:#fff;color:#000;font:900 20px/1 inherit;cursor:pointer;display:grid;place-items:center;z-index:7;transition:opacity .26s ease,transform .26s ease}
+      #dk-zoom .dz-nav{position:fixed;top:50%;transform:translateY(-50%);width:48px;height:68px;border-radius:12px;border:1px solid #ffffff30;background:#0e0e16cc;color:#fff;font-size:34px;cursor:pointer;display:grid;place-items:center;z-index:7;transition:opacity .26s ease}
       #dk-zoom .dz-prev{left:12px}
       #dk-zoom .dz-next{right:12px}
       /* Unfolded Full-Screen Edge-to-Edge Expanded Card Art Showcase */
@@ -3637,12 +3885,54 @@
       body.fold-tall #dk-zoom .dz-wrap{width:100vw;height:100vh;max-width:none;max-height:none;padding:0;border:0;border-radius:0;background:#000;box-shadow:none;display:block}
       body.fold-tall #dk-zoom .dz-art{position:fixed;inset:0;width:100vw;height:100vh;aspect-ratio:auto;border-radius:0;padding:0;background:#000;box-shadow:none;animation:none}
       body.fold-tall #dk-zoom .dz-art img{width:100%;height:100%;object-fit:cover;border-radius:0}
-      body.fold-tall #dk-zoom .dz-play{top:18px;left:18px;bottom:auto;transform:none;padding:10px 18px;font-size:13px;background:#0a0a10d8;border:1.5px solid #ffffff55;z-index:6}
+      body.fold-tall #dk-zoom .dz-play{position:fixed;top:18px;left:18px;bottom:auto;transform:none;padding:10px 18px;font-size:13px;background:#0a0a10d8;border:1.5px solid #ffffff55;z-index:7}
       body.fold-tall #dk-zoom .dz-x{position:fixed;top:16px;right:16px;width:48px;height:48px;font-size:22px;box-shadow:0 4px 18px #000b}
       body.fold-tall #dk-zoom .dz-info{position:fixed;left:0;right:0;bottom:0;max-height:none;padding:42px 24px 20px;background:linear-gradient(180deg,transparent 0%,rgba(6,6,10,.78) 38%,rgba(6,6,10,.96) 100%);gap:6px;pointer-events:none;z-index:4}
       body.fold-tall #dk-zoom .dz-info h2{font-size:28px;text-shadow:0 2px 10px #000}
       body.fold-tall #dk-zoom .dz-info h3{font-size:17px;color:#d6d6e6;text-shadow:0 2px 8px #000}
       body.fold-tall #dk-zoom .dz-row{font-size:13px}
+      /* Unfolded Immersive Mode: hide all UI overlays while audio plays until tapped again */
+      body.fold-tall #dk-zoom.dz-immersive .dz-info,
+      body.fold-tall #dk-zoom.dz-immersive .dz-play,
+      body.fold-tall #dk-zoom.dz-immersive .dz-x,
+      body.fold-tall #dk-zoom.dz-immersive .dz-ai,
+      body.fold-tall #dk-zoom.dz-immersive .dz-nav{opacity:0!important;pointer-events:none!important}
+      body.fold-tall #dk-zoom.dz-immersive .dz-info{transform:translateY(28px)}
+      body.fold-tall #dk-zoom.dz-immersive .dz-play,
+      body.fold-tall #dk-zoom.dz-immersive .dz-ai,
+      body.fold-tall #dk-zoom.dz-immersive .dz-x{transform:translateY(-18px)}
+      /* Wild Card Studio 4-Channel Stem Mixer Console */
+      #dk-zoom .dz-stems-wrap{display:flex;flex-direction:column;gap:8px;margin-top:8px;pointer-events:auto;width:100%}
+      #dk-zoom .dz-stems-hd{display:flex;align-items:center;justify-content:space-between;font:800 10px/1 inherit;letter-spacing:.16em;color:rgba(216,224,248,.68);text-transform:uppercase}
+      #dk-zoom .dz-stems{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;pointer-events:auto}
+      #dk-zoom .dz-stem{position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;padding:11px 11px 10px;border-radius:14px;border:1.5px solid color-mix(in srgb,var(--sc,#fff) 42%,rgba(255,255,255,.12));background:linear-gradient(165deg,rgba(26,28,44,.92),rgba(11,12,20,.96));color:#f2f5ff;text-align:left;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.1);transition:transform .16s cubic-bezier(.16,1,.3,1),border-color .18s ease,box-shadow .18s ease,background .18s ease;pointer-events:auto}
+      #dk-zoom .dz-stem::before{content:"";position:absolute;left:0;right:0;top:0;height:3.5px;background:var(--sc,#fff);box-shadow:0 0 12px var(--sc,#fff)}
+      #dk-zoom .dz-stem:hover{border-color:var(--sc,#fff);transform:translateY(-2px);box-shadow:0 10px 24px rgba(0,0,0,.55),0 0 18px color-mix(in srgb,var(--sc,#fff) 34%,transparent)}
+      #dk-zoom .dz-stem:active{transform:scale(.95)}
+      #dk-zoom .dz-stem .st-top{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px}
+      #dk-zoom .dz-stem .st-l{font:900 10.5px/1 inherit;letter-spacing:.14em;color:var(--sc,#fff);text-transform:uppercase}
+      #dk-zoom .dz-stem .st-ic{width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--sc,#fff) 16%,rgba(255,255,255,.06));color:var(--sc,#fff);font:900 9px/1 inherit;flex:none}
+      #dk-zoom .dz-stem .st-i{font:800 13px/1.15 inherit;color:#fff;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+      #dk-zoom .dz-stem .st-eq{display:none;align-items:flex-end;gap:2px;height:13px}
+      #dk-zoom .dz-stem .st-eq i{display:block;width:2.5px;border-radius:2px;background:#08090e;height:4px;animation:dk-eq .48s ease-in-out infinite alternate}
+      #dk-zoom .dz-stem .st-eq i:nth-child(2){animation-delay:.12s;height:12px}
+      #dk-zoom .dz-stem .st-eq i:nth-child(3){animation-delay:.24s;height:7px}
+      #dk-zoom .dz-stem .st-eq i:nth-child(4){animation-delay:.36s;height:10px}
+      #dk-zoom .dz-stem.loading{border-color:var(--sc,#fff)}
+      #dk-zoom .dz-stem.loading::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 20%,color-mix(in srgb,var(--sc,#fff) 36%,transparent) 50%,transparent 80%);animation:dz-shimmer .85s linear infinite}
+      @keyframes dz-shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+      #dk-zoom .dz-stem.playing{background:linear-gradient(155deg,var(--sc,#fff),color-mix(in srgb,var(--sc,#fff) 72%,#000));border-color:#fff;color:#08090e;transform:translateY(-2px);box-shadow:0 10px 28px color-mix(in srgb,var(--sc,#fff) 65%,transparent),0 0 0 1px #fff}
+      #dk-zoom .dz-stem.playing::before{background:#fff;box-shadow:none}
+      #dk-zoom .dz-stem.playing .st-l,#dk-zoom .dz-stem.playing .st-i{color:#08090e}
+      #dk-zoom .dz-stem.playing .st-ic{display:none}
+      #dk-zoom .dz-stem.playing .st-eq{display:inline-flex}
+      /* Folded Full-Screen Mode: hide Tap Art to Play and 2K HD pills for a clean card view */
+      body:not(.fold-tall) #dk-zoom .dz-play,
+      body:not(.fold-tall) #dk-zoom .dz-ai{display:none!important}
+      @media (max-width:680px){
+        #dk-zoom .dz-stems{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+        #dk-zoom .dz-stems-hd{justify-content:center}
+      }
       @media (max-aspect-ratio:1/1){
         body:not(.fold-tall) #dk-zoom .dz-wrap{flex-direction:column;text-align:center;max-width:92vw;padding:18px}
         body:not(.fold-tall) #dk-zoom .dz-art{width:min(68vw,46vh,380px)}
@@ -3660,7 +3950,7 @@
     if (!dk) return;
     let el = document.getElementById('dk-layer');
     if (!el) { el = document.createElement('div'); el.id = 'dk-layer'; document.body.appendChild(el); }
-    let dkAudio = null, dkAudioCid = null, dkPausedBoard = false;
+    let dkAudio = null, dkAudioCid = null, dkAudioPart = null, dkPausedBoard = false;
     const syncDeckPlayingUi = () => {
       el.querySelectorAll('.dk-card').forEach(cardEl => {
         cardEl.classList.toggle('playing', !!dkAudioCid && cardEl.dataset.cid === dkAudioCid);
@@ -3670,28 +3960,40 @@
         const isPlay = !!dkAudioCid && art.dataset.cid === dkAudioCid && dkAudio && !dkAudio.paused;
         art.classList.toggle('playing', isPlay);
         const lbl = art.querySelector('.dz-play-txt');
-        if (lbl) lbl.textContent = isPlay ? 'PLAYING · TAP TO STOP' : '▶ TAP ART TO PLAY';
+        if (lbl) lbl.textContent = isPlay ? (dkAudioPart ? `PLAYING ${dkAudioPart.toUpperCase()} · TAP TO STOP` : 'PLAYING · TAP TO STOP') : '▶ TAP ART TO PLAY';
       }
+      document.querySelectorAll('#dk-zoom .dz-stem').forEach(btn => {
+        const match = !!dkAudioCid && btn.dataset.cid === dkAudioCid && btn.dataset.part === dkAudioPart;
+        const active = match && dkAudio && !dkAudio.paused;
+        btn.classList.toggle('playing', !!active);
+        btn.classList.toggle('loading', !!(match && dkAudio && dkAudio.paused));
+      });
     };
     const stopDeckPreview = () => {
       if (dkAudio) { try { dkAudio.pause(); dkAudio.src = ''; } catch { } dkAudio = null; }
       dkAudioCid = null;
+      dkAudioPart = null;
+      const zm = document.getElementById('dk-zoom');
+      if (zm) zm.classList.remove('dz-immersive');
       if (dkPausedBoard) { dkPausedBoard = false; if (!pauseOpen) post('/api/pause', { on: false }); }
       syncDeckPlayingUi();
     };
-    const toggleDeckPreview = (c, artEl) => {
-      if (dkAudio && dkAudioCid === c.cid) { stopDeckPreview(); return; }
+    window.__activeDeckStop = stopDeckPreview;
+    const toggleDeckPreview = (c, artEl, part = null) => {
+      const wantPart = (c.type === 'Wild' && part) ? String(part).toLowerCase() : null;
+      if (dkAudio && dkAudioCid === c.cid && dkAudioPart === wantPart) { stopDeckPreview(); return; }
       stopDeckPreview();
       if (c.type === 'Fx') { showToast('FX CARD · NO LOOP'); return; }
       if (artEl) {
         artEl.classList.add('loading');
         const lbl = artEl.querySelector('.dz-play-txt');
-        if (lbl) lbl.textContent = 'LOADING AUDIO…';
+        if (lbl) lbl.textContent = wantPart ? `LOADING ${wantPart.toUpperCase()}…` : 'LOADING AUDIO…';
       }
       if (!pauseOpen && !dkPausedBoard) { dkPausedBoard = true; post('/api/pause', { on: true }); }
-      const aud = new Audio('/api/cards/preview?cid=' + encodeURIComponent(c.cid));
+      const url = '/api/cards/preview?cid=' + encodeURIComponent(c.cid) + (wantPart ? '&part=' + encodeURIComponent(wantPart) : '');
+      const aud = new Audio(url);
       aud.loop = true;
-      dkAudio = aud; dkAudioCid = c.cid;
+      dkAudio = aud; dkAudioCid = c.cid; dkAudioPart = wantPart;
       syncDeckPlayingUi();
       aud.onplaying = () => {
         if (dkAudio !== aud) return;
@@ -3709,13 +4011,20 @@
       });
     };
     const openCardZoom = (cards, startIdx, deckObj) => {
-      let idx = startIdx, zoomSeq = 0;
+      let idx = startIdx, zoomSeq = 0, lastSlideDir = 0, immersive = false;
       let z = document.getElementById('dk-zoom');
       if (!z) { z = document.createElement('div'); z.id = 'dk-zoom'; document.body.appendChild(z); }
-      const closeZoom = () => { zoomSeq++; z.remove(); syncDeckPlayingUi(); };
+      const setImmersive = on => {
+        immersive = !!(on && document.body.classList.contains('fold-tall'));
+        z.classList.toggle('dz-immersive', immersive);
+      };
+      const closeZoom = () => { zoomSeq++; setImmersive(false); z.remove(); syncDeckPlayingUi(); };
       const stepZoom = dir => {
+        if (!cards || cards.length < 2) return;
+        lastSlideDir = dir;
         idx = (idx + dir + cards.length) % cards.length;
         stopDeckPreview();
+        setImmersive(false);
         haptic('tick'); uiSfx('button_select');
         drawZoom();
       };
@@ -3728,30 +4037,46 @@
         const glow = isWild ? '#00BFF366' : (col + '55');
         const keyTxt = c.key && c.key !== 'None' ? `${DK_KEYN[c.key] || c.key.replace('♭', 'b')} ${(c.mode || '').toUpperCase()}`.trim() : '';
         const isPlay = !!dkAudioCid && dkAudioCid === c.cid;
-        const rawUrl = `/art/${encodeURIComponent(c.image)}`;
-        let aiScale = 4;
-        try { const sv = parseInt(localStorage.getItem('om-ai-scale') || '4', 10); if (sv === 2 || sv === 4 || sv === 8) aiScale = sv; } catch {}
-        let aiMode = aiScale; // 4 (default), 8, 0 (ORIG), 2
+        const thumbUrl = `/art/${encodeURIComponent(c.image)}`;
+        const rawUrl = `${thumbUrl}?q=hd`;
+        let hdToggle = true; // true = native 2K AI HD, false = 384px thumb compare
+        const slideCls = lastSlideDir > 0 ? ' slide-l' : lastSlideDir < 0 ? ' slide-r' : '';
+        lastSlideDir = 0;
+        const dkName = (deckObj && deckObj.name) || c.deck || '';
+        const dkIcon = (deckObj && deckObj.icon) || c.icon || '';
         z.innerHTML = `<button class="dz-nav dz-prev" id="dz-prev">‹</button>
-          <div class="dz-wrap">
+          <div class="dz-wrap${slideCls}">
             <button class="dz-x" id="dz-x">✕</button>
             <div class="dz-art${isPlay ? ' playing' : ''}" id="dz-art" data-cid="${esc(c.cid)}" style="--dz-bg:${bg};--dz-glow:${glow}">
-              <img id="dz-img" src="${rawUrl}" alt="">
-              <span class="dz-ai" id="dz-ai" title="Tap to switch 2x / 4x / 8x / Original">✨ AI ${aiScale}×…</span>
+              <img id="dz-img" src="${rawUrl}" draggable="false" alt="">
+              <span class="dz-ai on" id="dz-ai" title="Tap to compare 2K HD vs Original Thumb">✨ 2K HD</span>
               <div class="dz-play"><span class="dz-eq"><i></i><i></i><i></i><i></i></span><span class="dz-play-txt">${isPlay ? 'PLAYING · TAP TO STOP' : '▶ TAP ART TO PLAY'}</span></div>
             </div>
             <div class="dz-info">
               <h2>${esc(c.name)}</h2>
               <h3>${esc(c.artist)}</h3>
               <div class="dz-row"><img src="/ui/${CARD_SPR[c.type] || 'sys_wild_card'}" alt=""><span>${esc(c.type === 'Fx' ? 'FX' : c.type)}${c.power ? ` · LEVEL ${c.power}` : ''}</span></div>
-              <div class="dz-row"><i style="-webkit-mask-image:url('/ui/${esc(deckObj.icon)}');mask-image:url('/ui/${esc(deckObj.icon)}')"></i><span>${esc(deckObj.name)}</span></div>
+              ${dkIcon ? `<div class="dz-row"><i style="-webkit-mask-image:url('/ui/${esc(dkIcon)}');mask-image:url('/ui/${esc(dkIcon)}')"></i><span>${esc(dkName)}</span></div>` : (dkName ? `<div class="dz-row"><span>${esc(dkName)}</span></div>` : '')}
               <div class="dz-row" style="flex-wrap:wrap;gap:8px">
                 ${c.bpm ? `<span class="dz-tag">${Math.round(c.bpm)} BPM</span>` : ''}
                 ${keyTxt ? `<span class="dz-tag">${esc(keyTxt)}</span>` : ''}
                 ${c.year ? `<span class="dz-tag">${esc(c.year)}</span>` : ''}
               </div>
+              ${c.type === 'Wild' ? (() => {
+                const ins = Array.isArray(c.instruments) ? c.instruments : [];
+                const stems = [
+                  { part: 'lead', label: 'LEAD', col: '#FFF100', inst: ins[3] || 'Vocals' },
+                  { part: 'loop', label: 'LOOP', col: '#EB0C6D', inst: ins[2] || 'Loop' },
+                  { part: 'beat', label: 'BEAT', col: '#00BFF3', inst: ins[1] || 'Drums' },
+                  { part: 'bass', label: 'BASS', col: '#50B048', inst: ins[0] || 'Bass' },
+                ];
+                return `<div class="dz-stems-wrap"><div class="dz-stems-hd"><span>ISOLATED STEMS · TAP TO SOLO</span></div><div class="dz-stems" id="dz-stems">${stems.map(st => {
+                  const act = isPlay && dkAudioPart === st.part;
+                  return `<button type="button" class="dz-stem${act ? ' playing' : ''}" data-cid="${esc(c.cid)}" data-part="${st.part}" style="--sc:${st.col}"><div class="st-top"><span class="st-l">${st.label}</span><span class="st-ic">▶</span><span class="st-eq"><i></i><i></i><i></i><i></i></span></div><span class="st-i">${esc(st.inst)}</span></button>`;
+                }).join('')}</div></div>`;
+              })() : ''}
               ${c.illustrator ? `<div class="dz-sm">ILLUSTRATOR: ${esc(c.illustrator)}</div>` : ''}
-              <div class="dz-sm">${idx + 1} / ${cards.length} · SWIPE TO BROWSE</div>
+              <div class="dz-sm">${idx + 1} / ${cards.length} · SWIPE LEFT / RIGHT TO BROWSE</div>
             </div>
           </div>
           <button class="dz-nav dz-next" id="dz-next">›</button>`;
@@ -3759,58 +4084,158 @@
         const imgEl = z.querySelector('#dz-img');
         const aiEl = z.querySelector('#dz-ai');
         let aiRunId = 0;
+        let aiScale = 4;
+        try { const sv = parseInt(localStorage.getItem('om-ai-scale') || '4', 10); if (sv === 0 || sv === 2 || sv === 4 || sv === 8) aiScale = sv; } catch {}
+        let aiMode = aiScale;
         const applyAiMode = mode => {
           aiMode = mode;
           const runId = ++aiRunId;
-          if (!mode) {
-            if (imgEl) imgEl.src = rawUrl;
-            if (aiEl) { aiEl.classList.remove('on'); aiEl.textContent = 'ORIG'; }
-            return;
-          }
           try { localStorage.setItem('om-ai-scale', String(mode)); } catch {}
-          if (!window.OMUpscale || !c.image) {
-            if (aiEl) aiEl.style.display = 'none';
+          if (!mode || !window.OMUpscale || !c.image) {
+            if (imgEl) imgEl.src = rawUrl;
+            if (aiEl) {
+              aiEl.style.display = '';
+              aiEl.classList.remove('on');
+              const nw = imgEl && imgEl.naturalWidth ? ` · ${imgEl.naturalWidth}px` : '';
+              aiEl.textContent = 'ORIG' + nw;
+            }
             return;
           }
-          if (aiEl) { aiEl.classList.remove('on'); aiEl.textContent = `✨ AI ${mode}×…`; }
-          requestAnimationFrame(() => {
+          if (aiEl) { aiEl.style.display = ''; aiEl.classList.remove('on'); aiEl.textContent = `✨ AI ${mode}×…`; }
+          setTimeout(() => {
             if (mySeq !== zoomSeq || runId !== aiRunId) return;
             window.OMUpscale.upscaleUrl(rawUrl, mode).then(res => {
               if (mySeq !== zoomSeq || runId !== aiRunId) return;
-              if (!res || !res.url) { if (aiEl) aiEl.style.display = 'none'; return; }
+              if (!res || !res.url) { if (aiEl) { aiEl.classList.remove('on'); aiEl.textContent = 'ORIG'; } return; }
               if (imgEl) imgEl.src = res.url;
               if (aiEl) {
                 aiEl.classList.add('on');
-                aiEl.textContent = res.factor > 1 ? `✨ AI ${res.factor}×` : '✨ AI HD';
+                const tag = res.factor > 1 ? `✨ AI ${res.factor}×` : '✨ AI HD';
+                aiEl.textContent = res.w ? `${tag} · ${res.w}px` : tag;
               }
-            }).catch(() => { if (aiEl && mySeq === zoomSeq && runId === aiRunId) aiEl.style.display = 'none'; });
-          });
+            }).catch(() => { if (aiEl && mySeq === zoomSeq && runId === aiRunId) { aiEl.classList.remove('on'); aiEl.textContent = 'ORIG'; } });
+          }, 55);
         };
-        // On-device WebGL2 CNN AI Upscale — strictly inside Collection Expanded Art (#dk-zoom) and nowhere else
-        applyAiMode(aiMode);
+        let isNativeHd = false;
+        const onImgReady = () => {
+          if (mySeq !== zoomSeq || !imgEl) return;
+          if (imgEl.naturalWidth >= 1000) {
+            isNativeHd = true;
+            if (aiEl) {
+              aiEl.style.display = '';
+              aiEl.classList.toggle('on', hdToggle);
+              aiEl.textContent = hdToggle ? `✨ 2K HD · ${imgEl.naturalWidth}px` : `THUMB · ${imgEl.naturalWidth}px`;
+            }
+          } else if (!isNativeHd) {
+            applyAiMode(aiMode);
+          } else if (aiEl && !hdToggle) {
+            aiEl.classList.remove('on');
+            aiEl.textContent = `THUMB · ${imgEl.naturalWidth}px`;
+          }
+        };
+        if (imgEl) {
+          imgEl.onload = onImgReady;
+          if (imgEl.complete && imgEl.naturalWidth > 0) onImgReady();
+        }
         if (aiEl) {
           const ORDER = [4, 8, 0, 2];
           aiEl.onclick = ev => {
             ev.stopPropagation();
-            const next = ORDER[(ORDER.indexOf(aiMode) + 1) % ORDER.length];
             haptic('tick');
+            if (isNativeHd) {
+              hdToggle = !hdToggle;
+              if (imgEl) imgEl.src = hdToggle ? rawUrl : thumbUrl;
+              aiEl.classList.toggle('on', hdToggle);
+              aiEl.textContent = hdToggle ? '✨ 2K HD' : 'THUMB · 384px';
+              return;
+            }
+            const next = ORDER[(ORDER.indexOf(aiMode) + 1) % ORDER.length];
             applyAiMode(next);
           };
         }
-        let sx0 = null, sy0 = null, swiped = false;
-        artEl.onpointerdown = ev => { sx0 = ev.clientX; sy0 = ev.clientY; swiped = false; };
-        artEl.onpointerup = ev => {
-          if (sx0 == null) return;
-          const dx = ev.clientX - sx0, dy = ev.clientY - sy0;
-          sx0 = sy0 = null;
-          if (Math.abs(dx) > 54 && Math.abs(dx) > Math.abs(dy) * 1.3) { swiped = true; stepZoom(dx < 0 ? 1 : -1); }
-          else if (dy > 72 && Math.abs(dy) > Math.abs(dx) * 1.4) { swiped = true; haptic('tap'); closeZoom(); }
+        // Rock-solid full-screen swipe (left = next, right = prev, down = close) + Unfolded Immersive Tap
+        z.ondragstart = ev => ev.preventDefault();
+        let sx0 = null, sy0 = null, st0 = 0, dragPid = null, dragAxis = null, didDrag = false;
+        let downOnArt = false, downOnBg = false;
+        z.onpointerdown = ev => {
+          const isImm = z.classList.contains('dz-immersive');
+          if (!isImm && ev.target.closest('button, .dz-ai, .dz-x, .dz-nav, .dz-stems, .dz-stem')) return;
+          // Record hit targets BEFORE setPointerCapture retargets pointerup's ev.target to z!
+          downOnArt = !!ev.target.closest('#dz-art');
+          downOnBg = (ev.target === z);
+          sx0 = ev.clientX; sy0 = ev.clientY; st0 = performance.now();
+          dragPid = ev.pointerId; dragAxis = null; didDrag = false;
+          try { z.setPointerCapture(ev.pointerId); } catch {}
         };
-        artEl.onclick = ev => { ev.stopPropagation(); if (swiped) { swiped = false; return; } haptic('tap'); toggleDeckPreview(c, artEl); };
-        z.querySelector('#dz-x').onclick = () => { haptic('tap'); closeZoom(); };
+        z.onpointermove = ev => {
+          if (sx0 == null || ev.pointerId !== dragPid) return;
+          const dx = ev.clientX - sx0, dy = ev.clientY - sy0;
+          if (!dragAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+            dragAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+          }
+          if (dragAxis === 'x' && cards.length > 1) {
+            didDrag = true;
+            artEl.style.transition = 'none';
+            artEl.style.transform = `translate3d(${(dx * 0.58).toFixed(1)}px,0,0)`;
+          } else if (dragAxis === 'y' && dy > 0) {
+            didDrag = true;
+            artEl.style.transition = 'none';
+            artEl.style.transform = `translate3d(0,${(dy * 0.42).toFixed(1)}px,0)`;
+          }
+        };
+        const finishDrag = ev => {
+          if (sx0 == null || ev.pointerId !== dragPid) return;
+          const dx = ev.clientX - sx0, dy = ev.clientY - sy0, dt = performance.now() - st0;
+          try { z.releasePointerCapture(ev.pointerId); } catch {}
+          sx0 = sy0 = dragPid = null;
+          artEl.style.transition = 'transform .18s cubic-bezier(.16,1,.3,1)';
+          artEl.style.transform = '';
+          if (dragAxis === 'x' && cards.length > 1 && (Math.abs(dx) > 36 || (Math.abs(dx) > 20 && dt < 280))) {
+            stepZoom(dx < 0 ? 1 : -1);
+            return;
+          }
+          if (dragAxis === 'y' && dy > 82 && Math.abs(dy) > Math.abs(dx) * 1.15) {
+            haptic('tap');
+            closeZoom();
+            return;
+          }
+          if (!didDrag && ev.type === 'pointerup') {
+            // Unfolded immersive mode: tapping anywhere while UI is hidden brings all UI back!
+            if (z.classList.contains('dz-immersive')) {
+              haptic('tap');
+              setImmersive(false);
+              return;
+            }
+            const onArt = downOnArt || document.body.classList.contains('fold-tall');
+            if (onArt) {
+              const wasPlaying = !!dkAudio && dkAudioCid === c.cid;
+              haptic('tap');
+              toggleDeckPreview(c, artEl);
+              if (!wasPlaying && c.type !== 'Fx' && document.body.classList.contains('fold-tall')) {
+                setImmersive(true);
+              }
+            } else if (downOnBg) {
+              closeZoom();
+            }
+          }
+        };
+        z.onpointerup = finishDrag;
+        z.onpointercancel = finishDrag;
+        z.onclick = null;
+        z.querySelector('#dz-x').onclick = ev => { ev.stopPropagation(); haptic('tap'); closeZoom(); };
         z.querySelector('#dz-prev').onclick = ev => { ev.stopPropagation(); stepZoom(-1); };
         z.querySelector('#dz-next').onclick = ev => { ev.stopPropagation(); stepZoom(1); };
-        z.onclick = ev => { if (ev.target === z) closeZoom(); };
+        z.querySelectorAll('.dz-stem').forEach(btn => {
+          btn.onclick = ev => {
+            ev.stopPropagation();
+            haptic('tap');
+            toggleDeckPreview(c, artEl, btn.dataset.part);
+          };
+        });
+        // Instant background pre-warm of all 4 Wild stems so tapping any stem starts immediately!
+        if (c.type === 'Wild' && c.cid) {
+          post('/api/cards/prewarm?cid=' + encodeURIComponent(c.cid), {}).catch(() => {});
+        }
       };
       drawZoom();
     };
@@ -3837,7 +4262,7 @@
             : Array.from({ length: Math.max(1, c.power || 1) }, () => '<i></i>').join('');
           const kStr = c.key && c.key !== 'None' ? (DK_KEYN[c.key] || c.key.replace('♭', 'b')) : '';
           return `<div class="dk-card${dkAudioCid === c.cid ? ' playing' : ''}" data-idx="${idx}" data-cid="${esc(c.cid)}" style="--dk-c:${col}88">
-            <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt=""><span class="dk-ptag"><i></i><i></i><i></i>PLAYING</span><div class="pips" style="--cc:${col}">${pips}</div></div>
+            <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt=""><span class="dk-ptag"><i></i><i></i><i></i>PLAYING</span><div class="pips" style="--cc:${col}">${pips}</div><button class="dk-exp" data-exp="${idx}" title="Full Screen Art">⛶</button></div>
             <div class="bar" style="background:${barBg}"></div>
             <div class="meta">
               <div class="nm">${esc(c.name)}</div>
@@ -3849,6 +4274,7 @@
       const grid = el.querySelector('#dk-grid');
       let lpTimer = null, didHold = false, px0 = 0, py0 = 0;
       grid.onpointerdown = ev => {
+        if (ev.target.closest('.dk-exp')) return;
         const cardEl = ev.target.closest('.dk-card'); if (!cardEl) return;
         didHold = false; px0 = ev.clientX; py0 = ev.clientY;
         clearTimeout(lpTimer);
@@ -3867,6 +4293,14 @@
       grid.onpointerup = grid.onpointercancel = () => { clearTimeout(lpTimer); lpTimer = null; };
       grid.oncontextmenu = ev => ev.preventDefault();
       grid.onclick = ev => {
+        const expBtn = ev.target.closest('.dk-exp');
+        if (expBtn) {
+          ev.stopPropagation();
+          haptic('tap');
+          uiSfx('card_inspect');
+          openCardZoom(cards, +expBtn.dataset.exp, cur);
+          return;
+        }
         if (didHold) { didHold = false; return; }
         const cardEl = ev.target.closest('.dk-card'); if (!cardEl) return;
         const c = cards[+cardEl.dataset.idx]; if (!c) return;
@@ -3913,38 +4347,38 @@
       #dc-layer{position:fixed;inset:0;z-index:8600;display:flex;align-items:flex-end;justify-content:center;font-family:var(--o-avenir,sans-serif);color:#fff}
       #dc-layer .dc-dim{position:fixed;inset:0;background:rgba(0,0,0,.72)}
       @keyframes dc-in{from{opacity:0;transform:translate3d(0,44px,0)}to{opacity:1;transform:translate3d(0,0,0)}}
-      #dc-layer .dc-panel{position:relative;z-index:1;width:min(1140px,98vw);height:92vh;background:var(--om-bg,#07070b);border:2px solid #ffffff26;border-bottom:0;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -12px 42px #000e;animation:dc-in .24s cubic-bezier(.16,1,.3,1) both}
-      #dc-layer .dc-top{display:flex;align-items:center;gap:12px;padding:12px 16px 10px;background:var(--om-bar,#0d0d13);border-bottom:1px solid #ffffff1a;flex:none}
-      #dc-layer .dc-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;flex:1;min-width:0}
-      #dc-layer .dc-slot{position:relative;height:54px;border-radius:12px;border:2px solid var(--sg1,#444);background:#0c0c12;overflow:hidden;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 8px;box-sizing:border-box}
+      #dc-layer .dc-panel{position:relative;z-index:1;width:min(1180px,98vw);height:92vh;background:var(--om-bg,#07070b);border:2px solid #ffffff26;border-bottom:0;border-radius:22px 22px 0 0;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 -12px 42px #000e;animation:dc-in .24s cubic-bezier(.16,1,.3,1) both}
+      #dc-layer .dc-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px 10px;background:var(--om-bar,#0d0d13);border-bottom:1px solid #ffffff1a;flex:none}
+      #dc-layer .dc-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;flex:1 1 480px;min-width:0}
+      #dc-layer .dc-slot{position:relative;height:56px;border-radius:12px;border:2px solid var(--sg1,#444);background:#0c0c12;overflow:hidden;cursor:pointer;display:flex;align-items:center;gap:8px;padding:4px 8px;box-sizing:border-box;min-width:0}
       #dc-layer .dc-slot:active{transform:scale(.96)}
       #dc-layer .dc-slot.on{border-color:#fff;box-shadow:0 0 0 2px var(--sg1,#fff);background:#171722}
-      #dc-layer .dc-slot .sth{width:40px;height:40px;border-radius:7px;object-fit:cover;background:#000;flex:none;border:1px solid #ffffff28}
-      #dc-layer .dc-slot .semp{width:40px;height:40px;border-radius:7px;border:2px dashed var(--sg1,#666);display:grid;place-items:center;font:800 14px/1 var(--o-din,sans-serif);color:var(--sg1,#888);flex:none}
+      #dc-layer .dc-slot .sth{width:42px;height:42px;border-radius:8px;object-fit:cover;background:#000;flex:none;border:1px solid #ffffff28}
+      #dc-layer .dc-slot .semp{width:42px;height:42px;border-radius:8px;border:2px dashed var(--sg1,#666);display:grid;place-items:center;font:800 14px/1 var(--o-din,sans-serif);color:var(--sg1,#888);flex:none}
       #dc-layer .dc-slot .stx{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px}
-      #dc-layer .dc-slot .stx b{font:800 11px/1.1 inherit;letter-spacing:.08em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #dc-layer .dc-slot .stx b{font:800 11.5px/1.15 inherit;letter-spacing:.05em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dc-layer .dc-slot .stx span{font:700 10px/1.1 inherit;color:#9a9ab0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      #dc-layer .dc-slot .sclr{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.85);color:#fff;font:800 12px/1 inherit;cursor:pointer;display:grid;place-items:center}
-      #dc-layer .dc-acts{display:flex;gap:8px;flex:none}
+      #dc-layer .dc-slot .sclr{position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;border:0;background:rgba(0,0,0,.86);color:#fff;font:800 12px/1 inherit;cursor:pointer;display:grid;place-items:center}
+      #dc-layer .dc-acts{display:flex;gap:8px;flex:none;margin-left:auto}
       #dc-layer .dc-btn{border:1px solid #ffffff38;background:#1c1c26;color:#fff;border-radius:999px;padding:10px 15px;font:800 12px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
       #dc-layer .dc-btn:active{transform:scale(.94)}
       #dc-layer .dc-btn.dm{border:2px solid transparent;background:linear-gradient(#14141d,#14141d) padding-box,${DK_WILD_GRAD} border-box}
       #dc-layer .dc-btn.pri{background:#fff;color:#000;border-color:#fff;padding:10px 20px}
       #dc-layer .dc-bar{display:flex;align-items:center;gap:10px;padding:9px 16px;background:#09090e;border-bottom:1px solid #ffffff16;flex:none;flex-wrap:wrap}
-      #dc-layer .dc-search{flex:1;min-width:160px;box-sizing:border-box;padding:9px 14px;border-radius:999px;border:1px solid #ffffff2e;background:#050508;color:#fff;font:600 13px/1.2 inherit;outline:none}
-      #dc-layer .dc-pack{padding:9px 12px;border-radius:999px;border:1px solid #ffffff2e;background:#0e0e16;color:#fff;font:700 12px/1.2 inherit;outline:none;max-width:190px}
-      #dc-layer .dc-types{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+      #dc-layer .dc-search{flex:1;min-width:160px;box-sizing:border-box;padding:10px 15px;border-radius:999px;border:1px solid #ffffff2e;background:#050508;color:#fff;font:600 13px/1.2 inherit;outline:none}
+      #dc-layer .dc-pack{padding:10px 13px;border-radius:999px;border:1px solid #ffffff2e;background:#0e0e16;color:#fff;font:700 12px/1.2 inherit;outline:none;max-width:200px}
+      #dc-layer .dc-types{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
       #dc-layer .dc-types::-webkit-scrollbar{display:none}
-      #dc-layer .dc-ty{padding:7px 13px;border-radius:999px;border:2px solid var(--tc,#ffffff2a);background:#12121a;color:#d6d6e2;font:800 11px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
+      #dc-layer .dc-ty{padding:8px 14px;border-radius:999px;border:2px solid var(--tc,#ffffff2a);background:#12121a;color:#d6d6e2;font:800 11px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
       #dc-layer .dc-ty.on{background:var(--tc,#fff);color:#000;border-color:var(--tc,#fff)}
       #dc-layer .dc-ty[data-dcty="WILD"].on{background:${DK_WILD_GRAD};color:#000;border-color:#fff}
-      #dc-layer .dc-grid{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 28px;display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:16px;align-content:start}
-      #dc-layer .dc-card{position:relative;background:#111118;border-radius:14px;overflow:hidden;border:2px solid #ffffff1e;cursor:pointer;display:block}
+      #dc-layer .dc-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 34px;display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;align-items:start}
+      #dc-layer .dc-card{position:relative;background:#111118;border-radius:16px;overflow:hidden;border:2px solid #ffffff22;cursor:pointer;display:flex;flex-direction:column;min-height:0;box-sizing:border-box}
       #dc-layer .dc-card:active{transform:scale(.96)}
-      #dc-layer .dc-card.live{border-color:var(--cc,#fff)}
+      #dc-layer .dc-card.live{border-color:var(--cc,#fff);box-shadow:0 0 18px -2px var(--cc,#fff)}
       #dc-layer .dc-card.prev{border-color:#fff100}
       #dc-layer .dc-card.pop{border-color:#fff}
-      #dc-layer .dc-card .im{position:relative;width:100%;padding-top:100%;background:#000;overflow:hidden}
+      #dc-layer .dc-card .im{position:relative;width:100%;aspect-ratio:1/1;background:#000;overflow:hidden;flex:none}
       #dc-layer .dc-card .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
       #dc-layer .dc-card .pips{position:absolute;top:8px;right:8px;display:flex;gap:3px;align-items:flex-end;background:rgba(0,0,0,.82);padding:4px 7px;border-radius:7px}
       #dc-layer .dc-card .pips i{width:4px;border-radius:1px;background:var(--cc,#fff)}
@@ -3952,24 +4386,23 @@
       #dc-layer .dc-card .pips i:nth-child(2){height:11px}
       #dc-layer .dc-card .pips i:nth-child(3){height:15px}
       #dc-layer .dc-card .pips b{font:800 10px/1 inherit;letter-spacing:.08em;color:#fff}
-      #dc-layer .dc-card .live-tag{position:absolute;left:8px;top:8px;background:#fff;color:#000;font:800 10px/1 inherit;letter-spacing:.1em;padding:4px 8px;border-radius:99px}
-      #dc-layer .dc-card .bar{height:5px;width:100%}
-      #dc-layer .dc-card .meta{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px}
+      #dc-layer .dc-card .live-tag{position:absolute;left:8px;top:8px;background:#fff;color:#000;font:900 10px/1 inherit;letter-spacing:.1em;padding:4px 9px;border-radius:99px;z-index:2}
+      #dc-layer .dc-card .bar{height:5px;width:100%;flex:none}
+      #dc-layer .dc-card .meta{padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;flex:none}
       #dc-layer .dc-card .nm{font:800 14px/1.2 inherit;color:#fff;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       #dc-layer .dc-card .ar{font:600 12.5px/1.2 inherit;color:#b2b2c6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dc-layer .dc-card .sub{font:700 10px/1.2 inherit;color:#7e7e94;letter-spacing:.08em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
       @media (max-height:500px){
         #dc-layer .dc-panel{height:98vh;width:100vw;border-radius:12px 12px 0 0}
-        #dc-layer .dc-top{padding:7px 12px;gap:8px}
+        #dc-layer .dc-top{padding:7px 12px;gap:8px;flex-wrap:nowrap}
         #dc-layer .dc-slot{height:44px;padding:3px 6px}
         #dc-layer .dc-slot .sth,#dc-layer .dc-slot .semp{width:34px;height:34px}
         #dc-layer .dc-bar{padding:6px 12px;gap:6px;flex-wrap:nowrap}
-        #dc-layer .dc-grid{grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 14px 18px;gap:14px}
-        #dc-layer .dc-card .im{padding-top:0;height:42vh}
-        #dc-layer .dc-card .im img{object-fit:contain}
+        #dc-layer .dc-grid{grid-template-columns:repeat(4,minmax(0,1fr));padding:10px 14px 18px;gap:12px}
       }
-      body.fold-tall #dc-layer .dc-dim{background:rgba(0,0,0,.38)}
-      body.fold-tall #dc-layer .dc-panel{width:100%;height:56vh;border-left:0;border-right:0;border-radius:24px 24px 0 0}`;
+      body.fold-tall #dc-layer .dc-dim{background:rgba(0,0,0,.46)}
+      body.fold-tall #dc-layer .dc-panel{width:100%;height:78vh;border-left:0;border-right:0;border-radius:28px 28px 0 0}
+      body.fold-tall #dc-layer .dc-grid{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:15px}`;
     document.head.appendChild(s);
   }
   function renderDcGrid(container) {
@@ -4043,8 +4476,12 @@
     }
     let el = document.getElementById('cs-layer');
     if (!el) { el = document.createElement('div'); el.id = 'cs-layer'; document.body.appendChild(el); }
-    let q = '', previewAudio = null, previewCid = null;
-    const stopPrev = () => { if (previewAudio) { try { previewAudio.pause(); } catch {} previewAudio = null; previewCid = null; } };
+    let q = '', previewAudio = null, previewCid = null, csPausedBoard = false;
+    const stopPrev = () => {
+      if (previewAudio) { try { previewAudio.pause(); previewAudio.src = ''; } catch {} previewAudio = null; previewCid = null; }
+      if (csPausedBoard) { csPausedBoard = false; if (!pauseOpen) post('/api/pause', { on: false }); }
+    };
+    window.__activeSearchStop = () => { stopPrev(); if (document.getElementById('cs-layer')) render(); };
     const render = () => {
       const all = dcCatalog || [];
       const terms = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -4078,9 +4515,10 @@
       if (previewCid === cid) { stopPrev(); render(); return; }
       stopPrev();
       previewCid = cid;
+      if (!pauseOpen && !csPausedBoard) { csPausedBoard = true; post('/api/pause', { on: true }); }
       previewAudio = new Audio('/api/cards/preview?cid=' + encodeURIComponent(cid));
       previewAudio.loop = true;
-      previewAudio.play().catch(() => {});
+      previewAudio.play().catch(() => { stopPrev(); render(); });
       render();
     };
     if (!dcCatalog) fetch('/api/cards').then(r => r.json()).then(d => { dcCatalog = d; if (document.getElementById('cs-layer')) render(); }).catch(() => {});
@@ -4881,7 +5319,8 @@
         }
         else if (act === 'slot') {
           const k = +b.dataset.k, c = (lastState.pads || [])[k]?.top;
-          if (c && (lastState.mode || {}).id === 'freestyle' && !window.__menu) { fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); }
+          const mid = (lastState.mode || {}).id;
+          if (c && (mid === 'freestyle' || mid === 'mixplay') && !window.__menu) { fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); }
         }
       };
     }
@@ -4957,6 +5396,25 @@
   fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; applyBgTheme(d); syncDigitalCardsUi(); syncTabletopUi(); }).catch(() => {});
 
   wire();
+  // Global stopper so leaving the app / locking screen immediately kills any Collection or Digital Card preview audio
+  window.__stopAllPreviews = () => {
+    try { if (window.__activeDeckStop) window.__activeDeckStop(); } catch {}
+    try { if (window.__activeSearchStop) window.__activeSearchStop(); } catch {}
+    try { stopDcPreview(); } catch {}
+  };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) window.__stopAllPreviews(); });
+  window.addEventListener('pagehide', () => window.__stopAllPreviews());
+  // Material 3 Expressive state-layer touch ripple from exact tap coordinates
+  document.addEventListener('pointerdown', ev => {
+    if (!document.body.classList.contains('ui-m3')) return;
+    if (!ev.target || !ev.target.closest('.mn-btn,.mn-play,.mn-mbtn,.o-icon,.f-chev,.bd-pill,.f-qpill,.st-row.link,.st-links span,.pz-m,.fi-btn,.col-tile,.mx-slide,.o-slot,.dk-card,.us-card')) return;
+    const r = document.createElement('span');
+    r.className = 'm3-rip';
+    r.style.left = ev.clientX + 'px';
+    r.style.top = ev.clientY + 'px';
+    document.body.appendChild(r);
+    setTimeout(() => r.remove(), 550);
+  }, { passive: true });
   vuLoop();
   bootSplash();
   post('/api/pause', { on: false });   // a freshly loaded table screen is never paused
@@ -4979,6 +5437,7 @@
     let ttEl = null, ttHash = null, ttRing = null, ttBeat = [], ttLed = [], ttSlot = [], ttSpA = [], ttSpB = [];
     let lastEgC = '', lastEgA = '', lastEgOn = false, lastBar = -2, lastBStep = -2;
     const lastBarF = Array.from({ length: 5 }, () => ['', '', '']);
+    const hopPos = [0, 0, 0, 0, 0], hopVel = [0, 0, 0, 0, 0], lastHopStr = ['', '', '', '', ''];
     const connect = () => {
       const es = new EventSource('/api/levels');
       es.onmessage = e => { try { const m = JSON.parse(e.data); Object.assign(S, m); S.at = performance.now(); } catch { } };
@@ -4990,13 +5449,13 @@
     function refreshCaches() {
       cDomVer = stageDomVer;
       slotCache = [...stage.querySelectorAll('.o-slot[data-pad]')].map(el => ({
-        el, k: +el.dataset.pad, wild: el.dataset.ty === 'Wild', bars: [...el.querySelectorAll('.vu i')]
+        el, k: +el.dataset.pad, wild: el.dataset.ty === 'Wild', hop: !!el.closest('#f-slots, #mv-slots'), bars: [...el.querySelectorAll('.vu i')]
       }));
       clashCache = [...stage.querySelectorAll('.c-col .c-slot')];
       tickCache = [...stage.querySelectorAll('#f-bar .f-time i')];
       barProgEl = document.getElementById('f-bar-prog');
       lastBar = -2;
-      for (let k = 0; k < 5; k++) { lastBarF[k][0] = lastBarF[k][1] = lastBarF[k][2] = ''; }
+      for (let k = 0; k < 5; k++) { lastBarF[k][0] = lastBarF[k][1] = lastBarF[k][2] = ''; lastHopStr[k] = ''; }
     }
     function frame(now) {
       const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -5020,6 +5479,15 @@
           }
           if (lastBarF[k][i] !== fStr) { lastBarF[k][i] = fStr; bars[i].style.setProperty('--f', fStr); }
         }
+        // Smooth spring-damped music hop on Freestyle & Mix Player card art boxes!
+        if (it.hop) {
+          const dragging = it.el.classList.contains('dragv');
+          const targetHop = (dragging || lv < 0.002) ? 0 : -Math.min(28, Math.pow(lv, 0.52) * 32);
+          hopVel[k] = (hopVel[k] + (targetHop - hopPos[k]) * 110 * dt) * Math.exp(-dt * 12);
+          hopPos[k] = Math.max(-32, Math.min(2, hopPos[k] + hopVel[k] * dt));
+          const hStr = (Math.abs(hopPos[k]) < 0.3 ? '0px' : hopPos[k].toFixed(1) + 'px');
+          if (lastHopStr[k] !== hStr) { lastHopStr[k] = hStr; it.el.style.setProperty('--hop', hStr); }
+        }
         if (it.wild && clock >= 0) {
           const [g1, g2] = GLOW[k], ph = clock % 2, idx = Math.floor(ph), fr = ph - idx;
           const t = 1 - (Math.cos(fr * Math.PI) + 1) / 2, a = idx ? g2 : g1, b = idx ? g1 : g2;
@@ -5027,6 +5495,10 @@
         }
       }
       const beatPulse = clock >= 0 ? Math.pow(1 - (clock % 1), 2.2) : 0;
+      if (!window.__neoAudio) window.__neoAudio = { shown, beatPulse: 0, bpm: 120, clock: -1 };
+      window.__neoAudio.beatPulse = beatPulse;
+      window.__neoAudio.bpm = S.bpm || 120;
+      window.__neoAudio.clock = clock;
       if (edgeGlowEl && recentPlaced && document.body.classList.contains('orig')) {
         let egCol = EDGE_COL[recentPlaced.card.type] || '#ffffff';
         if (recentPlaced.card.type === 'Wild') {
@@ -5035,7 +5507,7 @@
           egCol = mixHex(WILD_CYCLE[idx], WILD_CYCLE[(idx + 1) % 4], (1 - Math.cos(fr * Math.PI)) * 0.5);
         }
         const padEnergy = Math.min(1, Math.sqrt(Math.max(0, shown[recentPlaced.pad] || 0)));
-        const pulseA = Math.min(0.9, 0.24 + padEnergy * 0.42 + beatPulse * 0.24).toFixed(2);
+        const pulseA = Math.min(0.42, 0.08 + padEnergy * 0.20 + beatPulse * 0.14).toFixed(2);
         if (!lastEgOn) { edgeGlowEl.classList.add('on'); lastEgOn = true; }
         if (egCol !== lastEgC) { edgeGlowEl.style.setProperty('--eg-c', egCol); lastEgC = egCol; }
         if (pulseA !== lastEgA) { edgeGlowEl.style.setProperty('--eg-a', pulseA); lastEgA = pulseA; }
@@ -5118,7 +5590,17 @@
       if (window.__menu !== 'claim' && clOpenSent) { clOpenSent = false; post('/api/collection/claim', { open: false }); }   // left the screen: cards play again   // left the checker: cards play again
       syncDigitalCardsUi();
       syncTabletopUi();
-      document.body.classList.toggle('studio-open', !window.__menu && (state.mode || {}).id === 'freestyle' && !!(state.mix && state.mix.studioOpen));
+      if (window.OMScreensaver) window.OMScreensaver.onState(state);
+      const scrNow = window.__menu || '', midNow = (state.mode || {}).id || '';
+      const cl = document.body.classList;
+      cl.toggle('scr-collection', scrNow === 'decks');
+      cl.toggle('scr-main', scrNow === 'main');
+      cl.toggle('scr-modes', scrNow === 'modes');
+      cl.toggle('scr-cards', scrNow === 'cards');
+      cl.toggle('scr-mixes', scrNow === 'mixes');
+      cl.toggle('scr-settings', scrNow === 'settings');
+      cl.toggle('scr-free', !scrNow && midNow === 'freestyle');
+      cl.toggle('studio-open', !scrNow && midNow === 'freestyle' && !!(state.mix && state.mix.studioOpen));
       if (pendingCam && !window.__menu && stage._mode) { const dir = pendingCam; pendingCam = null; triggerCam(dir); }
       return r;
     },
@@ -5180,7 +5662,7 @@
         return true;
       }
       if (m.id === 'mixplay') {
-        if (stage._mode !== 'mixplay') { stage.innerHTML = ''; stage._mode = 'mixplay'; mxConfirm = false; }
+        if (stage._mode !== 'mixplay') { stage.innerHTML = ''; stage._mode = 'mixplay'; mxConfirm = false; fInfo = null; fSoloSlot = -1; }
         mixView(state, m); return true;
       }
       if (m.id === 'freestyle') {

@@ -15,32 +15,141 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
+  const BICUBIC_GLSL = `
+vec4 omCubicW(float v) {
+  vec4 n = vec4(1.0, 2.0, 3.0, 4.0) - v;
+  vec4 s = n * n * n;
+  float x = s.x;
+  float y = s.y - 4.0 * s.x;
+  float z = s.z - 4.0 * s.y + 6.0 * s.x;
+  float w = 6.0 - x - y - z;
+  return vec4(x, y, z, w) * (1.0 / 6.0);
+}
+vec4 omCatmullRom(sampler2D tex, vec2 uv, vec2 texSize, vec2 pt) {
+  vec2 tc = uv * texSize - 0.5;
+  vec2 f = fract(tc);
+  vec2 base = (floor(tc) + 0.5) * pt;
+  vec2 f2 = f * f;
+  vec2 f3 = f2 * f;
+  vec4 wx = vec4(
+    -0.5*f3.x + f2.x - 0.5*f.x,
+     1.5*f3.x - 2.5*f2.x + 1.0,
+    -1.5*f3.x + 2.0*f2.x + 0.5*f.x,
+     0.5*f3.x - 0.5*f2.x
+  );
+  vec4 wy = vec4(
+    -0.5*f3.y + f2.y - 0.5*f.y,
+     1.5*f3.y - 2.5*f2.y + 1.0,
+    -1.5*f3.y + 2.0*f2.y + 0.5*f.y,
+     0.5*f3.y - 0.5*f2.y
+  );
+  vec4 col = vec4(0.0);
+  for (int j = -1; j <= 2; j++) {
+    vec4 row = vec4(0.0);
+    for (int i = -1; i <= 2; i++) {
+      row += texture(tex, base + vec2(float(i), float(j)) * pt) * wx[i + 1];
+    }
+    col += row * wy[j + 1];
+  }
+  return clamp(col, 0.0, 1.0);
+}`;
+
+  // Pure-RGBA8 WebGL2 edge-directed bicubic super-resolution (used for final scale steps or when float FBOs are unsupported)
+  const EDGESR_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform vec2 u_size;
+uniform vec2 u_pt;
+in vec2 v_uv;
+out vec4 fragColor;
+${BICUBIC_GLSL}
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+void main() {
+  vec3 base = omCatmullRom(u_src, v_uv, u_size, u_pt).rgb;
+  // Directional edge-tightening & dark-line thinning (illustration clarity)
+  vec3 tl = texture(u_src, v_uv + vec2(-u_pt.x, -u_pt.y)).rgb;
+  vec3 tc = texture(u_src, v_uv + vec2( 0.0,    -u_pt.y)).rgb;
+  vec3 tr = texture(u_src, v_uv + vec2( u_pt.x, -u_pt.y)).rgb;
+  vec3 ml = texture(u_src, v_uv + vec2(-u_pt.x,  0.0   )).rgb;
+  vec3 mr = texture(u_src, v_uv + vec2( u_pt.x,  0.0   )).rgb;
+  vec3 bl = texture(u_src, v_uv + vec2(-u_pt.x,  u_pt.y)).rgb;
+  vec3 bc = texture(u_src, v_uv + vec2( 0.0,     u_pt.y)).rgb;
+  vec3 br = texture(u_src, v_uv + vec2( u_pt.x,  u_pt.y)).rgb;
+
+  float gx = luma(tr + 2.0*mr + br) - luma(tl + 2.0*ml + bl);
+  float gy = luma(bl + 2.0*bc + br) - luma(tl + 2.0*tc + tr);
+  float grad = length(vec2(gx, gy));
+
+  vec3 mn = min(base, min(min(min(tc, bc), min(ml, mr)), min(min(tl, tr), min(bl, br))));
+  vec3 mx = max(base, max(max(max(tc, bc), max(ml, mr)), max(max(tl, tr), max(bl, br))));
+  vec3 avg = (tc + bc + ml + mr) * 0.25;
+  // Push edge pixels cleanly toward high-contrast side without overshoot/ringing
+  vec3 detail = (base - avg) * (0.55 + clamp(grad * 1.1, 0.0, 0.9));
+  vec3 sharp = clamp(base + detail, mn, mx);
+  fragColor = vec4(sharp, 1.0);
+}`;
+
+  // Final Illustration Super-Resolution Finish: Anti-Ringing Dual-Radius CAS + Line Clarity + Subtle Vibrance
   const BLIT_FS = `#version 300 es
 precision highp float;
 uniform sampler2D u_src;
 uniform vec2 u_pt;
+uniform float u_strength;
 in vec2 v_uv;
 out vec4 fragColor;
+float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
   vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
-  // Subtle Contrast-Adaptive Sharpening (CAS) finish after Anime4K-v4 4x CNN
-  vec3 c = texture(u_src, uv).rgb;
-  vec3 n = texture(u_src, uv + vec2(0.0, -u_pt.y)).rgb;
-  vec3 s = texture(u_src, uv + vec2(0.0,  u_pt.y)).rgb;
-  vec3 w = texture(u_src, uv + vec2(-u_pt.x, 0.0)).rgb;
-  vec3 e = texture(u_src, uv + vec2( u_pt.x, 0.0)).rgb;
+  vec3 c  = texture(u_src, uv).rgb;
+  vec3 n  = texture(u_src, uv + vec2(0.0, -u_pt.y)).rgb;
+  vec3 s  = texture(u_src, uv + vec2(0.0,  u_pt.y)).rgb;
+  vec3 w  = texture(u_src, uv + vec2(-u_pt.x, 0.0)).rgb;
+  vec3 e  = texture(u_src, uv + vec2( u_pt.x, 0.0)).rgb;
+  vec3 nw = texture(u_src, uv + vec2(-u_pt.x, -u_pt.y)).rgb;
+  vec3 ne = texture(u_src, uv + vec2( u_pt.x, -u_pt.y)).rgb;
+  vec3 sw = texture(u_src, uv + vec2(-u_pt.x,  u_pt.y)).rgb;
+  vec3 se = texture(u_src, uv + vec2( u_pt.x,  u_pt.y)).rgb;
+
+  // 1) Wide-radius micro-contrast (2px ring) for crisp illustration pop
+  vec3 n2 = texture(u_src, uv + vec2(0.0, -u_pt.y * 2.2)).rgb;
+  vec3 s2 = texture(u_src, uv + vec2(0.0,  u_pt.y * 2.2)).rgb;
+  vec3 w2 = texture(u_src, uv + vec2(-u_pt.x * 2.2, 0.0)).rgb;
+  vec3 e2 = texture(u_src, uv + vec2( u_pt.x * 2.2, 0.0)).rgb;
+  vec3 blur2 = (n + s + w + e + n2 + s2 + w2 + e2) * 0.125;
+
+  // 2) Fine-radius FidelityFX-style Contrast-Adaptive Sharpening (CAS)
   vec3 mn = min(c, min(min(n, s), min(w, e)));
   vec3 mx = max(c, max(max(n, s), max(w, e)));
+  vec3 mn2 = min(mn, min(min(nw, ne), min(sw, se)));
+  vec3 mx2 = max(mx, max(max(nw, ne), max(sw, se)));
+  mn = (mn + mn2) * 0.5;
+  mx = (mx + mx2) * 0.5;
+
   vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0);
-  vec3 wgt = -0.14 * sqrt(amp);
-  vec3 outRgb = (c + wgt * (n + s + w + e)) / (1.0 + 4.0 * wgt);
+  vec3 wgt = (-0.42 * u_strength) * sqrt(amp);
+  vec3 cas = (c + wgt * (n + s + w + e)) / (1.0 + 4.0 * wgt);
+
+  // 3) Add clamped local clarity + crisp dark-ink line definition (zero white-halo overshoot)
+  float lc = luma(c);
+  float lavg = luma(blur2);
+  float inkBoost = clamp((lavg - lc) * 0.35 * u_strength, 0.0, 0.14);
+  vec3 outRgb = cas + (c - blur2) * (0.24 * u_strength) - vec3(inkBoost);
+  outRgb = clamp(outRgb, mn2 * 0.94, min(vec3(1.0), mx2 * 1.03));
+
+  // 4) Gentle adaptive vibrance so remastered DropMix artwork pops without clipping
+  float y = luma(outRgb);
+  float sat = max(outRgb.r, max(outRgb.g, outRgb.b)) - min(outRgb.r, min(outRgb.g, outRgb.b));
+  float vib = 1.0 + (0.08 * u_strength) * (1.0 - sat);
+  outRgb = mix(vec3(y), outRgb, vib);
+
   fragColor = vec4(clamp(outRgb, 0.0, 1.0), 1.0);
 }`;
 
-  let gl = null, canvas = null, vao = null, blitProg = null;
+  let gl = null, canvas = null, vao = null, blitProg = null, edgeSrProg = null;
   let restoreProgs = null, upscaleProgs = null, initFailed = false;
+  let floatMode = null; // { internal: gl.RGBA16F|gl.RGBA32F, type: gl.HALF_FLOAT|gl.FLOAT } or null (RGBA8 fallback)
   const cache = new Map();
-  const MAX_CACHE = 10;
+  const MAX_CACHE = 24;
 
   function compileShader(type, src) {
     const sh = gl.createShader(type);
@@ -81,6 +190,17 @@ void main() {
         `#define ${b}_texOff(o) texture(u_${b}, v_uv + (o) * ${b}_pt)`
       );
     }
+    // Upgrade 2x Depth-to-Space pass: replace soft bilinear MAIN_tex with crisp 16-tap Catmull-Rom bicubic
+    // and boost the learned Anime4K high-frequency detail residual by 1.55x so edges & lines genuinely pop!
+    let code = pass.code;
+    let extra = '';
+    if (pass.scale === 2 && code.includes('MAIN_tex(MAIN_pos)')) {
+      extra = BICUBIC_GLSL;
+      code = code.replace(
+        'return vec4(c0, c1, c2, c3) + MAIN_tex(MAIN_pos);',
+        'vec4 base = omCatmullRom(u_MAIN, MAIN_pos, MAIN_size, MAIN_pt);\n    return vec4(c0, c1, c2, c3) * 1.55 + base;'
+      );
+    }
     const clampOut = pass.save === 'MAIN'
       ? 'vec4 r = hook(); fragColor = vec4(clamp(r.rgb, 0.0, 1.0), 1.0);'
       : 'fragColor = hook();';
@@ -89,8 +209,29 @@ precision highp float;
 in vec2 v_uv;
 out vec4 fragColor;
 ${decls.join('\n')}
-${pass.code}
+${extra}
+${code}
 void main() { ${clampOut} }`;
+  }
+
+  function probeFloatTarget(internal, type) {
+    try {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, internal, 4, 4, 0, gl.RGBA, type, null);
+      const fbo = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.deleteFramebuffer(fbo);
+      gl.deleteTexture(tex);
+      return ok;
+    } catch {
+      return false;
+    }
   }
 
   function initGl() {
@@ -100,30 +241,39 @@ void main() { ${clampOut} }`;
       canvas = document.createElement('canvas');
       gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
       if (!gl) throw new Error('WebGL2 unavailable');
-      const extF = gl.getExtension('EXT_color_buffer_float');
-      const extHF = gl.getExtension('EXT_color_buffer_half_float');
-      if (!extF && !extHF) throw new Error('Float render targets unavailable');
+      gl.getExtension('EXT_color_buffer_float');
+      gl.getExtension('EXT_color_buffer_half_float');
+      if (probeFloatTarget(gl.RGBA16F, gl.HALF_FLOAT)) {
+        floatMode = { internal: gl.RGBA16F, type: gl.HALF_FLOAT };
+      } else if (probeFloatTarget(gl.RGBA32F, gl.FLOAT)) {
+        floatMode = { internal: gl.RGBA32F, type: gl.FLOAT };
+      } else {
+        floatMode = null; // Fall back cleanly to RGBA8 Edge-Directed Bicubic SR shader!
+      }
       vao = gl.createVertexArray();
       const vs = compileShader(gl.VERTEX_SHADER, VS_SRC);
       blitProg = linkProgram(vs, BLIT_FS);
-      const compileSet = passes => passes.map(p => {
-        const prog = linkProgram(vs, buildPassFs(p));
-        const locs = {};
-        for (const b of p.binds) {
-          locs[b] = {
-            tex: gl.getUniformLocation(prog, 'u_' + b),
-            size: gl.getUniformLocation(prog, b + '_size'),
-            pt: gl.getUniformLocation(prog, b + '_pt'),
-          };
-        }
-        return { desc: p.desc, binds: p.binds, save: p.save, scale: p.scale, prog, locs };
-      });
-      restoreProgs = compileSet(RESTORE_PASSES);
-      upscaleProgs = compileSet(UPSCALE_PASSES);
+      edgeSrProg = linkProgram(vs, EDGESR_FS);
+      if (floatMode) {
+        const compileSet = passes => passes.map(p => {
+          const prog = linkProgram(vs, buildPassFs(p));
+          const locs = {};
+          for (const b of p.binds) {
+            locs[b] = {
+              tex: gl.getUniformLocation(prog, 'u_' + b),
+              size: gl.getUniformLocation(prog, b + '_size'),
+              pt: gl.getUniformLocation(prog, b + '_pt'),
+            };
+          }
+          return { desc: p.desc, binds: p.binds, save: p.save, scale: p.scale, prog, locs };
+        });
+        restoreProgs = compileSet(RESTORE_PASSES);
+        upscaleProgs = compileSet(UPSCALE_PASSES);
+      }
       gl.deleteShader(vs);
       return true;
     } catch (err) {
-      console.warn('OMUpscale init failed:', err);
+      console.warn('OMUpscale WebGL2 init failed, using Canvas2D fallback:', err);
       initFailed = true;
       gl = null;
       return false;
@@ -137,7 +287,7 @@ void main() { ${clampOut} }`;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isFloat ? gl.NEAREST : gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, isFloat ? gl.NEAREST : gl.LINEAR);
-    if (isFloat) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    if (isFloat && floatMode) gl.texImage2D(gl.TEXTURE_2D, 0, floatMode.internal, w, h, 0, gl.RGBA, floatMode.type, null);
     else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
@@ -184,6 +334,20 @@ void main() { ${clampOut} }`;
     return curMain;
   }
 
+  function runEdgeSrStep(srcTarget, outW, outH) {
+    const dst = createTexFbo(outW, outH, false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fbo);
+    gl.viewport(0, 0, outW, outH);
+    gl.useProgram(edgeSrProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTarget.tex);
+    gl.uniform1i(gl.getUniformLocation(edgeSrProg, 'u_src'), 0);
+    gl.uniform2f(gl.getUniformLocation(edgeSrProg, 'u_size'), srcTarget.w, srcTarget.h);
+    gl.uniform2f(gl.getUniformLocation(edgeSrProg, 'u_pt'), 1.0 / srcTarget.w, 1.0 / srcTarget.h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    return dst;
+  }
+
   function loadImage(url) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -192,6 +356,51 @@ void main() { ${clampOut} }`;
       img.onerror = reject;
       img.src = url;
     });
+  }
+
+  async function canvasToUrl(cnv) {
+    const tryBlob = (mime, q) => new Promise(res => {
+      try { cnv.toBlob(b => res(b), mime, q); } catch { res(null); }
+    });
+    let blob = await tryBlob('image/webp', 0.94);
+    if (!blob) blob = await tryBlob('image/png');
+    if (blob) return { url: URL.createObjectURL(blob), revoke: true };
+    return { url: cnv.toDataURL('image/png'), revoke: false };
+  }
+
+  // Pure CPU Canvas2D fallback if WebGL2 is unavailable: high-quality step upscale + unsharp mask
+  async function upscaleCanvas2d(img, sw, sh, wantScale) {
+    const maxDim = 2048;
+    const scale = Math.min(wantScale, Math.max(1, Math.floor(maxDim / Math.max(sw, sh))));
+    const tw = Math.min(maxDim, sw * scale), th = Math.min(maxDim, sh * scale);
+    const cnv = document.createElement('canvas');
+    cnv.width = tw; cnv.height = th;
+    const ctx = cnv.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, tw, th);
+    // Crisp 3x3 unsharp kernel on ImageData
+    try {
+      const id = ctx.getImageData(0, 0, tw, th);
+      const src = new Uint8ClampedArray(id.data);
+      const dst = id.data;
+      const amt = 0.72;
+      for (let y = 1; y < th - 1; y++) {
+        const row = y * tw;
+        for (let x = 1; x < tw - 1; x++) {
+          const i = (row + x) * 4;
+          for (let c = 0; c < 3; c++) {
+            const center = src[i + c];
+            const avg = (src[i - 4 + c] + src[i + 4 + c] + src[i - tw * 4 + c] + src[i + tw * 4 + c]) * 0.25;
+            const v = center + (center - avg) * amt;
+            dst[i + c] = v < 0 ? 0 : v > 255 ? 255 : v;
+          }
+        }
+      }
+      ctx.putImageData(id, 0, 0);
+    } catch {}
+    const out = await canvasToUrl(cnv);
+    return { url: out.url, revoke: out.revoke, w: tw, h: th, srcW: sw, srcH: sh, factor: Math.max(1, Math.round(tw / sw)), engine: 'CPU' };
   }
 
   async function upscaleUrl(url, targetScale) {
@@ -204,58 +413,101 @@ void main() { ${clampOut} }`;
       cache.set(cacheKey, hit);
       return hit;
     }
-    if (!initGl()) return null;
     const img = await loadImage(url);
     const sw = img.naturalWidth || img.width;
     const sh = img.naturalHeight || img.height;
     if (!sw || !sh) return null;
 
-    const maxTex = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096);
-    const passesNeeded = wantScale === 8 ? 3 : wantScale === 2 ? 1 : 2;
     const t0 = performance.now();
-    gl.bindVertexArray(vao);
-    const srcTarget = createTexFbo(sw, sh, false);
-    gl.bindTexture(gl.TEXTURE_2D, srcTarget.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    let result = null;
 
-    // 1) Anime4K-v4 Restore CNN (removes JPEG artifacts & reconstructs clean illustration lines)
-    let stage = runPassSet(restoreProgs, srcTarget);
-    destroyTarget(srcTarget);
+    if (!initGl()) {
+      result = await upscaleCanvas2d(img, sw, sh, wantScale);
+      result.ms = Math.round(performance.now() - t0);
+    } else {
+      try {
+        const maxTex = Math.min(3072, gl.getParameter(gl.MAX_TEXTURE_SIZE) || 2048);
+        const maxCnnDim = Math.min(2048, maxTex); // Keeps mobile GPU VRAM safe & fast!
+        const targetW = Math.min(maxTex, sw * wantScale);
+        const targetH = Math.min(maxTex, sh * wantScale);
 
-    // 2) Run 1 (2x), 2 (4x), or 3 (8x) passes of Anime4K-v4 Upscale 2x CNN within GPU texture limits
-    let factor = 1;
-    for (let i = 0; i < passesNeeded; i++) {
-      if (stage.w * 2 > maxTex || stage.h * 2 > maxTex) break;
-      const up = runPassSet(upscaleProgs, stage);
-      destroyTarget(stage);
-      stage = up;
-      factor *= 2;
+        gl.bindVertexArray(vao);
+        const srcTarget = createTexFbo(sw, sh, false);
+        gl.bindTexture(gl.TEXTURE_2D, srcTarget.tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+
+        let stage = srcTarget;
+        let usedCnn = false;
+
+        if (floatMode && restoreProgs && upscaleProgs) {
+          // 1) Anime4K-v4 Restore CNN (strips compression artifacts & sharpens illustration lines)
+          const restored = runPassSet(restoreProgs, stage);
+          destroyTarget(stage);
+          stage = restored;
+          usedCnn = true;
+
+          // 2) Run 2x Anime4K CNN + Catmull-Rom passes safely up to maxCnnDim
+          while (stage.w * 2 <= targetW && stage.h * 2 <= targetH && stage.w * 2 <= maxCnnDim && stage.h * 2 <= maxCnnDim) {
+            const up = runPassSet(upscaleProgs, stage);
+            destroyTarget(stage);
+            stage = up;
+          }
+        }
+
+        // 3) Finish any remaining scale step (or all steps on non-float GPUs) with Edge-Directed Bicubic SR
+        while (stage.w < targetW || stage.h < targetH) {
+          const nextW = Math.min(targetW, stage.w * 2);
+          const nextH = Math.min(targetH, stage.h * 2);
+          const up = runEdgeSrStep(stage, nextW, nextH);
+          destroyTarget(stage);
+          stage = up;
+        }
+        // Even if already at max resolution, run 1 edge-SR clarity pass when CNN didn't run
+        if (!usedCnn && stage === srcTarget) {
+          const up = runEdgeSrStep(stage, stage.w, stage.h);
+          destroyTarget(stage);
+          stage = up;
+        }
+
+        // 4) Final anti-ringing Dual-Radius CAS + Line Clarity + Vibrance blit
+        canvas.width = stage.w;
+        canvas.height = stage.h;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, stage.w, stage.h);
+        gl.useProgram(blitProg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, stage.tex);
+        gl.uniform1i(gl.getUniformLocation(blitProg, 'u_src'), 0);
+        gl.uniform2f(gl.getUniformLocation(blitProg, 'u_pt'), 1.0 / stage.w, 1.0 / stage.h);
+        // Stronger finish for 4x/8x so the jump over ORIG is unmistakable without artifacts
+        gl.uniform1f(gl.getUniformLocation(blitProg, 'u_strength'), wantScale >= 4 ? 1.15 : 0.95);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.flush();
+        destroyTarget(stage);
+
+        const out = await canvasToUrl(canvas);
+        const factor = Math.max(1, Math.round(canvas.width / sw));
+        result = {
+          url: out.url, revoke: out.revoke,
+          w: canvas.width, h: canvas.height, srcW: sw, srcH: sh,
+          factor, engine: usedCnn ? 'CNN' : 'SR',
+          ms: Math.round(performance.now() - t0)
+        };
+      } catch (err) {
+        console.warn('OMUpscale GPU pass failed, falling back to CPU:', err);
+        result = await upscaleCanvas2d(img, sw, sh, wantScale);
+        result.ms = Math.round(performance.now() - t0);
+      }
     }
 
-    canvas.width = stage.w;
-    canvas.height = stage.h;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, stage.w, stage.h);
-    gl.useProgram(blitProg);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, stage.tex);
-    gl.uniform1i(gl.getUniformLocation(blitProg, 'u_src'), 0);
-    gl.uniform2f(gl.getUniformLocation(blitProg, 'u_pt'), 1.0 / stage.w, 1.0 / stage.h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.finish();
-    destroyTarget(stage);
-
-    const blob = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.94));
-    if (!blob) return null;
-    const outUrl = URL.createObjectURL(blob);
-    const result = { url: outUrl, w: canvas.width, h: canvas.height, factor, ms: Math.round(performance.now() - t0) };
-    console.log('OMUpscale:', sw + 'x' + sh, '->', result.w + 'x' + result.h, '(' + factor + 'x in ' + result.ms + 'ms)');
+    if (!result || !result.url) return null;
+    console.log('OMUpscale [' + result.engine + ']:', sw + 'x' + sh, '->', result.w + 'x' + result.h, '(' + result.factor + 'x in ' + result.ms + 'ms)');
     cache.set(cacheKey, result);
     if (cache.size > MAX_CACHE) {
       const firstKey = cache.keys().next().value;
       const old = cache.get(firstKey);
-      if (old && old.url) URL.revokeObjectURL(old.url);
+      if (old && old.url && old.revoke) URL.revokeObjectURL(old.url);
       cache.delete(firstKey);
     }
     return result;

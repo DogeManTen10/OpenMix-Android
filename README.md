@@ -1,11 +1,11 @@
 <div align="center">
   <img src="docs/assets/icon-default.png" alt="OpenMix" width="100" />
-  <h1>OpenMix for Android, Foldables, Wear OS &amp; Google TV</h1>
-  <p><strong>An unofficial, 100% local fan suite that brings physical DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Google TV, and Wi-Fi browsers.</strong></p>
+  <h1>OpenMix for Windows PC, Android, Foldables, Wear OS &amp; Google TV</h1>
+  <p><strong>An unofficial, 100% local fan suite that brings physical DropMix boards and cards back to life on Windows PC, Android, Foldables, Wear OS watches, Google TV, and Wi-Fi browsers.</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Foldables%20%7C%20Wear%20OS%20%7C%20Google%20TV-00BFF3?style=for-the-badge" alt="Platforms" />
-    <img src="https://img.shields.io/badge/.NET-9.0%20Android-A855F7?style=for-the-badge" alt=".NET 9 Android" />
+    <img src="https://img.shields.io/badge/Platform-Windows%20PC%20%7C%20Android%20%7C%20Foldables%20%7C%20Wear%20OS%20%7C%20Google%20TV-00BFF3?style=for-the-badge" alt="Platforms" />
+    <img src="https://img.shields.io/badge/.NET-9.0%20PC%20%26%20Android-A855F7?style=for-the-badge" alt=".NET 9 PC & Android" />
     <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="GPL-3.0" />
   </p>
 
@@ -21,6 +21,22 @@
 ---
 
 ## Screenshots
+
+### Windows PC (`OpenMix.Host`)
+<p align="center">
+  <img src="docs/assets/pc-freestyle.jpg" alt="OpenMix PC Freestyle 5-Card Live Stage" width="97%" />
+</p>
+<p align="center">
+  <img src="docs/assets/pc-wild-stems.jpg" alt="OpenMix PC Wild Card 2K HD View with 4-Channel Solo Stem Mixer" width="48%" />
+  <img src="docs/assets/pc-visualizer.jpg" alt="OpenMix PC Gallery Showcase Visualizer Screensaver" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/assets/pc-collection.jpg" alt="OpenMix PC Collection with Upscaled 512x512 HD Pack Icons" width="48%" />
+  <img src="docs/assets/pc-themes.jpg" alt="OpenMix PC 6 Curated UI Themes Picker" width="48%" />
+</p>
+<p align="center">
+  <img src="docs/assets/pc-settings.jpg" alt="OpenMix PC Settings with F11 Fullscreen and Live Windows App Icon Switcher" width="64%" />
+</p>
 
 ### Android — Folded (Pixel 11 Pro Fold)
 <p align="center">
@@ -77,8 +93,15 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
 - **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
 - **Seamless Phone ↔ Google TV Audio Handoff** — when Google TV connects in Companion Mode, a 1-tap **`📺 TV AUDIO` / `📱 PHONE AUDIO`** pill appears right on the Freestyle top bar, menus, and Settings to hand off audio mid-song on the exact same beat (automatically playing the official OG card on TV if a custom physical card is on the board).
-- **Personalization** — 16 switchable app icons, Material You / custom background theming, adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
-- **Classic DropMix Mode** — toggle in Mobile or Google TV **Settings** to hide extra modes and keep only the original 4 DropMix modes (**Freestyle**, **Puzzle**, **Party**, and **Clash**).
+- **Personalization & 6 Curated UI Themes** — Starts in **Classic DropMix** by default, with 5 additional switchable UI themes (**OpenMix Neo**, **Material 3 Expressive** with live Material You wallpaper colors, **HyperDeck OS** full layout overhaul, **Solar Flare**, and **Vaporwave 1984**), 10 curated app icons, audio-reactive visualizer screensaver (with Unfolded-exclusive **Edge-to-Edge Art** mode), Wild card 4-channel solo stem mixer (`Lead`, `Loop`, `Beat`, `Bass`), adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
+- **Classic DropMix Mode** — toggle in PC, Mobile, or Google TV **Settings** to hide extra modes and keep only the original 4 DropMix modes (**Freestyle**, **Puzzle**, **Party**, and **Clash**).
+
+### 4. OpenMix PC (`src/OpenMix.Host`)
+Everything built for Android — ported cleanly back to a native **Windows 10/11 desktop app** (Photino WebView2 + Windows Bluetooth LE board + NAudio playback + LAN Wi-Fi phone host):
+- **All 6 UI Themes & Classic DropMix Default** — launches in **Classic DropMix** on fresh installs, with live switching to **OpenMix Neo**, **Material 3 Expressive**, **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**.
+- **Native Windows Controls** — press **`F11`** (or click **Fullscreen** in Settings) for instant native fullscreen, and change the live Windows title-bar & taskbar icon on the fly across **10 curated icons** right from Settings.
+- **4-Channel Wild Card Solo Stem Console** — inspect any Wild card in the Collection to view its exact 4 instruments (`Lead`, `Loop`, `Beat`, `Bass`) with instant background pre-warming and 1-click isolated single-stem playback.
+- **Audio-Reactive Visualizer Screensaver & 440 Digital Cards** — full desktop visualizer (`Gallery Showcase`, `Spectrum Stage`, `Immersive Pulse`), optional local HD art (`card_hd/` for Collection zoom & Visualizer, `hd_icons/` for crisp 512×512 Collection pack icons), live Freestyle Studio FX pads & key/tempo controls, and seamless Wi-Fi browser multiplayer.
 
 ### 2. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
@@ -115,6 +138,9 @@ A hybrid **Standalone + Seamless Phone Companion** living-room TV app for Google
 Requires **.NET 9 SDK** with the `android` workload (`dotnet workload install android`).
 
 ```powershell
+# Build & Publish OpenMix PC (Windows 10/11 self-contained desktop app)
+dotnet publish src/OpenMix.Host/OpenMix.Host.csproj -c Release -r win-x64 --self-contained true -o dist/OpenMix-PC
+
 # Build OpenMix Android (Phone & Foldable)
 dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Debug
 

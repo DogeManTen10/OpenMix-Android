@@ -1,0 +1,400 @@
+/* ============================================================================
+   SOLAR FLARE — Volcanic Obsidian & Total Solar Eclipse Theme (Remake)
+   Replaces the old Hi-Fi vinyl theme with a crisp cosmic-eclipse aesthetic:
+     - Jet-black obsidian glass, blazing plasma gold (#FFD000), molten magma (#FF4D00),
+       and ultraviolet eclipse halo (#B429FF)
+     - Angular diamond-cut deck bezels, corona-ring PLAY centerpiece, flame VU tubes
+     - 100% Zero-Flicker Android WebView GPU compositing
+   Scoped strictly to body.ui-solar.
+   ============================================================================ */
+
+@keyframes flare-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes flare-spin-r { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes flare-float { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -10px, 0); } }
+@keyframes flare-pulse { 0%, 100% { opacity: .62; } 50% { opacity: 1; } }
+
+/* ---- 1. Stage Backdrop (Live #neo-fx-canvas draws the Total Solar Eclipse) ---- */
+body.ui-solar #ostage-wrap {
+  background: #06030a !important;
+}
+body.ui-solar #ostage-wrap::before,
+body.ui-solar #ostage-wrap::after {
+  display: none !important;
+}
+body.ui-solar #ostage-wrap.crowd::before {
+  display: block !important;
+  inset: 0;
+  background: url('/ui/crowd_lit_center') center 40% / cover;
+  filter: brightness(.24) contrast(1.25) hue-rotate(-25deg) saturate(1.6);
+  opacity: .46;
+}
+
+/* ---- 2. Obsidian Corona Top Bar ---- */
+body.ui-solar .o-topbar {
+  left: 36px !important;
+  right: 36px !important;
+  top: 14px !important;
+  height: 106px !important;
+  border-radius: 16px 36px 16px 36px;
+  background: linear-gradient(180deg, #170a1c 0%, #09040e 100%) !important;
+  border: 2.5px solid #FF6A00 !important;
+  box-shadow:
+    0 16px 44px rgba(0, 0, 0, 0.85),
+    0 0 30px -6px rgba(255, 110, 0, 0.45),
+    inset 0 2px 0 rgba(255, 224, 130, 0.25);
+  font-weight: 900;
+  letter-spacing: .30em;
+  color: #FFF8E6;
+  text-shadow: 0 0 22px rgba(255, 174, 0, 0.72), 0 3px 10px #000;
+  overflow: hidden;
+}
+body.ui-solar.fold-tall #ostage > div > .o-topbar,
+body.ui-solar.fold-tall #ostage > .o-topbar {
+  top: calc(16px - var(--pad-y, 0px)) !important;
+}
+body.ui-solar .o-topbar .l { left: 34px !important; height: 106px !important; gap: 20px; }
+body.ui-solar .o-topbar .r { right: 26px !important; height: 106px !important; gap: 14px; }
+body.ui-solar .o-topbar::after {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #B429FF 0%, #FF2E63 26%, #FF6A00 56%, #FFD000 80%, #FFF7C2 100%);
+  pointer-events: none;
+}
+body.ui-solar .o-icon {
+  background: linear-gradient(145deg, #FFF7C2 0%, #FFD000 55%, #FF6A00 100%) !important;
+  border: 3px solid #FFF7D6;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.7), 0 0 20px rgba(255, 140, 0, 0.55);
+}
+body.ui-solar .bd-pill {
+  background: linear-gradient(135deg, #210c24, #140714) !important;
+  border: 2px solid #FF8A00 !important;
+  color: #FFF6DC !important;
+}
+
+/* ---- 3. Obsidian Solar-Corona Card Slots (No Vinyl — Pure Plasma Energy Rims) ---- */
+body.ui-solar .o-slot {
+  position: relative;
+  isolation: isolate;
+  border-radius: 22px;
+  transition: transform .22s cubic-bezier(.16, 1, .3, 1);
+}
+body.ui-solar #f-slots .o-slot:nth-child(1),
+body.ui-solar #mv-slots .o-slot:nth-child(1) { transform: translate3d(0, 14px, 0); }
+body.ui-solar #f-slots .o-slot:nth-child(2),
+body.ui-solar #mv-slots .o-slot:nth-child(2) { transform: translate3d(0, 4px, 0); }
+body.ui-solar #f-slots .o-slot:nth-child(3),
+body.ui-solar #mv-slots .o-slot:nth-child(3) { transform: translate3d(0, -12px, 0) scale(1.04); z-index: 2; }
+body.ui-solar #f-slots .o-slot:nth-child(4),
+body.ui-solar #mv-slots .o-slot:nth-child(4) { transform: translate3d(0, 4px, 0); }
+body.ui-solar #f-slots .o-slot:nth-child(5),
+body.ui-solar #mv-slots .o-slot:nth-child(5) { transform: translate3d(0, 14px, 0); }
+body.ui-solar .o-slot:active { transform: translate3d(0, 8px, 0) scale(0.95) !important; }
+
+body.ui-solar .o-slot:not([data-pad]) {
+  background: linear-gradient(160deg, rgba(28, 12, 34, 0.88), rgba(8, 4, 14, 0.96));
+  border: 3px solid rgba(255, 130, 30, 0.34);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.78), inset 0 0 38px -12px rgba(255, 110, 0, 0.42);
+  box-sizing: border-box;
+}
+body.ui-solar .o-slot:not([data-pad]) .frame {
+  opacity: .9;
+  animation: flare-pulse 2.6s ease-in-out infinite;
+  filter: drop-shadow(0 0 14px var(--g1)) !important;
+}
+
+/* Glowing Eclipse Corona Arc peeking above every active card */
+body.ui-solar .o-slot[data-pad]::before {
+  content: "";
+  position: absolute;
+  left: 16%; right: 16%; top: -15%;
+  height: 36%;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  background: radial-gradient(ellipse at 50% 100%, #06030a 0 56%, #FFD000 60%, #FF5500 76%, transparent 94%);
+  opacity: .92;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Molten Plasma Lightbar under every active card */
+body.ui-solar .o-slot[data-pad]::after {
+  content: "";
+  position: absolute;
+  left: 8%; right: 8%; bottom: -24px;
+  height: 9px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #B429FF 15%, #FF4D00 45%, #FFD000 68%, transparent);
+  box-shadow: 0 0 22px #FF6A00;
+  pointer-events: none;
+  z-index: 2;
+}
+
+body.ui-solar .o-slot .art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 22px !important;
+  border: 5px solid var(--c, #FF8A00);
+  box-shadow:
+    0 24px 54px rgba(0, 0, 0, 0.9),
+    0 0 36px -4px var(--c, #FF6A00),
+    inset 0 0 0 2px rgba(255, 240, 190, 0.40);
+  background: #06030a;
+  box-sizing: border-box;
+}
+body.ui-solar .o-slot .art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 17px;
+  background: linear-gradient(135deg, rgba(255, 232, 160, 0.20) 0%, transparent 34%, rgba(180, 41, 255, 0.14) 100%);
+}
+body.ui-solar .o-slot[data-ty="Wild"] .art {
+  border: 6px solid transparent !important;
+  background:
+    linear-gradient(#06030a, #06030a) padding-box,
+    linear-gradient(135deg, #FFF7C2 0%, #FFD000 28%, #FF4D00 62%, #B429FF 100%) border-box !important;
+}
+
+/* Flame-Spectrum Plasma VU Bars */
+body.ui-solar .o-slot .vu {
+  z-index: 2;
+  left: 20px; right: 20px;
+  gap: 12px;
+  margin-bottom: 36px;
+  filter: none !important;
+}
+body.ui-solar .o-slot .vu i {
+  clip-path: none !important;
+  border-radius: 8px 8px 3px 3px;
+  background: rgba(20, 8, 28, 0.80);
+  border: 2px solid rgba(255, 168, 50, 0.28);
+  box-sizing: border-box;
+  align-self: flex-end;
+}
+body.ui-solar .o-slot .vu i:nth-child(1) { height: 60%; }
+body.ui-solar .o-slot .vu i:nth-child(2) { height: 82%; }
+body.ui-solar .o-slot .vu i:nth-child(3) { height: 100%; }
+body.ui-solar .o-slot .vu i.on {
+  border-color: #FFD000;
+  background:
+    repeating-linear-gradient(to top, transparent 0 11px, rgba(8, 3, 14, 0.56) 11px 15px),
+    linear-gradient(
+      to top,
+      #B429FF 0%,
+      #FF4D00 max(0%, calc(var(--f, 1) * 65%)),
+      #FFD000 max(0%, calc(var(--f, 1) * 90%)),
+      #FFFBE6 calc(var(--f, 1) * 100%),
+      rgba(20, 8, 28, 0.24) calc(var(--f, 1) * 100%)
+    ) !important;
+  box-shadow: 0 0 18px rgba(255, 110, 0, 0.65);
+}
+
+body.ui-solar .f-ticker { text-shadow: 0 4px 20px #000; letter-spacing: .12em; }
+body.ui-solar .f-ticker b { color: #FFF8E6; text-shadow: 0 0 22px rgba(255, 150, 0, 0.72), 0 4px 14px #000; }
+body.ui-solar .f-ticker span { color: #FFBD73; }
+
+/* ---- 4. Bottom Eclipse Console ---- */
+body.ui-solar .f-bar,
+body.ui-solar .o-bottombar {
+  left: 36px !important;
+  right: 36px !important;
+  padding: 0 !important;
+  bottom: 14px !important;
+  border-radius: 34px 14px 34px 14px;
+  background: linear-gradient(180deg, #170a1c 0%, #08030c 100%) !important;
+  border: 2.5px solid #FF6A00 !important;
+  box-shadow: 0 -14px 44px rgba(0, 0, 0, 0.86), 0 0 32px -6px rgba(255, 106, 0, 0.36);
+}
+body.ui-solar.fold-tall .o-bottombar,
+body.ui-solar.fold-tall .f-bar { bottom: calc(16px - var(--pad-y, 0px)) !important; }
+body.ui-solar .f-row { left: 0 !important; right: 0 !important; }
+body.ui-solar .f-bar-prog { left: 0 !important; right: 0 !important; height: 8px !important; background: rgba(255, 180, 70, 0.12) !important; }
+body.ui-solar .f-bar-prog i { background: linear-gradient(90deg, #B429FF, #FF2E63, #FF6A00, #FFD000) !important; }
+
+body.ui-solar #f-bpm-lbl,
+body.ui-solar #f-key-lbl {
+  display: inline-flex; align-items: center; justify-content: center; justify-self: center;
+  padding: 10px 30px; border-radius: 16px;
+  background: #0a0412; border: 2px solid #FFD000;
+  font-family: var(--o-din, sans-serif); font-weight: 900; color: #FFF8E6;
+  text-shadow: 0 0 14px rgba(255, 208, 0, 0.7);
+}
+body.ui-solar #f-key-lbl { border-color: #B429FF; text-shadow: 0 0 14px rgba(180, 41, 255, 0.75); }
+
+body.ui-solar .f-chev,
+body.ui-solar .o-bottombar .chev {
+  width: 84px !important; height: 84px !important;
+  background: linear-gradient(135deg, #FFF7C2 0%, #FFD000 45%, #FF4D00 100%) !important;
+  color: #0b0410 !important;
+  border: 4px solid #FFF8E6;
+  box-shadow: 0 0 28px rgba(255, 110, 0, 0.72) !important;
+}
+body.ui-solar .f-track::before { height: 14px !important; border-radius: 99px !important; background: linear-gradient(90deg, #B429FF, #FF4D00, #FFD000) !important; }
+body.ui-solar .f-track b { width: 28px !important; height: 58px !important; margin: -29px 0 0 -14px !important; border-radius: 99px !important; background: #FFF8E6 !important; box-shadow: 0 0 22px #FFD000 !important; }
+body.ui-solar .f-qpill { border-color: #FFD000 !important; background: rgba(255, 110, 0, 0.24) !important; color: #FFF8E6 !important; }
+
+/* ---- 5. Card Inspector ---- */
+body.ui-solar .f-info {
+  background-image: linear-gradient(155deg, #190b20, #08030c), linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00, #B429FF) !important;
+  background-origin: border-box !important; background-clip: padding-box, border-box !important;
+  border: 4px solid transparent !important; border-radius: 30px !important;
+  box-shadow: 0 34px 96px rgba(0, 0, 0, 0.94), 0 0 56px -6px rgba(255, 110, 0, 0.42) !important;
+}
+body.ui-solar .f-info .art { border-radius: 20px !important; border: 4px solid #FFD000; }
+
+/* ---- 6. MAIN MENU — Total Solar Eclipse Centerpiece & Obsidian Monoliths ---- */
+body.ui-solar .mn-main-wrap .mn-btn,
+body.ui-solar .mn-cards-wrap .mn-btn {
+  background: linear-gradient(165deg, #1a0b22 0%, #09040e 100%);
+  border: 3px solid rgba(255, 128, 0, 0.56);
+  border-radius: 34px 14px 34px 14px;
+  box-shadow: 0 26px 66px rgba(0, 0, 0, 0.86), 0 0 42px -10px rgba(255, 100, 0, 0.44), inset 0 2px 0 rgba(255, 232, 160, 0.22);
+  box-sizing: border-box; justify-content: center; padding: 0 0 84px 0; overflow: hidden;
+}
+body.ui-solar .mn-main-wrap .mn-btn::before,
+body.ui-solar .mn-cards-wrap .mn-btn::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 11px;
+  background: linear-gradient(90deg, #B429FF, #FF4D00, #FFD000); pointer-events: none;
+}
+body.ui-solar .mn-main-wrap .mn-btn { top: 252px !important; width: 405px !important; height: 452px !important; }
+body.ui-solar .mn-main-wrap .mn-btn[data-to="cards"] { left: 195px !important; border-color: #FFD000; }
+body.ui-solar .mn-main-wrap .mn-btn[data-to="cards"] .ic { width: 235px !important; height: 235px !important; background: linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00) !important; }
+body.ui-solar .mn-main-wrap .mn-btn[data-to="mixes"] { left: 1320px !important; border-color: #B429FF; }
+body.ui-solar .mn-main-wrap .mn-btn[data-to="mixes"] .ic { width: 225px !important; height: 225px !important; background: linear-gradient(135deg, #FFD000, #FF2E63, #B429FF) !important; }
+body.ui-solar .mn-main-wrap .mn-btn .lb {
+  top: auto !important; bottom: 28px !important; left: 0 !important; right: 0 !important;
+  font-size: 46px !important; font-weight: 900; letter-spacing: .24em; color: #FFF8E6; text-shadow: 0 4px 16px #000;
+}
+
+/* Eclipse Corona Hero PLAY Card */
+body.ui-solar .mn-play {
+  left: 718px !important; top: 208px !important; width: 484px !important; height: 528px !important;
+  border-radius: 44px;
+  background:
+    radial-gradient(circle at 50% 39%, rgba(255, 120, 0, 0.28) 0%, rgba(180, 41, 255, 0.16) 46%, transparent 72%) padding-box,
+    linear-gradient(165deg, #1b0a24 0%, #07030c 100%) padding-box,
+    linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00, #B429FF) border-box;
+  border: 5px solid transparent;
+  box-shadow: 0 34px 86px rgba(0, 0, 0, 0.90), 0 0 74px -8px rgba(255, 110, 0, 0.62);
+  will-change: transform; animation: flare-float 4.4s ease-in-out infinite; overflow: hidden;
+}
+body.ui-solar .mn-play img { display: none !important; }
+
+/* Spinning Sunburst Corona Rays */
+body.ui-solar .mn-play::before {
+  content: "";
+  position: absolute; left: 50%; top: 206px; width: 332px; height: 332px; margin: -166px 0 0 -166px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #FFD000 0deg 10deg, #FF4D00 10deg 18deg, transparent 18deg 30deg);
+  -webkit-mask: radial-gradient(circle, transparent 48%, #000 50% 78%, transparent 100%);
+  mask: radial-gradient(circle, transparent 48%, #000 50% 78%, transparent 100%);
+  will-change: transform; animation: flare-spin 12s linear infinite; pointer-events: none;
+}
+/* Dark Eclipsed Obsidian Core with Blazing Rim */
+body.ui-solar .mn-play::after {
+  content: "";
+  position: absolute; left: 50%; top: 206px; width: 178px; height: 178px; margin: -89px 0 0 -89px; border-radius: 50%;
+  background: radial-gradient(circle, #0b0412 0 74%, #260d34 100%);
+  border: 5px solid #FFD000;
+  box-shadow: 0 0 34px #FF6A00, inset 0 0 24px rgba(180, 41, 255, 0.55);
+  pointer-events: none;
+}
+/* White-Hot Play Glyph inside Eclipsed Core */
+body.ui-solar .mn-play .card {
+  position: absolute !important; inset: auto !important; left: 50% !important; top: 206px !important;
+  width: 84px !important; height: 92px !important; margin: -46px 0 0 -33px !important; z-index: 3;
+  -webkit-mask: none !important; mask: none !important;
+  clip-path: polygon(10% 4%, 96% 50%, 10% 96%, 24% 50%);
+  background: linear-gradient(135deg, #FFFFFF, #FFD000, #FF6A00) !important;
+}
+body.ui-solar .mn-play .lb {
+  top: auto !important; bottom: 46px !important; left: 0 !important; right: 0 !important;
+  font-size: 62px !important; font-weight: 900 !important; letter-spacing: .28em !important;
+  color: #FFF8E6; text-shadow: 0 0 26px rgba(255, 140, 0, 0.85), 0 4px 16px #000;
+}
+body.ui-solar .mn-play .lb::after {
+  content: "SOLAR FLARE";
+  display: block; margin-top: 8px; font-size: 20px; font-weight: 800; letter-spacing: .42em; color: #FFD000;
+}
+
+/* Cards Hub */
+body.ui-solar .mn-cards-wrap .mn-btn { top: 245px !important; width: 405px !important; height: 458px !important; padding: 0 0 118px 0; }
+body.ui-solar .mn-cards-wrap .mn-btn[data-to="deckbuilder"] { left: 220px !important; }
+body.ui-solar .mn-cards-wrap .mn-btn[data-to="decks"] { left: 758px !important; transform: translate3d(0, -16px, 0) scale(1.03); border-color: #FFD000; }
+body.ui-solar .mn-cards-wrap .mn-btn[data-to="claim"] { left: 1295px !important; border-color: #B429FF; }
+body.ui-solar .mn-cards-wrap .mn-btn .ic { width: 222px !important; height: 222px !important; background: linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00) !important; }
+body.ui-solar .mn-cards-wrap .mn-btn .lb { top: auto !important; bottom: 28px !important; left: 16px !important; right: 16px !important; font-size: 38px !important; line-height: 1.15 !important; font-weight: 900; color: #FFF8E6; white-space: normal; }
+
+/* Mode Select */
+body.ui-solar .mn-modes-grid .mn-mbtn {
+  background: linear-gradient(165deg, #190a22 0%, #08030c 100%) !important;
+  border: 3px solid #FF6A00 !important;
+  border-radius: 28px 12px 28px 12px !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.84), 0 0 36px -10px rgba(255, 106, 0, 0.45) !important;
+  box-sizing: border-box; overflow: hidden;
+}
+body.ui-solar .mn-modes-grid .mn-mbtn::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 11px;
+  background: linear-gradient(90deg, #B429FF, #FF4D00, #FFD000);
+}
+body.ui-solar .mn-modes-grid .mn-mbtn .ic { background: linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00) !important; transform: scale(0.76) translateY(8px); }
+body.ui-solar .mn-modes-grid .mn-mbtn .lb { font-weight: 900 !important; letter-spacing: .16em !important; color: #FFF8E6; text-shadow: 0 0 16px rgba(255, 140, 0, 0.65); }
+
+/* Settings, Mixes, Collection (Clean Black!), Pause & Modals */
+body.ui-solar .st-col {
+  background: linear-gradient(165deg, #180a20 0%, #08030d 100%);
+  border: 2px solid rgba(255, 130, 0, 0.46); border-radius: 26px; padding: 10px 28px;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.80); box-sizing: border-box;
+}
+body.ui-solar .st-row { border-bottom: 1.5px solid rgba(255, 200, 110, 0.14) !important; font-weight: 800; color: #FFF8E6; }
+body.ui-solar .st-row:last-child { border-bottom: 0 !important; }
+body.ui-solar .st-row.link .rt { color: #FFD000; font-weight: 800; }
+body.ui-solar .st-sl .tr { height: 14px !important; border-radius: 99px !important; background: rgba(255, 190, 90, 0.16) !important; }
+body.ui-solar .st-sl .fl { height: 14px !important; border-radius: 99px !important; background: linear-gradient(90deg, #B429FF, #FF4D00, #FFD000) !important; }
+body.ui-solar .st-sl .hd { width: 36px !important; height: 36px !important; margin-left: -18px !important; border-radius: 50% !important; background: #FFF8E6 !important; box-shadow: 0 0 20px #FFD000 !important; }
+body.ui-solar .st-links span { border-radius: 999px !important; border: 2px solid rgba(255, 160, 60, 0.34) !important; background: #14081c !important; color: #FFE8C4 !important; }
+body.ui-solar .st-links span.st-on { border-color: #FFD000 !important; background: linear-gradient(135deg, rgba(255, 110, 0, 0.34), rgba(180, 41, 255, 0.30)) !important; color: #FFF8E6 !important; }
+
+body.ui-solar .mx-row { border-bottom: 0 !important; margin-bottom: 20px; border-radius: 24px; }
+body.ui-solar .mx-slide {
+  background: linear-gradient(135deg, #190a22 0%, #09040e 100%) !important;
+  border: 2px solid rgba(255, 128, 0, 0.42); border-left: 8px solid #FFD000;
+  border-radius: 24px; padding: 0 24px; box-sizing: border-box; box-shadow: 0 14px 38px rgba(0, 0, 0, 0.72);
+}
+body.ui-solar .mx-th img, body.ui-solar .mx-th i { border-radius: 14px !important; }
+body.ui-solar .mx-tx b { color: #FFF8E6; }
+body.ui-solar .mx-tx span { color: #D7A8FF; }
+
+body.ui-solar .col-stats { background: #120818 !important; border: 2px solid rgba(255, 130, 0, 0.48) !important; border-radius: 24px !important; }
+body.ui-solar .col-grp h3 { background: linear-gradient(90deg, #FFD000, #FF4D00, #B429FF); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+body.ui-solar .pz .bg { background: linear-gradient(160deg, #180a20 0%, #08030c 100%) !important; border-radius: 30px; }
+body.ui-solar .pz .frame { border-radius: 34px; background: linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00, #B429FF) !important; }
+body.ui-solar .pz-m { border-color: rgba(255, 160, 60, 0.32) !important; background: #16091e !important; color: #FFE8C4 !important; }
+body.ui-solar .pz-m.on { background: linear-gradient(135deg, #FFD000, #FF4D00) !important; border-color: #FFF8E6 !important; color: #0a0410 !important; }
+
+html body.ui-solar.scr-collection #ostage-wrap { background: linear-gradient(180deg, #190922 0%, #08030d 100%) !important; }
+body.ui-solar #dk-layer { background: linear-gradient(180deg, #190922 0%, #08030d 100%) !important; }
+body.ui-solar #dk-layer .dk-hd { background: #13081a !important; border-bottom: 2px solid rgba(255, 130, 0, 0.46) !important; }
+body.ui-solar #dk-layer .dk-card { background: #13081a !important; border-radius: 16px !important; border: 2px solid rgba(255, 160, 60, 0.24) !important; }
+body.ui-solar #dc-layer .dc-panel {
+  background: linear-gradient(180deg, #180922 0%, #07030c 100%) !important;
+  border-color: #FF6A00 !important;
+  border-top: 4px solid #FFD000 !important;
+  border-radius: 26px 26px 0 0 !important;
+}
+body.ui-solar #dc-layer .dc-top { background: #160920 !important; border-bottom: 2px solid rgba(255, 130, 0, 0.36) !important; }
+body.ui-solar #dc-layer .dc-bar { background: #0e0516 !important; border-bottom: 1px solid rgba(255, 130, 0, 0.24) !important; }
+body.ui-solar #dc-layer .dc-slot.on { border-color: #FFD000 !important; box-shadow: 0 0 18px rgba(255, 110, 0, 0.55) !important; background: #261030 !important; }
+body.ui-solar #dc-layer .dc-btn.pri { background: linear-gradient(135deg, #FFF7C2, #FFD000, #FF4D00) !important; color: #0b0410 !important; border: 0 !important; }
+body.ui-solar #dc-layer .dc-card {
+  background: linear-gradient(160deg, #1d0c28 0%, #0a0410 100%) !important;
+  border-radius: 18px 8px 18px 8px !important;
+  border: 2px solid rgba(255, 140, 0, 0.34) !important;
+}
+body.ui-solar #dc-layer .dc-card.live { border-color: #FFD000 !important; box-shadow: 0 0 22px -2px #FF6A00 !important; }
+body.ui-solar #dc-layer .dc-card .live-tag { background: #FFD000 !important; color: #0b0410 !important; }
+body.ui-solar #om-toast { background: #190a22 !important; border-color: #FFD000 !important; color: #FFF8E6 !important; }
+body.ui-solar #dc-fab { background: #1b0b24 !important; border-color: #FFD000 !important; color: #FFF8E6 !important; }

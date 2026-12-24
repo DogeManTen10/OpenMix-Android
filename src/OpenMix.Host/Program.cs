@@ -39,7 +39,8 @@ catch (System.Net.Sockets.SocketException)
 }
 string cardsCsv = Path.Combine(root, "data", "cards.csv");
 // Card images imported for the cards the user owns (OpenMix.Importer.CardAssets)
-string thumbDir = Path.Combine(root, "cardassets", "card_thumb");   // 384px JPEG (phones)
+string hdDir = Path.Combine(root, "cardassets", "card_hd");         // 2048px AI HD (Collection zoom & Screensaver ONLY)
+string thumbDir = Path.Combine(root, "cardassets", "card_thumb");   // 384px JPEG (default everywhere else)
 string pngDir = Path.Combine(root, "cardassets", "card_png");       // full 1024px PNG
 string audioDir = Path.Combine(root, "audio_unpacked");
 
@@ -436,17 +437,43 @@ void RememberPref(string mode, string key, string value)
     try { File.WriteAllText(prefsFile, JsonSerializer.Serialize(modePrefs)); } catch { }
 }
 
+bool classicDropMixMode = false;
 app.MapPost("/api/mode", (ModeRequest req) =>
 {
     string modeName = (req.Mode ?? "freestyle").ToLowerInvariant();
+    if (classicDropMixMode && modeName is "overdrive" or "showdown" or "mixgrid")
+        modeName = "freestyle";
     var o = new Dictionary<string, string>(modePrefs.TryGetValue(modeName, out var saved) ? saved : new Dictionary<string, string>());
     foreach (var kv in req.Options ?? new Dictionary<string, string>()) o[kv.Key] = kv.Value;
     o["leaderboard"] = lanesBoard; o["lanesData"] = lanesData; o["partyData"] = partyData; o["mixgridData"] = Path.Combine(root, "data", "mixgrid");
+    o["overdriveBoard"] = Path.Combine(root, "data", "overdrive_leaderboard.json");
+    o["showdownBoard"] = Path.Combine(root, "data", "showdown_leaderboard.json");
     var r = table.SetMode(modeName, o);
     if (r.Ok && walkthrough.Active) walkthrough.Skip();         // leaving Freestyle ends the introduction
     return r.Ok ? Results.Ok() : Results.BadRequest(new { error = r.Error });
 });
-// Freestyle studio panel: tempo, key (circle of fifths), mode, per-slot volume
+// Freestyle studio panel: tempo, key (circle of fifths), mode, per-slot volume, live FX pads
+var liveFxIds = new List<int>();
+var liveFxLock = new object();
+void ApplyLiveFxPad(string? fx)
+{
+    if (mix == null) return;
+    lock (liveFxLock)
+    {
+        foreach (var id in liveFxIds) mix.RemoveSlotEffect(id);
+        liveFxIds.Clear();
+        SlotFxParams? p = (fx ?? "").ToLowerInvariant() switch
+        {
+            "filter" => new SlotFxParams(LowPass: (620, 1.9)),
+            "crush"  => new SlotFxParams(Crush: (6, 8, 0.85)),
+            "echo"   => new SlotFxParams(Delay: (0.75, 0.82, 0.56, 0.52)),
+            "wah"    => new SlotFxParams(Wah: (260, 2600, 1.4, 2.8, 2.0, 0.5)),
+            _        => null,
+        };
+        if (p != null)
+            for (int s = 0; s < 5; s++) liveFxIds.Add(mix.AddSlotEffect(s, p));
+    }
+}
 app.MapPost("/api/studio", (StudioRequest req) =>
 {
     if (director == null) return Results.BadRequest(new { error = "Audio is off." });
@@ -455,53 +482,447 @@ app.MapPost("/api/studio", (StudioRequest req) =>
     {
         case "open": director.SetStudioOpen(req.Value is null || req.Value > 0); break;
         case "tempo": director.SetTempo(req.Value ?? 120); break;
-        case "tempoStep": director.SetTempo((mix?.PlayBpm ?? 120) + (req.Value ?? 1)); break;
+        case "tempoStep": director.SetTempo(director.Master.Tempo + (req.Value ?? 1)); break;
         case "key": director.StepKey((int)(req.Value ?? 1)); break;
         case "mode": director.ToggleMode(); break;
-        case "volume": director.SetSlotVolume(req.Slot ?? 0, req.Value ?? 0.8); break;
+        case "transition": director.RandomTransition(); break;
+        case "fxpad": ApplyLiveFxPad(req.Fx); break;
+        case "volume":
+            if (req.Part is int pt and >= 0 and <= 1)
+                director.SetSlotPartVolume(req.Slot ?? 0, pt, req.Value ?? 0.683);
+            else
+                director.SetSlotVolume(req.Slot ?? 0, req.Value ?? 0.683);
+            break;
         default: return Results.BadRequest(new { error = "Unknown studio action." });
     }
     table.Touch();
     return Results.Ok();
 });
 
-// Settings: music and effects volume, saved in data/settings.json
+// Settings: music, effects, UI themes, Classic DropMix mode, Digital Cards, EQ, saved in data/settings.json
 string settingsFile = Path.Combine(root, "data", "settings.json");
 double musicVol = 1, fxVol = 1, crowdVol = 1; bool reminders = true; string language = "en";
+bool digitalCards = true; string bgColor = "#000000"; bool bgUseM3 = false;
+double cardBoxScale = 1.0; int cardBoxHeight = 333;
+double vocalBoostDb = 2.0, bassBoostDb = 0.0;
+string uiStyle = "classic";
+string appIcon = "default";
+var pcAppIcons = new (string Id, string Name)[]
+{
+    ("default",        "Classic Dark"),
+    ("classic_dm",     "Classic DropMix"),
+    ("og_white",       "OG White"),
+    ("wild_prism",     "Wild Prism"),
+    ("holo_chrome",    "Holo Foil"),
+    ("neo_reactor",    "Neo Reactor"),
+    ("crimson_carbon", "Carbon Fury"),
+    ("solar_sun",      "Solar Sun"),
+    ("vapor_grid",     "Vapor Grid"),
+    ("retro_cassette", "Tape Deck"),
+};
+string activeIcoPath = Path.Combine(root, "data", "active_icon.ico");
+Photino.NET.PhotinoWindow? mainWindow = null;
+bool isFullScreen = false;
+void ApplyWindowsAppIcon(string iconId)
+{
+    var hit = pcAppIcons.FirstOrDefault(x => string.Equals(x.Id, iconId, StringComparison.OrdinalIgnoreCase));
+    string resolvedId = hit.Id ?? "default";
+    appIcon = resolvedId;
+    try
+    {
+        var pngPath = Path.Combine(ContentPaths.WebRoot(), "wwwroot", "icons", resolvedId + ".png");
+        if (!File.Exists(pngPath)) pngPath = Path.Combine(AppContext.BaseDirectory, "wwwroot", "icons", resolvedId + ".png");
+        if (File.Exists(pngPath))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(activeIcoPath)!);
+            WinIcon.WriteIcoFromPng(pngPath, activeIcoPath);
+            if (mainWindow is { } mw)
+                mw.Invoke(() => { try { mw.SetIconFile(activeIcoPath); WinIcon.ApplyToHwnd(mw.WindowHandle, activeIcoPath); } catch { } });
+        }
+    }
+    catch (Exception ex) { Console.WriteLine($"icon switch failed: {ex.Message}"); }
+}
+static string NormalizeUiStyle(string? raw) => (raw ?? "").Trim().ToLowerInvariant() switch
+{
+    "neo" => "neo",
+    "m3" => "m3",
+    "hyper" => "hyper",
+    "solar" or "hifi" => "solar",
+    "vapor" => "vapor",
+    _ => "classic",
+};
 try
 {
     if (File.Exists(settingsFile))
     {
         using var sd = JsonDocument.Parse(File.ReadAllText(settingsFile));
-        if (sd.RootElement.TryGetProperty("music", out var mv)) musicVol = Math.Clamp(mv.GetDouble(), 0, 1);
-        if (sd.RootElement.TryGetProperty("effects", out var ev)) fxVol = Math.Clamp(ev.GetDouble(), 0, 1);
-        if (sd.RootElement.TryGetProperty("crowd", out var cv)) crowdVol = Math.Clamp(cv.GetDouble(), 0, 1);
-        if (sd.RootElement.TryGetProperty("reminders", out var rv)) reminders = rv.GetBoolean();
-        if (sd.RootElement.TryGetProperty("language", out var lv)) language = lv.GetString() ?? "en";
+        var sr = sd.RootElement;
+        if (sr.TryGetProperty("music", out var mv)) musicVol = Math.Clamp(mv.GetDouble(), 0, 1);
+        if (sr.TryGetProperty("effects", out var ev)) fxVol = Math.Clamp(ev.GetDouble(), 0, 1);
+        if (sr.TryGetProperty("crowd", out var cv)) crowdVol = Math.Clamp(cv.GetDouble(), 0, 1);
+        if (sr.TryGetProperty("reminders", out var rv)) reminders = rv.GetBoolean();
+        if (sr.TryGetProperty("language", out var lv)) language = lv.GetString() ?? "en";
+        if (sr.TryGetProperty("digitalCards", out var dcv)) digitalCards = dcv.GetBoolean();
+        if (sr.TryGetProperty("bgColor", out var bgv) && bgv.GetString() is { Length: > 0 } bgs) bgColor = bgs;
+        if (sr.TryGetProperty("bgUseM3", out var m3v)) bgUseM3 = m3v.GetBoolean();
+        if (sr.TryGetProperty("cardBoxScale", out var cbsv)) cardBoxScale = Math.Clamp(cbsv.GetDouble(), 0.78, 1.12);
+        if (sr.TryGetProperty("cardBoxHeight", out var cbhv)) cardBoxHeight = Math.Clamp(cbhv.GetInt32(), 250, 520);
+        if (sr.TryGetProperty("vocalBoostDb", out var vbv)) vocalBoostDb = Math.Clamp(vbv.GetDouble(), 0, 9);
+        if (sr.TryGetProperty("bassBoostDb", out var bbv)) bassBoostDb = Math.Clamp(bbv.GetDouble(), 0, 12);
+        if (sr.TryGetProperty("classicDropMixMode", out var cdmv)) classicDropMixMode = cdmv.GetBoolean();
+        if (sr.TryGetProperty("uiStyle", out var uisv)) uiStyle = NormalizeUiStyle(uisv.GetString());
+        if (sr.TryGetProperty("appIcon", out var aiv) && aiv.GetString() is { Length: > 0 } ais) appIcon = ais;
     }
 }
 catch { }
+ApplyWindowsAppIcon(appIcon);
 void ApplySettings()
 {
-    if (mix != null) mix.MusicGain = (float)(musicVol * musicVol);          // slider → perceived loudness
+    bool muteForPause = table.Paused;
+    if (mix != null)
+    {
+        mix.MusicGain = muteForPause ? 0f : (float)(musicVol * musicVol);          // slider → perceived loudness
+        mix.VocalBoostGain = (float)Math.Pow(10.0, vocalBoostDb / 20.0);
+        mix.BassBoostDb = bassBoostDb;
+    }
     Loc.Language = language;
-    if (director != null) { director.SfxGain = 0.6 * fxVol * fxVol; director.CrowdGain = crowdVol * crowdVol; }   // 0.6 = the engine's default level
+    if (director != null)
+    {
+        director.SfxGain = 0.6 * fxVol * fxVol;
+        director.CrowdGain = muteForPause ? 0.0 : (crowdVol * crowdVol);
+    }
 }
 ApplySettings();
-object SettingsView() => new { music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language, languages = Loc.Languages, audio = mix != null, board = opt.Board, version = "OpenMix " + (typeof(ContentPaths).Assembly.GetName().Version?.ToString(3) ?? "0.1.0") + " (unofficial; plays content imported from DropMix 1.9.0)" };
+var pcM3Palette = new
+{
+    surface = "#141218",
+    surfaceLow = "#1D1B20",
+    surfaceContainer = "#211F26",
+    surfaceHigh = "#2B2930",
+    surfaceHighest = "#36343B",
+    primary = "#D0BCFF",
+    onPrimary = "#381E72",
+    primaryContainer = "#4F378B",
+    onPrimaryContainer = "#EADDFF",
+    secondary = "#CCC2DC",
+    secondaryContainer = "#4A4458",
+    tertiary = "#EFB8C8",
+    tertiaryContainer = "#633B48",
+    onSurface = "#E6E0E9",
+    onSurfaceVariant = "#CAC4D0",
+    outline = "#938F99",
+};
+object SettingsView() => new
+{
+    music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
+    digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
+    cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
+    isDesktop = true, appIcon,
+    appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
+    languages = Loc.Languages, audio = mix != null, board = opt.Board,
+    version = "OpenMix PC " + (typeof(ContentPaths).Assembly.GetName().Version?.ToString(3) ?? "0.2.0") + " (unofficial; plays content imported from DropMix 1.9.0)"
+};
 app.MapGet("/api/settings", () => SettingsView());
-// Pause popup: hold the mode timers while it is open
-app.MapPost("/api/pause", (PauseRequest req) => { table.Paused = req.On; table.Touch(); return Results.Ok(new { paused = table.Paused }); });
+app.MapPost("/api/window/fullscreen", () =>
+{
+    isFullScreen = !isFullScreen;
+    if (mainWindow is { } mw)
+        mw.Invoke(() => { try { mw.SetFullScreen(isFullScreen); } catch { } });
+    return Results.Ok(new { fullscreen = isFullScreen });
+});
+// Pause popup: hold mode timers & mute live mix audio while paused (or during Collection previews)
+app.MapPost("/api/pause", (PauseRequest req) => { table.Paused = req.On; ApplySettings(); table.Touch(); return Results.Ok(new { paused = table.Paused }); });
 app.MapPost("/api/settings", (SettingsRequest req) =>
 {
     if (req.Music is double m) musicVol = Math.Clamp(m, 0, 1);
     if (req.Effects is double f) fxVol = Math.Clamp(f, 0, 1);
     if (req.Crowd is double c) crowdVol = Math.Clamp(c, 0, 1);
     if (req.Reminders is bool r) reminders = r;
+    if (req.DigitalCards is bool dc) digitalCards = dc;
+    if (req.BgUseM3 is bool m3) bgUseM3 = m3;
+    if (req.BgColor is string bgc && bgc.StartsWith("#") && bgc.Length is 4 or 7) bgColor = bgc;
+    if (req.CardBoxScale is double cbs) cardBoxScale = Math.Clamp(cbs, 0.78, 1.12);
+    if (req.CardBoxHeight is int cbh) cardBoxHeight = Math.Clamp(cbh, 250, 520);
+    if (req.VocalBoostDb is double vb) vocalBoostDb = Math.Clamp(vb, 0, 9);
+    if (req.BassBoostDb is double bb) bassBoostDb = Math.Clamp(bb, 0, 12);
+    if (req.ClassicDropMixMode is bool cdm)
+    {
+        classicDropMixMode = cdm;
+        if (classicDropMixMode && table.Mode.Id is "overdrive" or "showdown" or "mixgrid")
+            table.SetMode("freestyle", new Dictionary<string, string>());
+        table.Touch();
+    }
+    if (req.UiStyle is { Length: > 0 } uis) uiStyle = NormalizeUiStyle(uis);
+    if (req.AppIcon is { Length: > 0 } aic) ApplyWindowsAppIcon(aic);
     if (req.Language is string lg && Loc.Languages.Contains(lg)) { language = lg; table.Touch(); }
     ApplySettings();
-    try { File.WriteAllText(settingsFile, JsonSerializer.Serialize(new { music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language })); } catch { }
+    try
+    {
+        File.WriteAllText(settingsFile, JsonSerializer.Serialize(new
+        {
+            music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
+            digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
+            vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
+        }));
+    }
+    catch { }
     return Results.Ok(SettingsView());
+});
+
+// Digital Cards drawer + Card Audio Previews (including Wild single-stem playback)
+static int PackTypeRank(CardType t) => t switch
+{
+    CardType.Wild => 0, CardType.Lead => 1, CardType.Loop => 2, CardType.Beat => 3, CardType.Bass => 4, CardType.Fx => 5, _ => 6
+};
+app.MapGet("/api/cards", () =>
+{
+    var deckMap = decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
+    return table.AllCards
+        .OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+        .Select(c => new
+        {
+            cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
+            bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(),
+            image = c.ImageName, icon = c.Icon, instruments = c.Instruments,
+            deck = deckMap.TryGetValue(c.Icon, out var dn) ? dn : c.Icon,
+        }).ToArray();
+});
+app.MapPost("/api/digital/play", (DigitalPlayRequest req) =>
+{
+    if (string.IsNullOrEmpty(req.Cid) || req.Pad is < 0 or > 4) return Results.BadRequest(new { error = "Invalid card or slot." });
+    var card = db.ResolveCid(req.Cid);
+    if (card == null) return Results.NotFound(new { error = "Unknown card." });
+    table.BoardCard(req.Pad, card, true);
+    return Results.Ok(new { ok = true });
+});
+app.MapPost("/api/digital/clear", (DigitalClearRequest req) =>
+{
+    if (req.Pad is < 0 or > 4) return Results.BadRequest(new { error = "Invalid slot." });
+    var top = table.Top(req.Pad);
+    if (top != null) table.BoardCard(req.Pad, top, false);
+    return Results.Ok(new { ok = true });
+});
+var prewarmInFlight = new System.Collections.Concurrent.ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+void RenderPreviewToFile(Card card, string? wildPart, string cachePath)
+{
+    if (File.Exists(cachePath)) return;
+    const int rate = 24000;
+    var pmix = new MixEngine(rate);
+    var pdir = new MixDirector(pmix, audioDir) { PinMaster = true };
+    double bpm = card.Tempo > 0 ? card.Tempo : 120;
+    pdir.SetTempo(bpm);
+    if (card.Key != MusicKey.None) pdir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
+    if (card.Type == CardType.Wild && wildPart != null)
+    {
+        pdir.SetSlotVolume(0, 0.92);
+        pdir.OnSlot(0, card, new[] { wildPart }, false);
+    }
+    else if (card.Type == CardType.Wild)
+    {
+        pdir.SetSlotVolume(0, 0.85); pdir.SetSlotVolume(4, 0.85);
+        pdir.OnSlot(0, card, new[] { "lead", "loop" }, false);
+        pdir.OnSlot(4, card, new[] { "beat", "bass" }, false);
+    }
+    else
+    {
+        pdir.SetSlotVolume(0, 0.9);
+        pdir.OnSlot(0, card, new string?[] { null }, false);
+    }
+    pmix.WaitIdle(8000);
+    int bars = card.NumBars is > 0 and <= 16 ? card.NumBars : 8;
+    double phraseSec = bars * 4.0 * 60.0 / bpm;
+    double seconds = Math.Clamp(phraseSec, 8.0, 20.0);
+    int totalFrames = (int)(seconds * rate);
+    int dataBytes = totalFrames * 4;
+    var header = new byte[44];
+    System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(header, 0);
+    BitConverter.GetBytes(36 + dataBytes).CopyTo(header, 4);
+    System.Text.Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(header, 8);
+    BitConverter.GetBytes(16).CopyTo(header, 16);
+    BitConverter.GetBytes((short)1).CopyTo(header, 20);
+    BitConverter.GetBytes((short)2).CopyTo(header, 22);
+    BitConverter.GetBytes(rate).CopyTo(header, 24);
+    BitConverter.GetBytes(rate * 4).CopyTo(header, 28);
+    BitConverter.GetBytes((short)4).CopyTo(header, 32);
+    BitConverter.GetBytes((short)16).CopyTo(header, 34);
+    System.Text.Encoding.ASCII.GetBytes("data").CopyTo(header, 36);
+    BitConverter.GetBytes(dataBytes).CopyTo(header, 40);
+    string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+    float peak = 0f;
+    try
+    {
+        using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 32768, false))
+        {
+            fs.Write(header, 0, header.Length);
+            const int chunkFrames = 4096;
+            var fbuf = new float[chunkFrames * 2];
+            var bbuf = new byte[chunkFrames * 4];
+            int fin = Math.Min(totalFrames, rate / 100);
+            int fout = Math.Min(totalFrames, rate / 16);
+            int framePos = 0;
+            while (framePos < totalFrames)
+            {
+                int frames = Math.Min(chunkFrames, totalFrames - framePos);
+                pmix.Read(fbuf, 0, frames * 2);
+                for (int f = 0; f < frames; f++)
+                {
+                    int absF = framePos + f;
+                    float g = absF < fin ? (float)absF / fin : absF >= totalFrames - fout ? (float)(totalFrames - 1 - absF) / fout : 1f;
+                    float l = fbuf[f * 2] * g, r = fbuf[f * 2 + 1] * g;
+                    if (Math.Abs(l) > peak) peak = Math.Abs(l);
+                    if (Math.Abs(r) > peak) peak = Math.Abs(r);
+                    short sl = (short)Math.Clamp((int)(l * 32767f), -32768, 32767);
+                    short sr = (short)Math.Clamp((int)(r * 32767f), -32768, 32767);
+                    int bi = f * 4;
+                    bbuf[bi] = (byte)(sl & 0xFF); bbuf[bi + 1] = (byte)((sl >> 8) & 0xFF);
+                    bbuf[bi + 2] = (byte)(sr & 0xFF); bbuf[bi + 3] = (byte)((sr >> 8) & 0xFF);
+                }
+                fs.Write(bbuf, 0, frames * 4);
+                framePos += frames;
+            }
+        }
+        if (peak >= 0.001f) File.Move(tmp, cachePath, true);
+        else { try { File.Delete(tmp); } catch { } }
+    }
+    catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+}
+app.MapPost("/api/cards/prewarm", (string? cid) =>
+{
+    if (!string.IsNullOrWhiteSpace(cid) && db.ResolveCid(cid.Trim()) is { } pwCard)
+    {
+        var parts = pwCard.Type == CardType.Wild ? new string?[] { "lead", "loop", "beat", "bass" } : new string?[] { null };
+        var cacheDir = Path.Combine(root, "cache", "previews");
+        Directory.CreateDirectory(cacheDir);
+        string safe = string.Concat(pwCard.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
+        foreach (var part in parts)
+        {
+            string cp = Path.Combine(cacheDir, safe + (part != null ? "_" + part : "") + "_v3.wav");
+            if (File.Exists(cp) || !prewarmInFlight.TryAdd(cp, 1)) continue;
+            _ = Task.Run(() => { try { RenderPreviewToFile(pwCard, part, cp); } catch { } finally { prewarmInFlight.TryRemove(cp, out _); } });
+        }
+    }
+    return Results.Ok(new { ok = true });
+});
+app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? part) =>
+{
+    if (string.IsNullOrWhiteSpace(cid)) { ctx.Response.StatusCode = 400; return; }
+    var card = db.ResolveCid(cid.Trim());
+    if (card == null) { ctx.Response.StatusCode = 404; return; }
+    var ct = ctx.RequestAborted;
+    string? rawPart = part?.Trim().ToLowerInvariant();
+    string? wildPart = (card.Type == CardType.Wild && rawPart is "lead" or "loop" or "beat" or "bass") ? rawPart : null;
+    try
+    {
+        var cacheDir = Path.Combine(root, "cache", "previews");
+        Directory.CreateDirectory(cacheDir);
+        string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
+        string cachePath = Path.Combine(cacheDir, safe + (wildPart != null ? "_" + wildPart : "") + "_v3.wav");
+        if (File.Exists(cachePath))
+        {
+            ctx.Response.Headers.CacheControl = "public, max-age=86400";
+            ctx.Response.ContentType = "audio/wav";
+            await ctx.Response.SendFileAsync(cachePath, ct);
+            return;
+        }
+        const int rate = 24000;
+        var pmix = new MixEngine(rate);
+        var pdir = new MixDirector(pmix, audioDir) { PinMaster = true };
+        double bpm = card.Tempo > 0 ? card.Tempo : 120;
+        pdir.SetTempo(bpm);
+        if (card.Key != MusicKey.None) pdir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
+        if (card.Type == CardType.Wild && wildPart != null)
+        {
+            pdir.SetSlotVolume(0, 0.92);
+            pdir.OnSlot(0, card, new[] { wildPart }, false);
+        }
+        else if (card.Type == CardType.Wild)
+        {
+            pdir.SetSlotVolume(0, 0.85); pdir.SetSlotVolume(4, 0.85);
+            pdir.OnSlot(0, card, new[] { "lead", "loop" }, false);
+            pdir.OnSlot(4, card, new[] { "beat", "bass" }, false);
+        }
+        else
+        {
+            pdir.SetSlotVolume(0, 0.9);
+            pdir.OnSlot(0, card, new string?[] { null }, false);
+        }
+        await Task.Run(() => pmix.WaitIdle(8000), ct);
+        int bars = card.NumBars is > 0 and <= 16 ? card.NumBars : 8;
+        double phraseSec = bars * 4.0 * 60.0 / bpm;
+        double seconds = Math.Clamp(phraseSec, 8.0, 20.0);
+        int totalFrames = (int)(seconds * rate);
+        int dataBytes = totalFrames * 4;
+        var header = new byte[44];
+        System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(header, 0);
+        BitConverter.GetBytes(36 + dataBytes).CopyTo(header, 4);
+        System.Text.Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(header, 8);
+        BitConverter.GetBytes(16).CopyTo(header, 16);
+        BitConverter.GetBytes((short)1).CopyTo(header, 20);
+        BitConverter.GetBytes((short)2).CopyTo(header, 22);
+        BitConverter.GetBytes(rate).CopyTo(header, 24);
+        BitConverter.GetBytes(rate * 4).CopyTo(header, 28);
+        BitConverter.GetBytes((short)4).CopyTo(header, 32);
+        BitConverter.GetBytes((short)16).CopyTo(header, 34);
+        System.Text.Encoding.ASCII.GetBytes("data").CopyTo(header, 36);
+        BitConverter.GetBytes(dataBytes).CopyTo(header, 40);
+
+        ctx.Response.StatusCode = 200;
+        ctx.Response.ContentType = "audio/wav";
+        ctx.Response.ContentLength = header.Length + dataBytes;
+        ctx.Response.Headers.CacheControl = "public, max-age=86400";
+        await ctx.Response.Body.WriteAsync(header, ct);
+        await ctx.Response.Body.FlushAsync(ct);
+
+        string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+        bool completed = false;
+        float peak = 0f;
+        try
+        {
+            await using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 32768, false);
+            fs.Write(header, 0, header.Length);
+            const int firstChunk = 1024;
+            const int normalChunk = 2048;
+            var fbuf = new float[normalChunk * 2];
+            var bbuf = new byte[normalChunk * 4];
+            int fin = Math.Min(totalFrames, rate / 100);
+            int fout = Math.Min(totalFrames, rate / 16);
+            int framePos = 0;
+            while (framePos < totalFrames && !ct.IsCancellationRequested)
+            {
+                int frames = Math.Min(framePos == 0 ? firstChunk : normalChunk, totalFrames - framePos);
+                pmix.Read(fbuf, 0, frames * 2);
+                for (int f = 0; f < frames; f++)
+                {
+                    int absF = framePos + f;
+                    float g = absF < fin ? (float)absF / fin : absF >= totalFrames - fout ? (float)(totalFrames - 1 - absF) / fout : 1f;
+                    float l = fbuf[f * 2] * g, r = fbuf[f * 2 + 1] * g;
+                    if (Math.Abs(l) > peak) peak = Math.Abs(l);
+                    if (Math.Abs(r) > peak) peak = Math.Abs(r);
+                    short sl = (short)Math.Clamp((int)(l * 32767f), -32768, 32767);
+                    short sr = (short)Math.Clamp((int)(r * 32767f), -32768, 32767);
+                    int bi = f * 4;
+                    bbuf[bi] = (byte)(sl & 0xFF); bbuf[bi + 1] = (byte)((sl >> 8) & 0xFF);
+                    bbuf[bi + 2] = (byte)(sr & 0xFF); bbuf[bi + 3] = (byte)((sr >> 8) & 0xFF);
+                }
+                int byteLen = frames * 4;
+                fs.Write(bbuf, 0, byteLen);
+                try { await ctx.Response.Body.WriteAsync(bbuf.AsMemory(0, byteLen), ct); if (framePos < rate) await ctx.Response.Body.FlushAsync(ct); }
+                catch { break; }
+                framePos += frames;
+            }
+            completed = framePos >= totalFrames && peak >= 0.001f;
+        }
+        finally
+        {
+            if (completed) { try { File.Move(tmp, cachePath, true); } catch { try { File.Delete(tmp); } catch { } } }
+            else { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"preview failed ({cid}): {ex.Message}");
+        if (!ctx.Response.HasStarted) ctx.Response.StatusCode = 500;
+    }
 });
 
 // the original's text table (13 languages) and the Guide (TutorialViewer + TutorialSlides prefabs, data/guide.json)
@@ -976,26 +1397,53 @@ app.MapGet("/api/watch", async (HttpContext ctx) =>
     catch (OperationCanceledException) { }
 });
 
-// card art
+// card art: default = fast 384px thumb everywhere; ?q=hd = 2048px AI HD (Collection zoom & Screensaver ONLY)
+static (string Path, string Mime)? FindArtFile(string dir, string safe)
+{
+    if (!Directory.Exists(dir)) return null;
+    foreach (var (ext, mime) in new[] { (".webp", "image/webp"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"), (".png", "image/png") })
+    {
+        var p = Path.Combine(dir, safe + ext);
+        if (File.Exists(p)) return (p, mime);
+    }
+    return null;
+}
 app.MapGet("/art/{image}", (HttpContext ctx, string image) =>
 {
     var safe = Path.GetFileNameWithoutExtension(image);
-    ctx.Response.Headers.CacheControl = "public, max-age=86400";
-    var jpg = Path.Combine(thumbDir, safe + ".jpg");
-    if (File.Exists(jpg)) return Results.File(jpg, "image/jpeg");
-    var png = Path.Combine(pngDir, safe + ".png");
-    return File.Exists(png) ? Results.File(png, "image/png") : Results.NotFound();
+    bool wantHd = string.Equals(ctx.Request.Query["q"].ToString(), "hd", StringComparison.OrdinalIgnoreCase);
+    var dirs = wantHd ? new[] { hdDir, pngDir, thumbDir } : new[] { thumbDir, pngDir, hdDir };
+    foreach (var dir in dirs)
+    {
+        var found = FindArtFile(dir, safe);
+        if (found != null)
+        {
+            var fi = new FileInfo(found.Value.Path);
+            var etag = $"\"{fi.Length}-{fi.LastWriteTimeUtc.Ticks}\"";
+            ctx.Response.Headers.CacheControl = "no-cache";
+            ctx.Response.Headers.ETag = etag;
+            if (string.Equals(ctx.Request.Headers.IfNoneMatch.ToString(), etag, StringComparison.Ordinal))
+                return Results.StatusCode(StatusCodes.Status304NotModified);
+            return Results.File(found.Value.Path, found.Value.Mime);
+        }
+    }
+    return Results.NotFound();
 });
 // Original game UI art (slot frames, logo, icons, crowd), served from the ripped assets.
 string uiDir = Path.Combine(root, "assets_raw");
 app.MapGet("/ui/{name}", (HttpContext ctx, string name) =>
 {
     var safe = Path.GetFileNameWithoutExtension(name);
-    // APK sprites first, then the OBB's (assets_raw/obb_ui; a few exported names carry a trailing space)
-    var path = new[] { Path.Combine(uiDir, safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + " .png"), Path.Combine(uiDir, "tutorial", safe + ".png") }
+    // Upscaled 512x512 HD pack icons first, then APK sprites, then OBB UI
+    var path = new[] { Path.Combine(uiDir, "hd_icons", safe + ".png"), Path.Combine(uiDir, safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + " .png"), Path.Combine(uiDir, "tutorial", safe + ".png") }
         .FirstOrDefault(File.Exists);
     if (path == null) return Results.NotFound();
-    ctx.Response.Headers.CacheControl = "public, max-age=86400";
+    var fi = new FileInfo(path);
+    var etag = $"\"{fi.Length}-{fi.LastWriteTimeUtc.Ticks}\"";
+    ctx.Response.Headers.CacheControl = "no-cache";
+    ctx.Response.Headers.ETag = etag;
+    if (string.Equals(ctx.Request.Headers.IfNoneMatch.ToString(), etag, StringComparison.Ordinal))
+        return Results.StatusCode(StatusCodes.Status304NotModified);
     return Results.File(path, "image/png");
 });
 // The game's own fonts, when present in the content folder (system fonts otherwise)
@@ -1025,7 +1473,9 @@ else
     // Standalone app: the table lives in DropMix's own native window (Photino: WebView2 on Windows, WebKitGTK on
     // Linux). The server for the phones runs inside this process; closing the window stops everything.
     await app.StartAsync();
-    RunTableWindow(HostGuard.WindowUrl($"http://localhost:{opt.Port}/table.html"), app.Lifetime);
+    RunTableWindow(HostGuard.WindowUrl($"http://localhost:{opt.Port}/table.html"), app.Lifetime,
+        File.Exists(activeIcoPath) ? activeIcoPath : null,
+        w => mainWindow = w);
     Console.WriteLine("window: closed — shutting down");
     // stop cleanly (board link, audio) but don't wait on open phone/table streams: the window closing means off
     using (var stopCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
@@ -1041,9 +1491,29 @@ object DecksView()
     var active = decks.Decks.Where(d => table.IsDeckActive(d.Icon)).ToList();
     var owned = collection.OwnedCids();
     var ownedBy = table.AllCards.Where(c => c.Icon != null && owned.Contains(c.Cid)).GroupBy(c => c.Icon!).ToDictionary(g => g.Key, g => g.Count());
+    var cardsByIcon = table.AllCards
+        .Where(c => !string.IsNullOrEmpty(c.Icon))
+        .GroupBy(c => c.Icon, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(
+            g => g.Key,
+            g => g.OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(c => new
+                {
+                    cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
+                    image = c.ImageName, bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(),
+                    illustrator = c.Illustrator, year = c.Year, instruments = c.Instruments,
+                    owned = owned.Contains(c.Cid),
+                }).ToArray(),
+            StringComparer.OrdinalIgnoreCase);
     return new
     {
-        decks = decks.Decks.Select(d => new { d.Icon, d.Name, d.Kind, d.Season, d.Count, active = table.IsDeckActive(d.Icon), owned = ownedBy.GetValueOrDefault(d.Icon) }),
+        decks = decks.Decks.Select(d => new
+        {
+            d.Icon, d.Name, d.Kind, d.Season, d.Count,
+            active = table.IsDeckActive(d.Icon),
+            owned = ownedBy.GetValueOrDefault(d.Icon),
+            cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
+        }),
         ownedCount = table.AllCards.Count(c => owned.Contains(c.Cid)),
         totalCards = table.AllCards.Count,
         activeCount = active.Count,
@@ -1069,7 +1539,7 @@ static string? TryFindContentRoot()
 // The big-screen game view: Edge in app mode (chromeless window), else the default browser.
 /// <summary>Opens the table in a native window and blocks until the user closes it (Photino needs an STA thread with
 /// its own message loop). If the app is stopped another way, the window is closed too.</summary>
-static void RunTableWindow(string url, IHostApplicationLifetime life)
+static void RunTableWindow(string url, IHostApplicationLifetime life, string? customIco = null, Action<Photino.NET.PhotinoWindow>? onCreated = null)
 {
     var t = new Thread(() =>
     {
@@ -1083,11 +1553,15 @@ static void RunTableWindow(string url, IHostApplicationLifetime life)
                 .SetContextMenuEnabled(false)
                 .SetDevToolsEnabled(false)
                 .SetLogVerbosity(0);
-            var ico = Path.Combine(AppContext.BaseDirectory, "app.ico");   // OpenMix icon
+            var ico = (customIco != null && File.Exists(customIco)) ? customIco : Path.Combine(AppContext.BaseDirectory, "app.ico");
             if (File.Exists(ico)) w.SetIconFile(ico);
+            w.RegisterWindowCreatedHandler((s, e) =>
+            {
+                onCreated?.Invoke(w);
+                if (File.Exists(ico)) WinIcon.ApplyToHwnd(w.WindowHandle, ico);
+            });
+            onCreated?.Invoke(w);
             w.Load(new Uri(url));
-            // if the app stops some other way, close the window — but drop the hook once the window is gone: Close()
-            // on a finished window waits forever for its (ended) UI thread
             var reg = life.ApplicationStopping.Register(() => { try { w.Close(); } catch { } });
             w.WaitForClose();
             reg.Dispose();
@@ -1116,10 +1590,15 @@ record ModeActionRequest(string? Token, string? Action, string? Arg);
 record ModeRequest(string? Mode, Dictionary<string, string>? Options);
 record HostRequest(string? Action, Dictionary<string, string>? Args);
 record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language);
+record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language,
+    bool? DigitalCards = null, string? BgColor = null, bool? BgUseM3 = null, double? CardBoxScale = null,
+    int? CardBoxHeight = null, double? VocalBoostDb = null, double? BassBoostDb = null,
+    bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null);
 record PauseRequest(bool On);
 record LightsRequest(double? Offset);
-record StudioRequest(string? Action, double? Value, int? Slot);
+record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);
+record DigitalPlayRequest(string? Cid, int Pad);
+record DigitalClearRequest(int Pad);
 record MixRequest(string? Id, string? Name);
 record BoardSimRequest(int Slot, string? Cid, int? Cti, bool Added, string? Uid = null);
 record DeckBuilderRequest(bool Open);
@@ -1208,4 +1687,52 @@ static class Views
         (s.Hand ?? Array.Empty<Card>()).Select(Of).ToArray(),
         s.Players.Select(p => new PlayerV(p.Name, p.Status.ToString(), p.HandCount, p.Team.ToString())).ToArray(),
         s.DeckCount, s.Mode, MixState(), BoardState(), BadgeState(), WalkState(), GateState());
+}
+
+static class WinIcon
+{
+    const uint IMAGE_ICON = 1;
+    const uint LR_LOADFROMFILE = 0x0010;
+    const uint LR_DEFAULTSIZE = 0x0040;
+    const uint WM_SETICON = 0x0080;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern IntPtr LoadImageW(IntPtr hInst, string name, uint type, int cx, int cy, uint fuLoad);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    public static void WriteIcoFromPng(string pngPath, string icoPath)
+    {
+        var png = File.ReadAllBytes(pngPath);
+        using var fs = new FileStream(icoPath, FileMode.Create, FileAccess.Write);
+        using var bw = new BinaryWriter(fs);
+        bw.Write((ushort)0);              // reserved
+        bw.Write((ushort)1);              // type = ICO
+        bw.Write((ushort)1);              // image count
+        bw.Write((byte)0);                // width 256
+        bw.Write((byte)0);                // height 256
+        bw.Write((byte)0);                // color count
+        bw.Write((byte)0);                // reserved
+        bw.Write((ushort)1);              // planes
+        bw.Write((ushort)32);             // bpp
+        bw.Write((uint)png.Length);       // PNG payload size
+        bw.Write((uint)22);               // payload offset
+        bw.Write(png);
+    }
+
+    public static void ApplyToHwnd(IntPtr hwnd, string icoPath)
+    {
+        if (hwnd == IntPtr.Zero || !File.Exists(icoPath)) return;
+        try
+        {
+            IntPtr hBig = LoadImageW(IntPtr.Zero, icoPath, IMAGE_ICON, 256, 256, LR_LOADFROMFILE);
+            IntPtr hSmall = LoadImageW(IntPtr.Zero, icoPath, IMAGE_ICON, 32, 32, LR_LOADFROMFILE);
+            if (hBig == IntPtr.Zero) hBig = LoadImageW(IntPtr.Zero, icoPath, IMAGE_ICON, 0, 0, LR_LOADFROMFILE | LR_DEFAULTSIZE);
+            if (hBig != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, (IntPtr)1, hBig);
+            if (hSmall != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hSmall);
+            else if (hBig != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hBig);
+        }
+        catch { }
+    }
 }

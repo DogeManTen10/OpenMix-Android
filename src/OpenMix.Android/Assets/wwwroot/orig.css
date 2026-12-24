@@ -19,6 +19,10 @@ body.orig .overlay:not(.o-keep) { display: none; }
 #ostage-wrap { position: fixed; inset: 0; z-index: 25; background: var(--om-bg, #000); overflow: hidden; display: none; transition: background-color .25s ease; }
 body.orig #ostage-wrap { display: block; }
 #ostage-wrap::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(#ffffff16 1.3px, transparent 2px) 0 0 / 8px 8px; z-index: 0; }
+html body.scr-collection #ostage-wrap { background: var(--om-bg, #06060a) !important; }
+html body.scr-collection #ostage-wrap::before,
+html body.scr-collection #ostage-wrap::after { display: none !important; }
+html body.scr-collection #neo-fx-canvas { display: none !important; }
 #ostage-wrap.crowd { background: var(--om-bg, #000); }
 #ostage-wrap.crowd::after { display: none; }
 #ostage-wrap.crowd::before { content: ""; position: absolute; inset: 0; background: url('/ui/crowd_lit_center') center 40% / cover; filter: brightness(.24) saturate(1.35) hue-rotate(200deg); opacity: .78; }
@@ -61,6 +65,19 @@ body.orig #ostage-wrap { display: block; }
 .o-slot .frame { position: absolute; inset: 0; width: 100%; height: 100%; transform: scaleX(-1); filter: drop-shadow(0 0 10px var(--g1)) drop-shadow(0 0 10px var(--g2)); }
 .o-slot .art { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; background: #000; }
 .o-slot .art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#f-slots .o-slot[data-pad] .art,
+#mv-slots .o-slot[data-pad] .art,
+#f-slots .o-slot[data-pad] .vol,
+#mv-slots .o-slot[data-pad] .vol,
+#f-slots .o-slot[data-pad] .sl-mtag,
+#mv-slots .o-slot[data-pad] .sl-mtag {
+  transform: translate3d(0, var(--hop, 0px), 0);
+  will-change: transform;
+}
+#f-slots .o-slot.dragv .art,
+#f-slots .o-slot.dragv .vol {
+  transform: none !important;
+}
 .o-slot img { -webkit-user-drag: none; user-select: none; }
 .o-slot .vu { position: absolute; left: 15px; right: 15px; bottom: 100%; height: 172px; margin-bottom: 8px; display: flex; gap: 9px; }
 .o-slot .vu i { flex: 1; background: #ffffff1a; }
@@ -162,8 +179,11 @@ body.fold-tall #mv-slots .o-slot {
   height: var(--cb-h, 333px);
 }
 body.fold-tall .f-ticker {
-  top: calc(495px + var(--cb-h, 333px) + var(--pad-y, 0px) * 0.24) !important;
-  font-size: 62px !important;
+  left: 72px;
+  right: 72px;
+  top: calc(485px + var(--cb-h, 333px) + var(--pad-y, 0px) * 0.22) !important;
+  font-size: 54px !important;
+  line-height: 1.2 !important;
 }
 body.fold-tall .f-info {
   top: calc(180px - var(--pad-y, 0px) * 0.18);
@@ -689,8 +709,8 @@ body.tabletop #edge-glow {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 9vw;
-  max-width: 92px;
+  width: 4.5vw;
+  max-width: 42px;
   opacity: var(--eg-a, 0);
   will-change: opacity;
 }

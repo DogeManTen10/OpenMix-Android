@@ -2,7 +2,11 @@
 bin/
 obj/
 build/
+dist/
 out-apk/
+src/OpenMix.VR/
+src/OpenMix.VR.Bridge/
+src/OpenMix.VR.Unity/
 *.user
 .vs/
 *.idsig
@@ -16,6 +20,8 @@ out-apk/
 **/card_audio/
 **/card_thumb/
 **/card_png/
+**/card_hd/
+**/hd_icons/
 **/custom_audio/
 **/custom_art/
 **/cache/

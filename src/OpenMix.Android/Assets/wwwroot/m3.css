@@ -1,0 +1,600 @@
+/* ============================================================================
+   MATERIAL 3 EXPRESSIVE — Flagship Android 16 / Pixel Dynamic Color Showcase
+   Features:
+     - Live Android 12+ Material You Dynamic Color tokens synced from wallpaper
+     - 7 Authentic M3 Expressive Shapes: 12-Scallop Cookie, 4-Leaf Clover,
+       8-Petal Flower, 7-Point Soft Starburst, M3 Arch, Pill-Drop & Squiggly Wave
+     - Animated Squiggly Seekbars on BOTH Freestyle beat bar & Settings sliders
+     - Per-Slot Rotating M3 Expressive Shape Badges above active Freestyle cards
+     - Staggered Spring Overshoot Entrances, Aggressive Press Shape-Morphing,
+       and Real M3 State-Layer Touch Ripples (.m3-rip)
+     - Clean Static Non-Animated M3 Tonal Surface on Collection & Pack Browser
+   100% Zero-Flicker GPU compositing. Scoped strictly to body.ui-m3.
+   ============================================================================ */
+
+:root {
+  --m3-surf: #12131A;
+  --m3-surf-low: #181922;
+  --m3-surf-c: #21222E;
+  --m3-surf-hi: #2B2D3D;
+  --m3-surf-top: #36394D;
+  --m3-pri: #D0BCFF;
+  --m3-on-pri: #381E72;
+  --m3-pri-c: #4F378B;
+  --m3-on-pri-c: #EADDFF;
+  --m3-sec: #CCC2DC;
+  --m3-sec-c: #4A4458;
+  --m3-ter: #EFB8C8;
+  --m3-ter-c: #633B48;
+  --m3-on-surf: #E6E1E5;
+  --m3-on-var: #CAC4D0;
+  --m3-out: #938F99;
+  --m3-spring: cubic-bezier(0.30, 1.62, 0.40, 1);
+  --m3-spring-soft: cubic-bezier(0.28, 1.38, 0.36, 1);
+  --m3-scallop: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' d='M100 4C111 4 117 15 127 18C137 21 149 15 157 22C165 29 164 42 171 50C178 58 190 59 193 69C196 79 189 90 189 100C189 110 196 121 193 131C190 141 178 142 171 150C164 158 165 171 157 178C149 185 137 179 127 182C117 185 111 196 100 196C89 196 83 185 73 182C63 179 51 185 43 178C35 171 36 158 29 150C22 142 10 141 7 131C4 121 11 110 11 100C11 90 4 79 7 69C10 59 22 58 29 50C36 42 35 29 43 22C51 15 63 21 73 18C83 15 89 4 100 4Z'/%3E%3C/svg%3E");
+  --m3-clover: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' d='M100 12C132 12 152 28 156 54C178 60 188 80 188 100C188 120 178 140 156 146C152 172 132 188 100 188C68 188 48 172 44 146C22 140 12 120 12 100C12 80 22 60 44 54C48 28 68 12 100 12Z'/%3E%3C/svg%3E");
+  --m3-flower: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' d='M100 6C116 6 125 22 138 28C151 34 169 27 177 40C185 53 176 70 182 84C188 98 196 108 190 124C184 140 166 142 156 154C146 166 146 184 130 190C114 196 104 184 90 184C76 184 64 196 48 188C32 180 34 162 24 150C14 138 4 130 8 112C12 94 26 90 28 74C30 58 20 42 32 28C44 14 62 24 76 18C90 12 84 6 100 6Z'/%3E%3C/svg%3E");
+  --m3-star: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' d='M100 6C113 6 118 32 130 38C142 44 166 30 174 41C182 52 166 74 170 87C174 100 196 112 192 125C188 138 162 138 154 149C146 160 154 185 141 191C128 197 113 175 100 175C87 175 72 197 59 191C46 185 54 160 46 149C38 138 12 138 8 125C4 112 26 100 30 87C34 74 18 52 26 41C34 30 58 44 70 38C82 32 87 6 100 6Z'/%3E%3C/svg%3E");
+  --m3-arch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' d='M100 12C152 12 184 48 184 104V162C184 178 172 188 156 188H44C28 188 16 178 16 162V104C16 48 48 12 100 12Z'/%3E%3C/svg%3E");
+  --m3-squig: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='14' viewBox='0 0 44 14'%3E%3Cpath d='M0 7 Q11 1 22 7 T44 7' fill='none' stroke='%23000' stroke-width='5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+@keyframes m3-scallop-turn { from { transform: rotate(0deg) scale(1); } 50% { transform: rotate(180deg) scale(1.06); } to { transform: rotate(360deg) scale(1); } }
+@keyframes m3-clover-bob   { 0%, 100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(10deg) scale(1.08); } }
+@keyframes m3-float-soft   { 0%, 100% { transform: translate3d(0, 0, 0); } 50% { transform: translate3d(0, -10px, 0); } }
+@keyframes m3-wave-slide   { from { background-position: 0 0; } to { background-position: 88px 0; } }
+@keyframes m3-pop {
+  0%   { opacity: 0; transform: translate3d(0, 56px, 0) scale(0.84); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes m3-spring-in {
+  0%   { opacity: 0; transform: translate3d(0, 68px, 0) scale(0.90); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes m3-spring-fwd {
+  0%   { opacity: 0; transform: translate3d(92px, 0, 0) scale(0.93); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes m3-spring-back {
+  0%   { opacity: 0; transform: translate3d(-92px, 0, 0) scale(0.93); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes m3-ripple-anim {
+  0%   { transform: translate(-50%, -50%) scale(0.14); opacity: 0.56; }
+  100% { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+}
+
+/* Real Material 3 State-Layer Touch Ripple */
+.m3-rip {
+  position: fixed; width: 120px; height: 120px; border-radius: 50%;
+  background: radial-gradient(circle, var(--m3-pri) 0%, color-mix(in srgb, var(--m3-pri) 36%, transparent) 55%, transparent 72%);
+  pointer-events: none; z-index: 9900; will-change: transform, opacity;
+  animation: m3-ripple-anim .54s cubic-bezier(0.2, 0.9, 0.25, 1) forwards;
+}
+
+/* ---- 1. Material 3 Surface Backdrop & Shared-Axis Spring Physics ---- */
+body.ui-m3 #ostage-wrap { background: var(--m3-surf) !important; }
+body.ui-m3 #ostage-wrap::before,
+body.ui-m3 #ostage-wrap::after { display: none !important; }
+body.ui-m3 #ostage-wrap.crowd::before {
+  display: block !important; inset: 0;
+  background: url('/ui/crowd_lit_center') center 40% / cover;
+  filter: brightness(.22) saturate(1.05); opacity: .28;
+}
+/* Non-Animated Static Material You Surface for Collection & Pack Browser */
+html body.ui-m3.scr-collection #ostage-wrap,
+body.ui-m3 #dk-layer {
+  background:
+    radial-gradient(ellipse 75% 45% at 15% 0%, color-mix(in srgb, var(--m3-pri-c) 44%, transparent), transparent 65%),
+    radial-gradient(ellipse 65% 45% at 88% 100%, color-mix(in srgb, var(--m3-ter-c) 36%, transparent), transparent 65%),
+    var(--m3-surf) !important;
+}
+body.ui-m3 #ostage {
+  font-family: "Google Sans", "Product Sans", Roboto, var(--o-avenir), sans-serif;
+  color: var(--m3-on-surf);
+}
+
+/* M3 Expressive Shared-Axis Spring Screen Transitions */
+body.ui-m3 #ostage.cam-down > *,
+body.ui-m3 #ostage.cam-up > * { animation: m3-spring-in .54s var(--m3-spring) both !important; }
+body.ui-m3 #ostage.cam-fwd > * { animation: m3-spring-fwd .48s var(--m3-spring) both !important; }
+body.ui-m3 #ostage.cam-back > * { animation: m3-spring-back .48s var(--m3-spring) both !important; }
+
+/* Universal M3 Expressive Spring & Dramatic Shape-Morphing Physics */
+body.ui-m3 .mn-btn,
+body.ui-m3 .mn-play,
+body.ui-m3 .mn-mbtn,
+body.ui-m3 .o-icon,
+body.ui-m3 .f-chev,
+body.ui-m3 .bd-pill,
+body.ui-m3 .f-qpill,
+body.ui-m3 .st-links span,
+body.ui-m3 .pz-m,
+body.ui-m3 .fi-btn,
+body.ui-m3 .col-tile,
+body.ui-m3 .col-tile .card,
+body.ui-m3 .mx-slide {
+  transition:
+    transform .46s var(--m3-spring),
+    border-radius .34s var(--m3-spring-soft),
+    background-color .22s ease !important;
+}
+
+/* ---- 2. Material 3 Expressive Floating Pill App Bar ---- */
+body.ui-m3 .o-topbar {
+  left: 44px !important; right: 44px !important; top: 18px !important; height: 114px !important;
+  border-radius: 999px !important;
+  background: var(--m3-surf-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 26%, transparent) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.36);
+  font-weight: 800; letter-spacing: .12em; color: var(--m3-on-surf); text-shadow: none; overflow: hidden;
+}
+body.ui-m3.fold-tall #ostage > div > .o-topbar,
+body.ui-m3.fold-tall #ostage > .o-topbar { top: calc(18px - var(--pad-y, 0px)) !important; }
+body.ui-m3 .o-topbar .l { left: 32px !important; height: 114px !important; gap: 18px; }
+body.ui-m3 .o-topbar .r { right: 26px !important; height: 114px !important; gap: 14px; }
+
+/* M3 Expressive Tonal Icon Buttons — Morph Circle <-> Squircle with Spring Spin on Press! */
+body.ui-m3 .o-icon {
+  border-radius: 50% !important;
+  background: var(--m3-pri-c) !important;
+  border: 0 !important; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28); color: var(--m3-on-pri-c) !important;
+}
+body.ui-m3 .o-icon img { filter: brightness(0) invert(1); opacity: .95; }
+body.ui-m3 .o-icon:active { border-radius: 16px !important; transform: scale(0.84) rotate(-10deg) !important; }
+
+body.ui-m3 .bd-pill {
+  border-radius: 999px !important; background: var(--m3-pri) !important;
+  border: 0 !important; color: var(--m3-on-pri) !important; font-weight: 900;
+}
+body.ui-m3 .bd-pill:active { border-radius: 16px !important; transform: scale(0.88) !important; }
+
+/* ---- 3. M3 Expressive Freestyle Decks — Per-Slot Rotating M3 Shape Badges! ---- */
+body.ui-m3 .o-slot {
+  position: relative; isolation: isolate; border-radius: 46px;
+  transition: transform .46s var(--m3-spring), border-radius .34s var(--m3-spring-soft);
+}
+body.ui-m3 #f-slots .o-slot:nth-child(1), body.ui-m3 #mv-slots .o-slot:nth-child(1) { transform: translate3d(0, 12px, 0); }
+body.ui-m3 #f-slots .o-slot:nth-child(2), body.ui-m3 #mv-slots .o-slot:nth-child(2) { transform: translate3d(0, 2px, 0); }
+body.ui-m3 #f-slots .o-slot:nth-child(3), body.ui-m3 #mv-slots .o-slot:nth-child(3) { transform: translate3d(0, -16px, 0) scale(1.05); z-index: 2; }
+body.ui-m3 #f-slots .o-slot:nth-child(4), body.ui-m3 #mv-slots .o-slot:nth-child(4) { transform: translate3d(0, 2px, 0); }
+body.ui-m3 #f-slots .o-slot:nth-child(5), body.ui-m3 #mv-slots .o-slot:nth-child(5) { transform: translate3d(0, 12px, 0); }
+body.ui-m3 .o-slot:not(.dragv):active { transform: scale(0.88) !important; border-radius: 20px !important; }
+
+body.ui-m3 .o-slot:not([data-pad]) {
+  background: var(--m3-surf-c);
+  border: 3px solid color-mix(in srgb, var(--m3-pri) 26%, transparent);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); box-sizing: border-box;
+}
+body.ui-m3 .o-slot:not([data-pad]) .frame { opacity: .76; filter: none !important; }
+
+/* Clean M3 Expressive Active Card (No clutter behind VU bars) */
+body.ui-m3 .o-slot[data-pad]::before { display: none !important; }
+
+/* M3 Expressive Pill Indicator under active cards */
+body.ui-m3 .o-slot[data-pad]::after {
+  content: ""; position: absolute; left: 26%; right: 26%; bottom: -22px; height: 10px;
+  border-radius: 999px; background: var(--c, var(--m3-pri)); opacity: .92; pointer-events: none;
+}
+
+body.ui-m3 .o-slot .art {
+  position: absolute; inset: 0; z-index: 1;
+  border-radius: 46px !important;
+  border: 6px solid var(--c, var(--m3-pri));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.44);
+  background: var(--m3-surf-hi); box-sizing: border-box;
+  transition: border-radius .34s var(--m3-spring-soft);
+}
+body.ui-m3 .o-slot:not(.dragv):active .art { border-radius: 20px !important; }
+body.ui-m3 .o-slot .vol { border-radius: 44px !important; }
+body.ui-m3 .o-slot .sl-mtag { z-index: 6 !important; }
+body.ui-m3 .o-slot[data-ty="Wild"] .art {
+  border: 7px solid transparent !important;
+  background:
+    linear-gradient(var(--m3-surf-hi), var(--m3-surf-hi)) padding-box,
+    linear-gradient(135deg, var(--m3-pri), var(--m3-ter), #80DEEA, #A5D6A7) border-box !important;
+}
+
+/* Clean Set-Shape Multi-Color Material 3 Expressive Pill VU Bars (Zero Background Box!) */
+body.ui-m3 .o-slot .vu {
+  z-index: 3;
+  left: 24px; right: 24px;
+  gap: 16px;
+  margin-bottom: 24px;
+  padding: 0;
+  background: transparent !important;
+  border: 0 !important;
+  filter: none !important;
+}
+/* Curated Vibrant M3 Expressive Tri-Color Palettes per Slot */
+body.ui-m3 .o-slot:nth-child(1) { --vu1: #FFEA00; --vu2: #FF9100; --vu3: #FF4081; }
+body.ui-m3 .o-slot:nth-child(2) { --vu1: #FF4081; --vu2: #E040FB; --vu3: #7C4DFF; }
+body.ui-m3 .o-slot:nth-child(3) { --vu1: #00E5FF; --vu2: #D0BCFF; --vu3: #FF80AB; }
+body.ui-m3 .o-slot:nth-child(4) { --vu1: #40C4FF; --vu2: #536DFE; --vu3: #EA80FC; }
+body.ui-m3 .o-slot:nth-child(5) { --vu1: #69F0AE; --vu2: #00E5FF; --vu3: #EEFF41; }
+
+body.ui-m3 .o-slot .vu i {
+  position: relative;
+  clip-path: none !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.10);
+  border: 0;
+  box-sizing: border-box;
+  align-self: flex-end;
+  overflow: hidden;
+  transform: none !important;
+}
+/* Clean, uniform M3 rounded pill heights (set shape, no wobble!) */
+body.ui-m3 .o-slot .vu i:nth-child(1) { height: 64%; }
+body.ui-m3 .o-slot .vu i:nth-child(2) { height: 100%; }
+body.ui-m3 .o-slot .vu i:nth-child(3) { height: 78%; }
+
+body.ui-m3 .o-slot .vu i.on {
+  background:
+    repeating-linear-gradient(to top, transparent 0 18px, color-mix(in srgb, var(--m3-surf) 72%, transparent) 18px 23px),
+    linear-gradient(
+      to top,
+      var(--vu1, var(--c, var(--m3-pri))) 0%,
+      var(--vu2, var(--m3-pri)) max(0%, calc(var(--f, 1) * 58%)),
+      var(--vu3, var(--m3-ter)) max(0%, calc(var(--f, 1) * 92%)),
+      #FFFFFF calc(var(--f, 1) * 100%),
+      rgba(255, 255, 255, 0.10) calc(var(--f, 1) * 100%)
+    ) !important;
+}
+body.ui-m3 .o-slot .vu i:nth-child(2).on {
+  background:
+    repeating-linear-gradient(to top, transparent 0 18px, color-mix(in srgb, var(--m3-surf) 72%, transparent) 18px 23px),
+    linear-gradient(
+      to top,
+      var(--vu2, var(--m3-pri)) 0%,
+      var(--vu3, var(--m3-ter)) max(0%, calc(var(--f, 1) * 55%)),
+      var(--vu1, #FFE57F) max(0%, calc(var(--f, 1) * 90%)),
+      #FFFFFF calc(var(--f, 1) * 100%),
+      rgba(255, 255, 255, 0.10) calc(var(--f, 1) * 100%)
+    ) !important;
+}
+body.ui-m3 .o-slot .vu i:nth-child(3).on {
+  background:
+    repeating-linear-gradient(to top, transparent 0 18px, color-mix(in srgb, var(--m3-surf) 72%, transparent) 18px 23px),
+    linear-gradient(
+      to top,
+      var(--vu3, var(--m3-ter)) 0%,
+      var(--vu1, var(--c)) max(0%, calc(var(--f, 1) * 60%)),
+      var(--vu2, var(--m3-pri)) max(0%, calc(var(--f, 1) * 92%)),
+      #FFFFFF calc(var(--f, 1) * 100%),
+      rgba(255, 255, 255, 0.10) calc(var(--f, 1) * 100%)
+    ) !important;
+}
+
+/* Floating M3 Expressive Tonal Now-Playing Pill Ticker */
+body.ui-m3 .f-ticker {
+  left: 160px !important; right: 160px !important;
+  padding: 16px 38px; border-radius: 999px;
+  background: var(--m3-surf-c);
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 26%, transparent);
+  letter-spacing: .06em; text-shadow: none; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36);
+}
+body.ui-m3 .f-ticker:empty { display: none; }
+body.ui-m3 .f-ticker b { color: var(--m3-on-surf); font-weight: 800; }
+body.ui-m3 .f-ticker span { color: var(--m3-pri); font-weight: 600; }
+
+/* ---- 4. M3 Floating Toolbar + Android 16 Animated Squiggly Media Progress + Scallop FAB ---- */
+body.ui-m3 .f-bar,
+body.ui-m3 .o-bottombar {
+  left: 44px !important; right: 44px !important; padding: 0 !important; bottom: 18px !important;
+  border-radius: 60px !important;
+  background: var(--m3-surf-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 24%, transparent) !important;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.44);
+}
+body.ui-m3.fold-tall .o-bottombar,
+body.ui-m3.fold-tall .f-bar { bottom: calc(18px - var(--pad-y, 0px)) !important; }
+body.ui-m3 .f-row { left: 0 !important; right: 0 !important; }
+
+/* Iconic Android 14-16 Animated Squiggly Media Seekbar! */
+body.ui-m3 .f-bar-prog {
+  left: 48px !important; right: 48px !important; top: 3px !important; height: 16px !important;
+  background: transparent !important;
+}
+body.ui-m3 .f-bar-prog i {
+  background: var(--m3-pri) !important;
+  -webkit-mask: var(--m3-squig) 0 center / 44px 14px repeat-x;
+  mask: var(--m3-squig) 0 center / 44px 14px repeat-x;
+  animation: m3-wave-slide 1.5s linear infinite;
+}
+
+body.ui-m3 #f-bpm-lbl,
+body.ui-m3 #f-key-lbl {
+  display: inline-flex; align-items: center; justify-content: center; justify-self: center;
+  padding: 12px 34px; border-radius: 999px;
+  background: var(--m3-surf-hi); color: var(--m3-on-surf); font-weight: 800;
+}
+body.ui-m3 #f-key-lbl { background: var(--m3-sec-c); }
+
+/* M3 Expressive 12-Scallop Center FAB — Rotates & Morphs on Tap! */
+body.ui-m3 .f-chev,
+body.ui-m3 .o-bottombar .chev {
+  width: 96px !important; height: 96px !important;
+  border-radius: 32px !important;
+  background: var(--m3-pri) !important;
+  color: var(--m3-on-pri) !important;
+  border: 0 !important;
+  -webkit-mask: var(--m3-scallop) center / contain no-repeat;
+  mask: var(--m3-scallop) center / contain no-repeat;
+  box-shadow: none !important;
+}
+body.ui-m3 .f-chev:active,
+body.ui-m3 .o-bottombar .chev:active { transform: scale(0.84) rotate(22deg) !important; }
+
+/* Thick Material 3 Expressive Track + Vertical Handle Cutout Slider */
+body.ui-m3 .f-track::before {
+  height: 22px !important; margin-top: -11px !important; border-radius: 999px !important;
+  background: var(--m3-pri-c) !important;
+}
+body.ui-m3 .f-track b {
+  width: 14px !important; height: 70px !important; margin: -35px 0 0 -7px !important;
+  border-radius: 999px !important; background: var(--m3-pri) !important;
+  box-shadow: 0 0 0 7px var(--m3-surf-c) !important;
+}
+body.ui-m3 .f-qpill { border-radius: 999px !important; border: 0 !important; background: var(--m3-ter-c) !important; color: var(--m3-on-surf) !important; }
+body.ui-m3 .f-qpill:active { border-radius: 14px !important; transform: scale(0.86) !important; }
+
+/* ---- 5. M3 Expressive Main Menu — Living Shapes & Staggered Spring Cascade ---- */
+body.ui-m3 .mn-main-wrap .mn-btn,
+body.ui-m3 .mn-cards-wrap .mn-btn {
+  background: var(--m3-surf-c);
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 20%, transparent);
+  border-radius: 64px; box-shadow: 0 16px 42px rgba(0, 0, 0, 0.34);
+  box-sizing: border-box; justify-content: center; padding: 0 0 88px 0; overflow: hidden;
+  animation: m3-pop .58s var(--m3-spring) both;
+}
+body.ui-m3 .mn-main-wrap .mn-btn:active,
+body.ui-m3 .mn-cards-wrap .mn-btn:active { border-radius: 24px !important; transform: scale(0.88) !important; }
+
+body.ui-m3 .mn-main-wrap .mn-btn { top: 246px !important; width: 424px !important; height: 468px !important; }
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="cards"] {
+  left: 176px !important; background: var(--m3-sec-c);
+  /* Authentic M3 Arch Shape: full semicircle top, soft flat base! */
+  border-radius: 212px 212px 44px 44px; animation-delay: 50ms;
+}
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="mixes"] {
+  left: 1320px !important; background: var(--m3-ter-c);
+  /* Asymmetric Expressive Leaf-Squircle */
+  border-radius: 44px 128px 44px 128px; animation-delay: 120ms;
+}
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="cards"]::before {
+  content: ""; position: absolute; left: 50%; top: 186px; width: 270px; height: 270px; margin: -135px 0 0 -135px;
+  background: color-mix(in srgb, var(--m3-pri) 26%, transparent);
+  -webkit-mask: var(--m3-clover) center / contain no-repeat; mask: var(--m3-clover) center / contain no-repeat;
+  animation: m3-clover-bob 5.5s ease-in-out infinite; pointer-events: none;
+}
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="mixes"]::before {
+  content: ""; position: absolute; left: 50%; top: 186px; width: 274px; height: 274px; margin: -137px 0 0 -137px;
+  background: color-mix(in srgb, var(--m3-ter) 34%, transparent);
+  -webkit-mask: var(--m3-star) center / contain no-repeat; mask: var(--m3-star) center / contain no-repeat;
+  animation: m3-scallop-turn 18s linear infinite reverse; pointer-events: none;
+}
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="cards"] .ic { width: 188px !important; height: 188px !important; z-index: 2; background: var(--m3-on-surf) !important; }
+body.ui-m3 .mn-main-wrap .mn-btn[data-to="mixes"] .ic { width: 182px !important; height: 182px !important; z-index: 2; background: var(--m3-on-surf) !important; }
+body.ui-m3 .mn-main-wrap .mn-btn .lb {
+  top: auto !important; bottom: 32px !important; left: 0 !important; right: 0 !important;
+  font-size: 44px !important; font-weight: 800; letter-spacing: .14em; color: var(--m3-on-surf);
+}
+
+/* Official M3 Expressive 12-Scallop Sunny Cookie PLAY Hero */
+body.ui-m3 .mn-play {
+  left: 698px !important; top: 188px !important; width: 524px !important; height: 566px !important;
+  border-radius: 76px !important;
+  background: var(--m3-pri-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 38%, transparent) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.44);
+  overflow: hidden;
+  animation: m3-pop .58s var(--m3-spring) both;
+}
+body.ui-m3 .mn-play:active { border-radius: 28px !important; transform: scale(0.87) !important; }
+body.ui-m3 .mn-play img { display: none !important; }
+body.ui-m3 .mn-play::before {
+  content: "";
+  position: absolute; left: 50%; top: 214px; width: 322px; height: 322px; margin: -161px 0 0 -161px;
+  background: var(--m3-pri);
+  -webkit-mask: var(--m3-scallop) center / contain no-repeat; mask: var(--m3-scallop) center / contain no-repeat;
+  will-change: transform; animation: m3-scallop-turn 14s linear infinite; pointer-events: none;
+}
+body.ui-m3 .mn-play::after {
+  content: "";
+  position: absolute; left: 50%; top: 214px; width: 374px; height: 374px; margin: -187px 0 0 -187px;
+  background: color-mix(in srgb, var(--m3-pri) 26%, transparent);
+  -webkit-mask: var(--m3-flower) center / contain no-repeat; mask: var(--m3-flower) center / contain no-repeat;
+  will-change: transform; animation: m3-scallop-turn 22s linear infinite reverse; pointer-events: none;
+}
+body.ui-m3 .mn-play .card {
+  position: absolute !important; inset: auto !important; left: 50% !important; top: 214px !important;
+  width: 104px !important; height: 114px !important; margin: -57px 0 0 -40px !important; z-index: 3;
+  -webkit-mask: none !important; mask: none !important;
+  clip-path: polygon(10% 6%, 96% 50%, 10% 94%);
+  background: var(--m3-on-pri) !important;
+}
+body.ui-m3 .mn-play .lb {
+  top: auto !important; bottom: 44px !important; left: 0 !important; right: 0 !important;
+  font-size: 60px !important; font-weight: 800 !important; letter-spacing: .12em !important; color: var(--m3-on-pri-c);
+}
+body.ui-m3 .mn-play .lb::after {
+  content: "MATERIAL 3 EXPRESSIVE";
+  display: block; margin-top: 8px; font-size: 18px; font-weight: 700; letter-spacing: .26em; color: var(--m3-pri);
+}
+
+/* Cards Hub — Distinct M3 Expressive Shapes */
+body.ui-m3 .mn-cards-wrap .mn-btn { top: 245px !important; width: 416px !important; height: 464px !important; padding: 0 0 116px 0; }
+body.ui-m3 .mn-cards-wrap .mn-btn[data-to="deckbuilder"] { left: 210px !important; background: var(--m3-sec-c); border-radius: 208px 208px 40px 40px; animation-delay: 30ms; }
+body.ui-m3 .mn-cards-wrap .mn-btn[data-to="decks"] { left: 752px !important; background: var(--m3-pri-c); border-radius: 76px; animation-delay: 80ms; }
+body.ui-m3 .mn-cards-wrap .mn-btn[data-to="claim"] { left: 1294px !important; background: var(--m3-ter-c); border-radius: 40px 120px 40px 120px; animation-delay: 130ms; }
+body.ui-m3 .mn-cards-wrap .mn-btn .ic { width: 204px !important; height: 204px !important; background: var(--m3-on-surf) !important; }
+body.ui-m3 .mn-cards-wrap .mn-btn .lb { top: auto !important; bottom: 30px !important; left: 18px !important; right: 18px !important; font-size: 36px !important; line-height: 1.15 !important; font-weight: 800; color: var(--m3-on-surf); white-space: normal; }
+
+/* ---- 6. Mode Select — Full M3 Expressive Shape Showcase ---- */
+body.ui-m3 .mn-modes-grid .mn-mbtn {
+  background: var(--m3-surf-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 18%, transparent) !important;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.34) !important;
+  box-sizing: border-box; overflow: hidden;
+  animation: m3-pop .54s var(--m3-spring) both;
+}
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(1) { animation-delay: 20ms; border-radius: 170px 170px 36px 36px !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(2) { animation-delay: 65ms; border-radius: 36px 92px 36px 92px !important; background: var(--m3-sec-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(3) { animation-delay: 110ms; border-radius: 92px 36px 92px 36px !important; background: var(--m3-ter-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(4) { animation-delay: 155ms; border-radius: 76px !important; background: var(--m3-pri-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(5) { animation-delay: 200ms; border-radius: 36px 170px 36px 170px !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(6) { animation-delay: 245ms; border-radius: 170px 170px 36px 36px !important; background: var(--m3-sec-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(7) { animation-delay: 290ms; border-radius: 64px !important; background: var(--m3-ter-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:active { border-radius: 22px !important; transform: scale(0.88) !important; }
+
+body.ui-m3 .mn-modes-grid .mn-mbtn::before {
+  content: ""; position: absolute; left: 50%; top: 122px; width: 208px; height: 208px; margin: -104px 0 0 -104px;
+  background: color-mix(in srgb, var(--m3-pri) 26%, transparent);
+  -webkit-mask: var(--m3-scallop) center / contain no-repeat; mask: var(--m3-scallop) center / contain no-repeat;
+  animation: m3-scallop-turn 18s linear infinite; pointer-events: none;
+}
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(2n)::before { -webkit-mask-image: var(--m3-clover); mask-image: var(--m3-clover); animation: m3-clover-bob 6s ease-in-out infinite; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(3n)::before { -webkit-mask-image: var(--m3-star); mask-image: var(--m3-star); animation: m3-scallop-turn 16s linear infinite reverse; }
+body.ui-m3 .mn-modes-grid .mn-mbtn:nth-child(4n)::before { -webkit-mask-image: var(--m3-flower); mask-image: var(--m3-flower); }
+body.ui-m3 .mn-modes-grid .mn-mbtn .ic { position: relative; z-index: 2; background: var(--m3-pri) !important; transform: scale(0.68) translateY(8px); }
+body.ui-m3 .mn-modes-grid .mn-mbtn[data-mode="freestyle"] .ic { background: var(--m3-on-pri-c) !important; }
+body.ui-m3 .mn-modes-grid .mn-mbtn .lb { font-weight: 800 !important; letter-spacing: .12em !important; color: var(--m3-on-surf); }
+
+/* ---- 7. Collection — 5 Cycling M3 Expressive Shapes on Static Material You Surface ---- */
+body.ui-m3 .col-stats {
+  background: var(--m3-surf-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 24%, transparent) !important;
+  border-radius: 48px !important; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+body.ui-m3 .col-grp h3 { color: var(--m3-pri); font-weight: 800; }
+body.ui-m3 .col-grp h4 { color: var(--m3-on-var); }
+body.ui-m3 .col-tile:active { transform: scale(0.90) !important; }
+body.ui-m3 .col-tile .card {
+  border-radius: 48px !important; background: var(--m3-surf-c);
+  border: 2px solid color-mix(in srgb, var(--m3-pri) 20%, transparent);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.28); overflow: hidden;
+}
+body.ui-m3 .col-tile:nth-child(5n+1) .card { background: var(--m3-pri-c); border-radius: 160px 160px 36px 36px !important; }
+body.ui-m3 .col-tile:nth-child(5n+2) .card { background: var(--m3-sec-c); border-radius: 64px !important; }
+body.ui-m3 .col-tile:nth-child(5n+3) .card { background: var(--m3-ter-c); border-radius: 28px 80px 28px 80px !important; }
+body.ui-m3 .col-tile:nth-child(5n+4) .card { background: var(--m3-surf-hi); border-radius: 80px 28px 80px 28px !important; }
+body.ui-m3 .col-tile:nth-child(5n+5) .card { background: var(--m3-pri-c); border-radius: 48px !important; }
+body.ui-m3 .col-tile:active .card { border-radius: 20px !important; }
+body.ui-m3 .col-tile .card::before {
+  inset: 12% 10% !important;
+  background: color-mix(in srgb, var(--m3-on-surf) 16%, transparent) !important;
+  -webkit-mask: var(--m3-scallop) center / contain no-repeat !important;
+  mask: var(--m3-scallop) center / contain no-repeat !important;
+}
+body.ui-m3 .col-tile:nth-child(5n+2) .card::before { -webkit-mask-image: var(--m3-clover) !important; mask-image: var(--m3-clover) !important; }
+body.ui-m3 .col-tile:nth-child(5n+3) .card::before { -webkit-mask-image: var(--m3-star) !important; mask-image: var(--m3-star) !important; }
+body.ui-m3 .col-tile:nth-child(5n+4) .card::before { -webkit-mask-image: var(--m3-flower) !important; mask-image: var(--m3-flower) !important; }
+body.ui-m3 .col-tile:nth-child(5n+5) .card::before { -webkit-mask-image: var(--m3-arch) !important; mask-image: var(--m3-arch) !important; }
+body.ui-m3 .col-tile .card i { background: var(--m3-on-surf) !important; }
+body.ui-m3 .col-tile .nm { color: var(--m3-on-surf); font-weight: 800; }
+body.ui-m3 .col-tile .ct { color: var(--m3-pri); font-weight: 700; }
+
+/* ---- 8. Settings (with Animated Squiggly Sliders!), Mixes, Inspector & Modals ---- */
+body.ui-m3 .f-info {
+  background: var(--m3-surf-c) !important;
+  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 26%, transparent) !important;
+  border-radius: 52px !important; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72) !important;
+  animation: m3-pop .46s var(--m3-spring) both;
+}
+body.ui-m3 .f-info .art { border-radius: 34px !important; border: 0; }
+body.ui-m3 .fi-btn { border-radius: 999px !important; border: 0 !important; background: var(--m3-surf-top) !important; color: var(--m3-on-surf) !important; }
+body.ui-m3 .fi-btn.on { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
+body.ui-m3 .fi-btn:active { border-radius: 14px !important; transform: scale(0.88) !important; }
+
+body.ui-m3 .st-col {
+  background: var(--m3-surf-c);
+  border: 2px solid color-mix(in srgb, var(--m3-pri) 18%, transparent);
+  border-radius: 48px; padding: 14px 32px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.30); box-sizing: border-box;
+  animation: m3-pop .50s var(--m3-spring) both;
+}
+body.ui-m3 .st-col:nth-child(2) { animation-delay: 80ms; }
+body.ui-m3 .st-row { border-bottom: 1.5px solid rgba(255, 255, 255, 0.08) !important; font-weight: 700; color: var(--m3-on-surf); }
+body.ui-m3 .st-row:last-child { border-bottom: 0 !important; }
+body.ui-m3 .st-row.link .rt {
+  padding: 10px 22px; border-radius: 999px; background: var(--m3-surf-hi);
+  color: var(--m3-pri); font-weight: 800;
+}
+body.ui-m3 .st-sl .tr { height: 22px !important; top: 32px !important; border-radius: 999px !important; background: var(--m3-surf-top) !important; }
+body.ui-m3 .st-sl .fl {
+  height: 22px !important; top: 32px !important; border-radius: 999px !important;
+  background: var(--m3-pri) !important;
+  -webkit-mask: var(--m3-squig) 0 center / 44px 18px repeat-x;
+  mask: var(--m3-squig) 0 center / 44px 18px repeat-x;
+  animation: m3-wave-slide 2.2s linear infinite;
+}
+body.ui-m3 .st-sl .hd { width: 14px !important; height: 56px !important; top: 15px !important; margin-left: -7px !important; border-radius: 999px !important; background: var(--m3-pri) !important; box-shadow: 0 0 0 7px var(--m3-surf-c) !important; }
+body.ui-m3 .st-links span { border-radius: 999px !important; border: 0 !important; background: var(--m3-surf-hi) !important; color: var(--m3-on-var) !important; }
+body.ui-m3 .st-links span.st-on { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
+body.ui-m3 .st-links span:active { border-radius: 14px !important; transform: scale(0.88) !important; }
+
+body.ui-m3 .mx-row { border-bottom: 0 !important; margin-bottom: 18px; border-radius: 44px; animation: m3-pop .46s var(--m3-spring) both; }
+body.ui-m3 .mx-slide {
+  background: var(--m3-surf-c) !important;
+  border: 2px solid color-mix(in srgb, var(--m3-pri) 18%, transparent);
+  border-radius: 44px; padding: 0 26px; box-sizing: border-box; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.30);
+}
+body.ui-m3 .mx-slide:active { border-radius: 22px !important; transform: scale(0.95) !important; }
+body.ui-m3 .mx-th img, body.ui-m3 .mx-th i { border-radius: 22px !important; }
+body.ui-m3 .mx-tx b { color: var(--m3-on-surf); }
+body.ui-m3 .mx-tx span { color: var(--m3-on-var); }
+
+body.ui-m3 .pz .bg { background: var(--m3-surf-c) !important; border-radius: 52px; }
+body.ui-m3 .pz .frame { border-radius: 56px; background: var(--m3-pri-c) !important; }
+body.ui-m3 .pz-m { border-radius: 999px !important; border: 0 !important; background: var(--m3-surf-hi) !important; color: var(--m3-on-surf) !important; }
+body.ui-m3 .pz-m.on { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
+body.ui-m3 .pz-m:active { border-radius: 14px !important; transform: scale(0.88) !important; }
+
+body.ui-m3 #dk-layer .dk-hd { background: var(--m3-surf-c) !important; border-bottom: 2px solid color-mix(in srgb, var(--m3-pri) 22%, transparent) !important; }
+body.ui-m3 #dk-layer .dk-card { background: var(--m3-surf-c) !important; border-radius: 28px !important; border: 2px solid color-mix(in srgb, var(--m3-pri) 16%, transparent) !important; }
+body.ui-m3 #dk-layer .dk-card:active { border-radius: 14px !important; transform: scale(0.92) !important; }
+/* Material 3 Expressive Bottom Sheet Card Picker */
+body.ui-m3 #dc-layer .dc-panel {
+  background: var(--m3-surf) !important;
+  border: 2px solid color-mix(in srgb, var(--m3-pri) 26%, transparent) !important;
+  border-bottom: 0 !important;
+  border-radius: 40px 40px 0 0 !important;
+  box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.56) !important;
+}
+body.ui-m3 #dc-layer .dc-panel::before {
+  content: "";
+  display: block; width: 52px; height: 5px; border-radius: 999px;
+  background: color-mix(in srgb, var(--m3-on-var) 48%, transparent);
+  margin: 10px auto 2px; flex: none;
+}
+body.ui-m3 #dc-layer .dc-top { background: var(--m3-surf) !important; border-bottom: 0 !important; padding: 6px 16px 10px !important; }
+body.ui-m3 #dc-layer .dc-bar { background: var(--m3-surf-c) !important; border-radius: 28px; margin: 0 12px 8px; border-bottom: 0 !important; }
+body.ui-m3 #dc-layer .dc-slot { border-radius: 20px !important; background: var(--m3-surf-c) !important; transition: transform .34s var(--m3-spring), border-radius .28s var(--m3-spring-soft) !important; }
+body.ui-m3 #dc-layer .dc-slot.on { border-color: var(--m3-pri) !important; background: var(--m3-pri-c) !important; box-shadow: none !important; }
+body.ui-m3 #dc-layer .dc-slot:active { border-radius: 10px !important; transform: scale(0.92) !important; }
+body.ui-m3 #dc-layer .dc-btn { border: 0 !important; background: var(--m3-surf-hi) !important; color: var(--m3-on-surf) !important; transition: transform .32s var(--m3-spring), border-radius .26s var(--m3-spring-soft) !important; }
+body.ui-m3 #dc-layer .dc-btn.pri { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
+body.ui-m3 #dc-layer .dc-btn:active { border-radius: 12px !important; transform: scale(0.90) !important; }
+body.ui-m3 #dc-layer .dc-search,
+body.ui-m3 #dc-layer .dc-pack { background: var(--m3-surf-hi) !important; border: 0 !important; color: var(--m3-on-surf) !important; }
+body.ui-m3 #dc-layer .dc-ty { background: var(--m3-surf-hi) !important; border-color: color-mix(in srgb, var(--m3-pri) 22%, transparent) !important; color: var(--m3-on-surf) !important; transition: transform .32s var(--m3-spring), border-radius .24s var(--m3-spring-soft) !important; }
+body.ui-m3 #dc-layer .dc-ty:active { border-radius: 10px !important; transform: scale(0.90) !important; }
+body.ui-m3 #dc-layer .dc-card {
+  background: var(--m3-surf-c) !important;
+  border-radius: 28px !important;
+  border: 2px solid color-mix(in srgb, var(--m3-pri) 18%, transparent) !important;
+  padding: 8px;
+  gap: 6px;
+  transition: transform .38s var(--m3-spring), border-radius .30s var(--m3-spring-soft) !important;
+}
+body.ui-m3 #dc-layer .dc-card:nth-child(2n) { border-radius: 34px 16px 34px 16px !important; }
+body.ui-m3 #dc-layer .dc-card:active { border-radius: 14px !important; transform: scale(0.92) !important; }
+body.ui-m3 #dc-layer .dc-card .im { border-radius: 20px !important; }
+body.ui-m3 #dc-layer .dc-card .bar { border-radius: 999px !important; height: 6px !important; }
+body.ui-m3 #dc-layer .dc-card .meta { padding: 4px 6px 4px !important; }
+body.ui-m3 #dc-layer .dc-card .nm { color: var(--m3-on-surf) !important; }
+body.ui-m3 #dc-layer .dc-card .ar { color: var(--m3-pri) !important; }
+body.ui-m3 #dc-layer .dc-card .live-tag { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
+body.ui-m3 #om-toast { background: var(--m3-pri) !important; border-color: transparent !important; color: var(--m3-on-pri) !important; border-radius: 999px !important; }
+body.ui-m3 #dc-fab { background: var(--m3-pri) !important; border-color: transparent !important; color: var(--m3-on-pri) !important; border-radius: 26px !important; }

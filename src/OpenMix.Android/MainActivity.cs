@@ -85,7 +85,69 @@ public class MainActivity : Activity, ISensorEventListener
     private CancellationTokenSource? _lightsCts;
     private readonly object _audioLock = new();
     private AudioTrack? _audioTrack;
+    private AudioFocusRequestClass? _audioFocusRequest;
+    private readonly AudioFocusListener _audioFocusListener = new();
     private volatile bool _audioPaused;
+
+    private sealed class AudioFocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
+    {
+        public void OnAudioFocusChange(AudioFocus focusChange) { }
+    }
+
+    private void RequestExclusiveAudioFocus()
+    {
+        try
+        {
+            var am = (AudioManager?)GetSystemService(AudioService);
+            if (am == null) return;
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
+            {
+                if (_audioFocusRequest == null)
+                {
+                    var attrs = new AudioAttributes.Builder()
+                        .SetUsage(AudioUsageKind.Media)!
+                        .SetContentType(AudioContentType.Music)!
+                        .Build()!;
+                    _audioFocusRequest = new AudioFocusRequestClass.Builder(AudioFocus.Gain)
+                        .SetAudioAttributes(attrs)!
+                        .SetAcceptsDelayedFocusGain(false)!
+                        .SetWillPauseWhenDucked(false)!
+                        .SetOnAudioFocusChangeListener(_audioFocusListener)!
+                        .Build();
+                }
+                if (_audioFocusRequest != null)
+                    am.RequestAudioFocus(_audioFocusRequest);
+            }
+            else
+            {
+#pragma warning disable CA1422
+                am.RequestAudioFocus(_audioFocusListener, global::Android.Media.Stream.Music, AudioFocus.Gain);
+#pragma warning restore CA1422
+            }
+        }
+        catch (Exception ex) { Log.Warn(Tag, $"Audio focus request skipped: {ex.Message}"); }
+    }
+
+    private void AbandonExclusiveAudioFocus()
+    {
+        try
+        {
+            var am = (AudioManager?)GetSystemService(AudioService);
+            if (am == null) return;
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
+            {
+                if (_audioFocusRequest != null)
+                    am.AbandonAudioFocusRequest(_audioFocusRequest);
+            }
+            else
+            {
+#pragma warning disable CA1422
+                am.AbandonAudioFocus(_audioFocusListener);
+#pragma warning restore CA1422
+            }
+        }
+        catch { }
+    }
     private WebView? _webView;
     private SensorManager? _sensorManager;
     private Sensor? _hingeSensor;
@@ -438,6 +500,7 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnResume()
     {
         base.OnResume();
+        RequestExclusiveAudioFocus();
         if (!_booted)
         {
             TryBootApp();
@@ -452,6 +515,8 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnPause()
     {
         PauseAudioImmediate();
+        try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
+        AbandonExclusiveAudioFocus();
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.UnregisterListener(this);
         base.OnPause();
@@ -460,6 +525,8 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnStop()
     {
         PauseAudioImmediate();
+        try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
+        AbandonExclusiveAudioFocus();
         base.OnStop();
     }
 

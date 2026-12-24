@@ -1,0 +1,368 @@
+/* ============================================================================
+   HYPERDECK OS — Crimson Titanium Inverted Thumb-First Studio Console (60/120fps)
+   Maximally relocated layout across EVERY single screen while staying zero-lag:
+     - Universal BOTTOM-DOCKED Action Bar across Main Menu, Modes, Cards Hub,
+       Collection, Pack Browser, Mixes, Settings & Freestyle!
+     - Main Menu: CARDS & MIXES across the TOP + Giant Panoramic PLAY Hero
+       positioned in the LOWER HALF right above your thumbs!
+     - Mode Select: 3-Column Bento Grid on top + Full-Width Crimson FREESTYLE
+       Launch Bar pinned to the BOTTOM right above your thumbs!
+     - Cards Hub: DECK BUILDER & ADD TO COLLECTION on top + Giant COLLECTION
+       hero banner in the lower half!
+     - Freestyle: Top Master BPM/Key/Studio Console + Asymmetric Staggered Wing
+       Deck Rack + Under-Deck Crimson/Coral/White VU Bars + Bottom Now-Playing
+       Strip + Flipped Bottom Thumb Dock!
+     - Pause Menu: Left Vertical Button Stack + Right-Side Quick Mode Grid!
+   Scoped strictly to body.ui-hyper.
+   ============================================================================ */
+
+/* ---- 1. Stage Backdrop & Static Non-Animated Collection Surface ---- */
+body.ui-hyper #ostage-wrap { background: #0B0C11 !important; }
+body.ui-hyper #ostage-wrap::before,
+body.ui-hyper #ostage-wrap::after { display: none !important; }
+body.ui-hyper #ostage-wrap.crowd::before {
+  display: block !important; inset: 0;
+  background: url('/ui/crowd_lit_center') center 40% / cover;
+  filter: grayscale(.55) brightness(.22) contrast(1.2); opacity: .40;
+}
+html body.ui-hyper.scr-collection #ostage-wrap,
+body.ui-hyper #dk-layer {
+  background: linear-gradient(180deg, #151722 0%, #0A0B10 100%) !important;
+}
+
+/* ---- 2. UNIVERSAL BOTTOM-DOCKED THUMB NAVIGATION BAR (EVERY SCREEN!) ---- */
+body.ui-hyper .o-topbar {
+  top: auto !important;
+  bottom: 16px !important;
+  left: 44px !important;
+  right: 44px !important;
+  height: 104px !important;
+  z-index: 32;
+  border-radius: 26px !important;
+  background: #151721 !important;
+  border: 2px solid #282C3B !important;
+  box-shadow: 0 -12px 34px rgba(0, 0, 0, 0.68);
+  justify-content: flex-start !important;
+  padding-left: 156px !important;
+  box-sizing: border-box;
+  font-family: var(--o-din, sans-serif);
+  font-weight: 900; letter-spacing: .20em; color: #F5F7FA;
+  overflow: hidden;
+}
+body.ui-hyper.fold-tall #ostage > div > .o-topbar,
+body.ui-hyper.fold-tall #ostage > .o-topbar {
+  top: auto !important;
+  bottom: calc(16px - var(--pad-y, 0px)) !important;
+}
+body.ui-hyper .o-topbar .l { left: 22px !important; height: 104px !important; gap: 18px; }
+body.ui-hyper .o-topbar .r { right: 24px !important; height: 104px !important; gap: 14px; }
+body.ui-hyper .o-topbar::after {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 8px;
+  background: linear-gradient(180deg, #FF2E4C, #FF7A59); pointer-events: none;
+}
+body.ui-hyper .o-icon { border-radius: 18px !important; background: #F5F7FA !important; border: 0 !important; color: #0B0C11 !important; }
+body.ui-hyper .o-icon img { filter: brightness(0); }
+body.ui-hyper .bd-pill { border-radius: 999px !important; background: #1E2130 !important; border: 2px solid #FF2E4C !important; color: #F5F7FA !important; }
+
+body.ui-hyper.scr-main .mn-slots,
+body.ui-hyper.scr-modes .mn-slots,
+body.ui-hyper.scr-cards .mn-slots,
+body.ui-hyper.scr-collection .col-slots { display: none !important; }
+
+/* ---- 3. MAIN MENU — CARDS & MIXES ON TOP + THUMB-LEVEL PLAY HERO BELOW! ---- */
+body.ui-hyper.scr-main .o-topbar::before {
+  content: "HYPERDECK STUDIO"; font-size: 30px; letter-spacing: .26em; color: #9BA3B8;
+}
+body.ui-hyper.fold-tall.scr-main .mn-main-wrap {
+  top: calc(-1 * var(--pad-y, 0px) * 0.45) !important; transform: none !important;
+}
+/* Top Dual Bento Cards (CARDS & MIXES moved to the TOP!) */
+body.ui-hyper .mn-main-wrap .mn-btn {
+  top: 40px !important; width: 856px !important; height: 326px !important;
+  border-radius: 30px !important; background: #151721 !important; border: 2px solid #282C3B !important;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.56);
+  display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important;
+  padding: 0 54px !important; gap: 44px; box-sizing: border-box; overflow: hidden;
+}
+body.ui-hyper .mn-main-wrap .mn-btn[data-to="cards"] { left: 84px !important; border-bottom: 6px solid #FF2E4C !important; }
+body.ui-hyper .mn-main-wrap .mn-btn[data-to="mixes"] { left: 980px !important; border-bottom: 6px solid #FF7A59 !important; }
+body.ui-hyper .mn-main-wrap .mn-btn .ic { position: relative !important; width: 168px !important; height: 168px !important; flex: none; background: #F5F7FA !important; }
+body.ui-hyper .mn-main-wrap .mn-btn .lb {
+  position: relative !important; top: auto !important; bottom: auto !important; left: auto !important; right: auto !important;
+  text-align: left !important; font-family: var(--o-din, sans-serif);
+  font-size: 62px !important; font-weight: 900 !important; letter-spacing: .12em !important; color: #F5F7FA;
+}
+body.ui-hyper .mn-main-wrap .mn-btn[data-to="cards"] .lb::after { content: "COLLECTION & DECKS"; display: block; margin-top: 8px; font-size: 20px; letter-spacing: .22em; color: #9BA3B8; }
+body.ui-hyper .mn-main-wrap .mn-btn[data-to="mixes"] .lb::after { content: "SAVED MIX ARCHIVE"; display: block; margin-top: 8px; font-size: 20px; letter-spacing: .22em; color: #9BA3B8; }
+
+/* Giant Lower-Half Panoramic PLAY Hero right above your thumbs! */
+body.ui-hyper .mn-play {
+  left: 84px !important; top: 404px !important; width: 1752px !important; height: 500px !important;
+  border-radius: 34px !important;
+  background: linear-gradient(135deg, #FF2E4C 0%, #B81434 55%, #1A1320 100%) !important;
+  border: 2px solid rgba(255, 255, 255, 0.22) !important;
+  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.65); overflow: hidden;
+}
+body.ui-hyper .mn-play img { display: none !important; }
+body.ui-hyper .mn-play::before {
+  content: ""; position: absolute; right: 160px; top: 50%; width: 256px; height: 256px; margin-top: -128px;
+  border-radius: 50%; background: #F5F7FA; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35); pointer-events: none;
+}
+body.ui-hyper .mn-play::after { display: none !important; }
+body.ui-hyper .mn-play .card {
+  position: absolute !important; inset: auto !important; right: 234px !important; left: auto !important; top: 50% !important;
+  width: 102px !important; height: 114px !important; margin: -57px 0 0 0 !important; z-index: 3;
+  -webkit-mask: none !important; mask: none !important;
+  clip-path: polygon(8% 4%, 96% 50%, 8% 96%); background: #FF2E4C !important;
+}
+body.ui-hyper .mn-play .lb {
+  top: 50% !important; bottom: auto !important; left: 86px !important; right: 480px !important;
+  transform: translateY(-50%); text-align: left !important;
+  font-family: var(--o-din, sans-serif); font-size: 126px !important; font-weight: 900 !important;
+  letter-spacing: .10em !important; line-height: 0.94; color: #FFFFFF;
+}
+body.ui-hyper .mn-play .lb::after {
+  content: "TAP TO LAUNCH MODES  →";
+  display: block; margin-top: 16px; font-size: 26px; font-weight: 700; letter-spacing: .24em; color: rgba(255, 255, 255, 0.88);
+}
+
+/* ---- 4. MODE SELECT — 3-COL BENTO ON TOP + BOTTOM THUMB-LEVEL FREESTYLE BAR! ---- */
+body.ui-hyper .mn-modes-grid {
+  left: 60px !important; right: 60px !important; top: 36px !important;
+  display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 22px !important;
+}
+body.ui-hyper.fold-tall .mn-modes-grid { top: calc(32px - var(--pad-y, 0px) * 0.72) !important; gap: 24px !important; }
+body.ui-hyper .mn-modes-grid.classic { grid-template-columns: repeat(3, 1fr) !important; top: 100px !important; }
+body.ui-hyper .mn-modes-grid .mn-mbtn {
+  width: auto !important; height: 274px !important; border-radius: 26px !important;
+  background: #151721 !important; border: 2px solid #282C3B !important; border-top: 6px solid #FF2E4C !important;
+  display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important;
+  padding: 20px !important; box-sizing: border-box; overflow: hidden;
+}
+body.ui-hyper.fold-tall .mn-modes-grid .mn-mbtn { height: 300px !important; width: auto !important; }
+body.ui-hyper .mn-modes-grid .mn-mbtn .ic { position: relative !important; width: 126px !important; height: 126px !important; background: #F5F7FA !important; }
+body.ui-hyper .mn-modes-grid .mn-mbtn .lb { position: static !important; margin-top: 16px; font-family: var(--o-din, sans-serif); font-size: 42px !important; font-weight: 900 !important; letter-spacing: .12em !important; color: #F5F7FA; }
+body.ui-hyper .mn-modes-grid .mn-mbtn .pc { position: absolute !important; right: 18px !important; top: 18px !important; left: auto !important; padding: 6px 14px; border-radius: 999px; background: #0B0C11; border: 1.5px solid #2D3346; }
+
+/* Pin FREESTYLE as a massive full-width Crimson launch bar at the BOTTOM! */
+body.ui-hyper .mn-modes-grid .mn-mbtn[data-mode="freestyle"] {
+  order: 10; grid-column: 1 / -1 !important; height: 215px !important;
+  flex-direction: row !important; justify-content: flex-start !important; padding: 0 220px 0 64px !important; gap: 44px;
+  background: linear-gradient(135deg, #FF2E4C, #B81434) !important; border: 2px solid rgba(255, 255, 255, 0.28) !important;
+}
+body.ui-hyper .mn-modes-grid .mn-mbtn[data-mode="freestyle"] .lb { margin: 0; font-size: 66px !important; }
+body.ui-hyper .mn-modes-grid .mn-mbtn[data-mode="freestyle"] .pc { top: 50% !important; right: 42px !important; transform: translateY(-50%); }
+
+/* ---- 5. CARDS HUB — FLIPPED (UTILITIES ON TOP, GIANT COLLECTION HERO BELOW!) ---- */
+body.ui-hyper.fold-tall.scr-cards .mn-cards-wrap { top: calc(-1 * var(--pad-y, 0px) * 0.45) !important; transform: none !important; }
+body.ui-hyper .mn-cards-wrap .mn-btn {
+  border-radius: 30px !important; background: #151721 !important; border: 2px solid #282C3B !important;
+  display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important;
+  padding: 0 54px !important; gap: 46px; box-sizing: border-box; overflow: hidden;
+}
+body.ui-hyper .mn-cards-wrap .mn-btn[data-to="deckbuilder"] { left: 84px !important; top: 40px !important; width: 856px !important; height: 330px !important; border-bottom: 6px solid #FF2E4C !important; }
+body.ui-hyper .mn-cards-wrap .mn-btn[data-to="claim"] { left: 980px !important; top: 40px !important; width: 856px !important; height: 330px !important; border-bottom: 6px solid #FF7A59 !important; }
+body.ui-hyper .mn-cards-wrap .mn-btn[data-to="decks"] {
+  left: 84px !important; top: 406px !important; width: 1752px !important; height: 496px !important;
+  background: linear-gradient(135deg, #FF2E4C 0%, #8C132D 100%) !important; border-color: rgba(255, 255, 255, 0.22) !important;
+}
+body.ui-hyper .mn-cards-wrap .mn-btn .ic { position: relative !important; width: 184px !important; height: 184px !important; flex: none; background: #F5F7FA !important; }
+body.ui-hyper .mn-cards-wrap .mn-btn .lb {
+  position: relative !important; top: auto !important; bottom: auto !important; left: auto !important; right: auto !important;
+  text-align: left !important; font-family: var(--o-din, sans-serif);
+  font-size: 56px !important; font-weight: 900 !important; letter-spacing: .12em !important; color: #F5F7FA;
+}
+body.ui-hyper .mn-cards-wrap .mn-btn[data-to="decks"] .lb { font-size: 84px !important; }
+
+/* ---- 6. COLLECTION — FULL-HEIGHT VERTICAL VAULT ABOVE BOTTOM DOCK ---- */
+body.ui-hyper.scr-collection .col-wrap {
+  top: 20px !important; bottom: 140px !important; height: auto !important;
+  overflow-x: hidden !important; overflow-y: auto !important;
+}
+body.ui-hyper.fold-tall.scr-collection .col-wrap { top: calc(18px - var(--pad-y, 0px)) !important; bottom: calc(140px - var(--pad-y, 0px)) !important; }
+body.ui-hyper.scr-collection .col-row { flex-direction: column !important; gap: 32px !important; padding: 12px 54px 64px !important; height: auto !important; align-items: stretch !important; }
+body.ui-hyper.scr-collection .col-stats {
+  width: auto !important; display: flex !important; flex-wrap: wrap; align-items: center;
+  gap: 20px 44px; padding: 24px 36px !important; border-radius: 26px !important;
+  background: #151721 !important; border: 2px solid #282C3B !important; border-left: 10px solid #FF2E4C !important;
+}
+body.ui-hyper.scr-collection .col-stats .col-hdr { margin-right: auto; }
+body.ui-hyper.scr-collection .col-stats h3 { font-family: var(--o-din, sans-serif); font-size: 42px; color: #F5F7FA; }
+body.ui-hyper.scr-collection .col-stats h4 { margin: 4px 0 0; font-size: 24px; color: #FF7A59; }
+body.ui-hyper.scr-collection .col-stats .st { margin: 0 !important; gap: 16px; }
+body.ui-hyper.scr-collection .col-stats .st i { width: 64px !important; height: 76px !important; }
+body.ui-hyper.scr-collection .col-stats .st b { font-size: 66px !important; color: #FF2E4C; }
+body.ui-hyper.scr-collection .col-stats .st small { font-size: 30px !important; color: #9BA3B8; }
+body.ui-hyper.scr-collection .col-stats .col-tip { display: none !important; }
+body.ui-hyper.scr-collection .col-grp { padding-top: 0 !important; }
+body.ui-hyper.scr-collection .col-grp h3 { display: inline-block; margin: 0 16px 16px 0; font-family: var(--o-din, sans-serif); font-size: 34px; color: #FF2E4C; }
+body.ui-hyper.scr-collection .col-grp h4 { display: inline-block; margin: 0 0 16px; font-size: 26px; color: #9BA3B8; }
+body.ui-hyper.scr-collection .col-tiles { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }
+body.ui-hyper.scr-collection .col-tile {
+  width: auto !important; display: grid !important; grid-template-columns: 104px 1fr; grid-template-rows: auto auto;
+  align-items: center; align-content: center; gap: 6px 20px; text-align: left !important;
+  padding: 16px 20px; box-sizing: border-box; border-radius: 22px; background: #151721; border: 2px solid #282C3B;
+}
+body.ui-hyper.scr-collection .col-tile .card { grid-column: 1; grid-row: 1 / 3; width: 104px !important; height: 104px !important; aspect-ratio: 1 !important; border-radius: 16px; background: #FF2E4C; }
+body.ui-hyper.scr-collection .col-tile:nth-child(2n) .card { background: #232736; }
+body.ui-hyper.scr-collection .col-tile .card::before { display: none !important; }
+body.ui-hyper.scr-collection .col-tile .card i { width: 66px !important; height: 66px !important; left: 50% !important; top: 50% !important; margin: 0 !important; transform: translate(-50%, -50%) !important; background: #F5F7FA !important; }
+body.ui-hyper.scr-collection .col-tile .nm { grid-column: 2; grid-row: 1; margin: 0 !important; font-family: var(--o-din, sans-serif); font-size: 30px !important; line-height: 1.1; color: #F5F7FA; }
+body.ui-hyper.scr-collection .col-tile .ct { grid-column: 2; grid-row: 2; font-size: 20px !important; font-weight: 700; color: #9BA3B8; }
+
+/* Flipped Bottom Header on Pack Card Browser (#dk-layer) */
+body.ui-hyper #dk-layer { flex-direction: column-reverse !important; }
+body.ui-hyper #dk-layer .dk-hd { background: #151721 !important; border-bottom: 0 !important; border-top: 3px solid #FF2E4C !important; }
+body.ui-hyper #dk-layer .dk-btn.on { background: #FF2E4C !important; color: #fff !important; border-color: #FF2E4C !important; }
+body.ui-hyper #dk-layer .dk-card { background: #151721 !important; border-radius: 18px !important; border: 2px solid #282C3B !important; }
+
+/* ---- 7. FREESTYLE — INVERTED & STAGGERED WING STUDIO DECK! ---- */
+body.ui-hyper.scr-free .f-bar {
+  top: 14px !important; bottom: auto !important; left: 40px !important; right: 40px !important;
+  padding: 0 !important; z-index: 28; border-radius: 26px;
+  background: #151721 !important; border: 2px solid #2B3042 !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.70);
+}
+body.ui-hyper.fold-tall.scr-free .f-bar { top: calc(14px - var(--pad-y, 0px)) !important; bottom: auto !important; }
+body.ui-hyper.scr-free .f-chev {
+  border-radius: 20px !important; width: 82px !important; height: 82px !important;
+  background: #FF2E4C !important; color: #FFFFFF !important; border: 0; transform: rotate(180deg); box-shadow: none !important;
+}
+body.ui-hyper.scr-free .f-chev:active { transform: rotate(180deg) scale(.92); }
+body.ui-hyper .f-row { left: 0 !important; right: 0 !important; }
+body.ui-hyper .f-bar-prog { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; height: 6px !important; background: rgba(255, 255, 255, 0.08) !important; }
+body.ui-hyper .f-bar-prog i { background: linear-gradient(90deg, #FF2E4C, #FF7A59, #FFFFFF) !important; }
+body.ui-hyper #f-bpm-lbl,
+body.ui-hyper #f-key-lbl {
+  display: inline-flex; align-items: center; justify-content: center; justify-self: center;
+  padding: 10px 28px; border-radius: 999px; background: #0B0C11; border: 2px solid #2E3446;
+  font-family: var(--o-din, sans-serif); font-weight: 900; color: #F5F7FA;
+}
+body.ui-hyper #f-bpm-lbl { border-color: #FF2E4C; }
+body.ui-hyper .f-track::before { height: 12px !important; border-radius: 99px !important; background: linear-gradient(90deg, #FF2E4C, #FF7A59) !important; }
+body.ui-hyper .f-track b { width: 22px !important; height: 54px !important; margin: -27px 0 0 -11px !important; border-radius: 99px !important; background: #F5F7FA !important; }
+body.ui-hyper .f-qpill { border-radius: 999px !important; border: 0 !important; background: #FF2E4C !important; color: #fff !important; }
+
+/* Freestyle Staggered Wing Deck Rack (V-Wing: outer decks high, center deck spotlighted!) */
+body.ui-hyper.scr-free #f-slots .o-slots { top: calc(210px - (var(--cb-h, 333px) - 333px) * 0.35) !important; }
+body.ui-hyper.fold-tall.scr-free #f-slots .o-slots { top: calc(250px - var(--pad-y, 0px) * 0.15 - (var(--cb-h, 333px) - 333px) * 0.38) !important; }
+body.ui-hyper.scr-free.studio-open #f-slots .o-slots { top: calc(355px - (var(--cb-h, 333px) - 333px) * 0.30) !important; }
+body.ui-hyper.scr-free #f-slots .o-slot:nth-child(1) { transform: translate3d(0, -18px, 0); }
+body.ui-hyper.scr-free #f-slots .o-slot:nth-child(2) { transform: translate3d(0, 6px, 0); }
+body.ui-hyper.scr-free #f-slots .o-slot:nth-child(3) { transform: translate3d(0, 26px, 0) scale(1.05); z-index: 2; }
+body.ui-hyper.scr-free #f-slots .o-slot:nth-child(4) { transform: translate3d(0, 6px, 0); }
+body.ui-hyper.scr-free #f-slots .o-slot:nth-child(5) { transform: translate3d(0, -18px, 0); }
+
+/* Relocate Now-Playing Ticker down to the LOWER-CENTER right above the bottom dock! */
+body.ui-hyper.scr-free .f-ticker {
+  top: auto !important; bottom: 142px !important; left: 96px !important; right: 96px !important;
+  padding: 12px 32px; border-radius: 999px; background: rgba(21, 23, 33, 0.92); border: 2px solid #282C3B;
+  font-family: var(--o-din, sans-serif); font-size: 38px !important; letter-spacing: .10em;
+}
+body.ui-hyper.scr-free .f-ticker:empty { display: none; }
+body.ui-hyper.fold-tall.scr-free .f-ticker { bottom: calc(146px - var(--pad-y, 0px)) !important; font-size: 42px !important; }
+body.ui-hyper.scr-free .f-ticker b { color: #F5F7FA; }
+body.ui-hyper.scr-free .f-ticker span { color: #FF7A59; }
+
+/* Mirrored Freestyle Bottom Action Bar (Title right-aligned, icons shifted!) */
+body.ui-hyper.scr-free .o-topbar { justify-content: center !important; padding-left: 0 !important; }
+
+body.ui-hyper .o-slot { position: relative; isolation: isolate; border-radius: 22px; transition: transform .16s ease-out; }
+body.ui-hyper .o-slot:active { transform: scale(.94) !important; }
+body.ui-hyper .o-slot:not([data-pad]) { background: #151721; border: 3px solid #282C3B; box-sizing: border-box; }
+body.ui-hyper .o-slot .art {
+  position: absolute; inset: 0; z-index: 1; border-radius: 22px !important;
+  border: 5px solid var(--c, #FF2E4C); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.72);
+  background: #0B0C11; box-sizing: border-box;
+}
+body.ui-hyper .o-slot[data-ty="Wild"] .art {
+  border: 6px solid transparent !important;
+  background: linear-gradient(#0B0C11, #0B0C11) padding-box, linear-gradient(135deg, #FF2E4C, #FF7A59, #FFFFFF) border-box !important;
+}
+
+/* Under-Deck Clean Crimson/Coral/White VU Bars */
+body.ui-hyper.scr-free .o-slot .vu {
+  top: calc(100% + 18px) !important; bottom: auto !important; margin-bottom: 0 !important;
+  left: 16px; right: 16px; height: 136px !important; gap: 14px;
+  background: transparent; border: 0; padding: 0; filter: none !important;
+}
+body.ui-hyper.fold-tall.scr-free .o-slot .vu { height: 184px !important; }
+body.ui-hyper .o-slot .vu i { clip-path: none !important; border-radius: 99px; background: rgba(255, 255, 255, 0.10); align-self: flex-end; height: 100%; }
+body.ui-hyper .o-slot .vu i.on {
+  background: linear-gradient(to top, #FF2E4C 0%, #FF7A59 calc(var(--f, 1) * 75%), #FFFFFF calc(var(--f, 1) * 100%), rgba(255, 255, 255, 0.10) calc(var(--f, 1) * 100%)) !important;
+}
+
+/* ---- 8. Mixes, Settings, Split Pause Menu & Horizontal Digital Cards ---- */
+body.ui-hyper.scr-mixes .mx-list {
+  top: 24px !important; bottom: 142px !important;
+  display: grid !important; grid-template-columns: repeat(2, 1fr); gap: 20px; align-content: start;
+}
+body.ui-hyper.fold-tall.scr-mixes .mx-list { top: calc(22px - var(--pad-y, 0px)) !important; bottom: calc(144px - var(--pad-y, 0px)) !important; }
+body.ui-hyper .mx-row { border-bottom: 0 !important; margin: 0 !important; border-radius: 22px; }
+body.ui-hyper .mx-slide { background: #151721 !important; border: 2px solid #282C3B; border-left: 8px solid #FF2E4C; border-radius: 22px; padding: 0 22px; box-sizing: border-box; }
+body.ui-hyper .mx-th img, body.ui-hyper .mx-th i { border-radius: 12px !important; }
+
+body.ui-hyper.scr-settings .st-list { top: 24px !important; bottom: 142px !important; }
+body.ui-hyper.fold-tall.scr-settings .st-list { top: calc(22px - var(--pad-y, 0px)) !important; bottom: calc(144px - var(--pad-y, 0px)) !important; }
+body.ui-hyper .st-col { background: #151721; border: 2px solid #282C3B; border-top: 6px solid #FF2E4C; border-radius: 26px; padding: 12px 28px; box-sizing: border-box; }
+body.ui-hyper .st-row { border-bottom: 1.5px solid rgba(255, 255, 255, 0.08) !important; font-weight: 800; color: #F5F7FA; }
+body.ui-hyper .st-row:last-child { border-bottom: 0 !important; }
+body.ui-hyper .st-row.link .rt { color: #FF7A59; font-weight: 900; }
+body.ui-hyper .st-sl .tr { height: 14px !important; border-radius: 99px !important; background: #262B3A !important; }
+body.ui-hyper .st-sl .fl { height: 14px !important; border-radius: 99px !important; background: linear-gradient(90deg, #FF2E4C, #FF7A59) !important; }
+body.ui-hyper .st-sl .hd { width: 28px !important; height: 42px !important; top: 22px !important; margin-left: -14px !important; border-radius: 99px !important; background: #F5F7FA !important; }
+body.ui-hyper .st-links span { border-radius: 999px !important; border: 2px solid #303747 !important; background: #0B0C11 !important; }
+body.ui-hyper .st-links span.st-on { border-color: #FF2E4C !important; background: #FF2E4C !important; color: #fff !important; }
+
+/* Relocated Split Pause Menu (Left Vertical Action Stack + Right Mode Switcher!) */
+body.ui-hyper .pz .bg { background: #151721 !important; border-radius: 28px; }
+body.ui-hyper .pz .frame { border-radius: 32px; background: linear-gradient(135deg, #FF2E4C, #FF7A59, #FFFFFF) !important; }
+body.ui-hyper .pz h1 { text-align: left !important; left: 196px !important; top: 168px !important; font-family: var(--o-din, sans-serif); font-weight: 900; color: #FF2E4C; }
+body.ui-hyper .pz .b {
+  left: 196px !important; width: 640px !important; height: 150px !important;
+  border-radius: 22px; background: #0B0C11; border: 2px solid #2A3040;
+  display: flex; align-items: center; padding-left: 148px; box-sizing: border-box;
+}
+body.ui-hyper .pz .b[data-a="pz-menu"]    { top: 276px !important; }
+body.ui-hyper .pz .b[data-a="pz-restart"] { top: 454px !important; }
+body.ui-hyper .pz .b[data-a="pz-guide"]   { top: 632px !important; }
+body.ui-hyper .pz .b i { inset: auto !important; left: 32px !important; top: 50% !important; width: 84px !important; height: 84px !important; transform: translateY(-50%); background: #FF2E4C !important; }
+body.ui-hyper .pz .b span { position: static !important; font-family: var(--o-din, sans-serif); font-size: 46px !important; font-weight: 900; text-align: left !important; }
+body.ui-hyper .pz-modes {
+  left: 884px !important; right: 190px !important; top: 276px !important; bottom: 200px !important;
+  display: grid !important; grid-template-columns: repeat(2, 1fr); align-content: start; gap: 18px !important;
+}
+body.ui-hyper .pz-m { border-radius: 18px !important; padding: 26px 20px !important; text-align: center; border-color: #2E3442 !important; background: #0B0C11 !important; }
+body.ui-hyper .pz-m.on { background: #FF2E4C !important; border-color: #FF2E4C !important; color: #fff !important; }
+
+body.ui-hyper .f-info { background: #151721 !important; border: 3px solid #FF2E4C !important; border-radius: 28px !important; }
+body.ui-hyper .f-info .art { border-radius: 18px !important; border: 0; }
+body.ui-hyper .o-bottombar { left: 44px !important; right: 44px !important; padding: 0 !important; bottom: 16px !important; border-radius: 24px; background: #151721 !important; border: 2px solid #282C3B !important; }
+body.ui-hyper .o-bottombar .chev { border-radius: 18px !important; background: #FF2E4C !important; color: #fff !important; }
+
+/* Fast 2-Column Horizontal DAW Sample-Strip Digital Cards Picker */
+body.ui-hyper #dc-layer .dc-panel { background: #0B0C11 !important; border: 2px solid #282C3B !important; border-top: 5px solid #FF2E4C !important; border-radius: 26px 26px 0 0 !important; }
+body.ui-hyper #dc-layer .dc-top { background: #151721 !important; border-bottom: 2px solid #262A38 !important; }
+body.ui-hyper #dc-layer .dc-bar { background: #10121A !important; border-bottom: 1px solid #222634 !important; }
+body.ui-hyper #dc-layer .dc-slot { border-radius: 14px !important; background: #0B0C11 !important; }
+body.ui-hyper #dc-layer .dc-slot.on { border-color: #FF2E4C !important; background: #24131B !important; box-shadow: 0 0 0 2px #FF2E4C !important; }
+body.ui-hyper #dc-layer .dc-btn { border-radius: 14px !important; background: #1D202C !important; border: 1.5px solid #303747 !important; color: #F5F7FA !important; }
+body.ui-hyper #dc-layer .dc-btn.pri { background: #FF2E4C !important; color: #fff !important; border-color: #FF2E4C !important; }
+body.ui-hyper #dc-layer .dc-search, body.ui-hyper #dc-layer .dc-pack { border-radius: 14px !important; background: #1A1D29 !important; border: 1.5px solid #303747 !important; color: #F5F7FA !important; }
+body.ui-hyper #dc-layer .dc-ty { border-radius: 12px !important; background: #151721 !important; }
+body.ui-hyper #dc-layer .dc-grid { grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)) !important; gap: 12px !important; }
+body.ui-hyper #dc-layer .dc-card {
+  flex-direction: row !important; align-items: center !important;
+  background: #151721 !important; border-radius: 18px !important; border: 2px solid #282C3B !important;
+  padding: 8px !important; gap: 10px !important;
+}
+body.ui-hyper #dc-layer .dc-card.live { border-color: #FF2E4C !important; background: #23141C !important; }
+body.ui-hyper #dc-layer .dc-card .im { width: 82px !important; height: 82px !important; aspect-ratio: 1/1 !important; border-radius: 12px !important; flex: none !important; }
+body.ui-hyper #dc-layer .dc-card .bar { width: 5px !important; height: 68px !important; border-radius: 99px !important; flex: none !important; }
+body.ui-hyper #dc-layer .dc-card .meta { flex: 1 !important; min-width: 0 !important; padding: 2px 4px !important; }
+body.ui-hyper #dc-layer .dc-card .nm { font-family: var(--o-din, sans-serif); font-size: 15px !important; color: #F5F7FA !important; }
+body.ui-hyper #dc-layer .dc-card .ar { color: #FF7A59 !important; font-weight: 700; }
+body.ui-hyper #dc-layer .dc-card .live-tag { background: #FF2E4C !important; color: #fff !important; font-size: 9px !important; padding: 3px 6px !important; }
+
+body.ui-hyper #om-toast { border-radius: 999px !important; background: #FF2E4C !important; border-color: #FF2E4C !important; color: #fff !important; }
+body.ui-hyper #dc-fab { border-radius: 18px !important; background: #FF2E4C !important; border-color: #FF2E4C !important; color: #fff !important; }

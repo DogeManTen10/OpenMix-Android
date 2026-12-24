@@ -6,6 +6,9 @@
   <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+  <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
@@ -105,6 +108,54 @@
       </intent-filter>
     </activity-alias>
     <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconRetroCassette" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_retro_cassette" android:roundIcon="@mipmap/om_icon_retro_cassette" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconNeoReactor" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_neo_reactor" android:roundIcon="@mipmap/om_icon_neo_reactor" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconSolarSun" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_solar_sun" android:roundIcon="@mipmap/om_icon_solar_sun" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconSakuraBloom" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_sakura_bloom" android:roundIcon="@mipmap/om_icon_sakura_bloom" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconVaporGrid" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_vapor_grid" android:roundIcon="@mipmap/om_icon_vapor_grid" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconMatrixCode" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_matrix_code" android:roundIcon="@mipmap/om_icon_matrix_code" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconArcticPrism" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_arctic_prism" android:roundIcon="@mipmap/om_icon_arctic_prism" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconArcadePixel" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_arcade_pixel" android:roundIcon="@mipmap/om_icon_arcade_pixel" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+    </activity-alias>
+    <activity-alias android:name="com.DogeManTen.OpenMixAndroid.IconCrimsonCarbon" android:enabled="false" android:exported="true" android:icon="@mipmap/om_icon_crimson_carbon" android:roundIcon="@mipmap/om_icon_crimson_carbon" android:label="@string/app_name" android:targetActivity="com.DogeManTen.OpenMixAndroid.MainActivity">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />

@@ -1,0 +1,456 @@
+/* ============================================================================
+   OPENMIX EXTRA THEMES PACK — 5 Distinct Full Zero-Flicker UI Themes:
+     1. body.ui-sakura  — SAKURA NIGHT    (Kyoto Plum, Rose Gold & Cherry Blossom)
+     2. body.ui-matrix  — MATRIX TERMINAL (Phosphor Emerald Hacker Console)
+     3. body.ui-vapor   — VAPORWAVE 1984  (Miami Chrome, Hot Pink & Laser Cyan)
+     4. body.ui-arctic  — ARCTIC CRYSTAL  (Polar Sapphire, Aurora & Ice Diamond)
+     5. body.ui-arcade  — ARCADE 8-BIT    (Chunky Coin-Op Retro Pixel Cabinet)
+   100% Zero-Flicker GPU compositing (no backdrop-filter / preserve-3d / hue-rotate).
+   ============================================================================ */
+
+@keyframes om-th-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes om-th-spin-r { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+@keyframes om-th-float { 0%,100% { transform: translate3d(0,0,0); } 50% { transform: translate3d(0,-10px,0); } }
+@keyframes om-th-op { 0%,100% { opacity:.6; } 50% { opacity:1; } }
+
+/* ---- Shared Theme Engine (driven by per-theme CSS custom properties) ---- */
+body.ui-sakura {
+  --th-bg: #13081c;
+  --th-surf1: #261336;
+  --th-surf2: #11081b;
+  --th-a1: #FF85C2;
+  --th-a2: #FFD1E8;
+  --th-a3: #B57BFF;
+  --th-bar: linear-gradient(90deg, #FFD6EC, #FF85C2, #C77DFF, #FF9ECA);
+  --th-grad-btn: linear-gradient(135deg, #FFD6EC 0%, #FF78BC 52%, #9B5DE5 100%);
+  --th-text: #FFF3FA;
+  --th-sub: #F2BEDB;
+  --th-rad-bar: 54px;
+  --th-rad-card: 28px;
+  --th-rad-tile: 48px;
+  --th-rad-vu: 999px;
+  --th-bw: 3px;
+  --th-tag: "SAKURA NIGHT";
+}
+body.ui-matrix {
+  --th-bg: #020804;
+  --th-surf1: #06180b;
+  --th-surf2: #020904;
+  --th-a1: #00FF66;
+  --th-a2: #9EFFBF;
+  --th-a3: #00B84D;
+  --th-bar: linear-gradient(90deg, #00B84D, #00FF66, #A8FFC8, #00FF66);
+  --th-grad-btn: linear-gradient(135deg, #9EFFBF 0%, #00FF66 55%, #00993E 100%);
+  --th-text: #D8FFE6;
+  --th-sub: #74E89E;
+  --th-rad-bar: 8px;
+  --th-rad-card: 8px;
+  --th-rad-tile: 10px;
+  --th-rad-vu: 3px;
+  --th-bw: 3px;
+  --th-tag: "SYS // MATRIX";
+}
+body.ui-vapor {
+  --th-bg: #120526;
+  --th-surf1: #250b47;
+  --th-surf2: #0f0524;
+  --th-a1: #FF2A85;
+  --th-a2: #00F0FF;
+  --th-a3: #FFE600;
+  --th-bar: linear-gradient(90deg, #00F0FF, #FF2A85, #FFE600, #B04CFF);
+  --th-grad-btn: linear-gradient(135deg, #00F0FF 0%, #FF2A85 55%, #FFE600 100%);
+  --th-text: #FFF4FF;
+  --th-sub: #9CF6FF;
+  --th-rad-bar: 26px 8px 26px 8px;
+  --th-rad-card: 22px;
+  --th-rad-tile: 36px 10px 36px 10px;
+  --th-rad-vu: 10px;
+  --th-bw: 3.5px;
+  --th-tag: "OUTRUN 1984";
+}
+body.ui-arctic {
+  --th-bg: #040d1a;
+  --th-surf1: #0e2442;
+  --th-surf2: #051020;
+  --th-a1: #62ECFF;
+  --th-a2: #E8FCFF;
+  --th-a3: #8F9BFF;
+  --th-bar: linear-gradient(90deg, #E8FCFF, #62ECFF, #7BFFCE, #8F9BFF);
+  --th-grad-btn: linear-gradient(135deg, #FFFFFF 0%, #62ECFF 52%, #7D91FF 100%);
+  --th-text: #F0FBFF;
+  --th-sub: #AEE8FF;
+  --th-rad-bar: 14px 40px 14px 40px;
+  --th-rad-card: 20px;
+  --th-rad-tile: 16px 46px 16px 46px;
+  --th-rad-vu: 8px;
+  --th-bw: 3px;
+  --th-tag: "ARCTIC STUDIO";
+}
+body.ui-arcade {
+  --th-bg: #09051c;
+  --th-surf1: #180c42;
+  --th-surf2: #0a0520;
+  --th-a1: #FFE600;
+  --th-a2: #FF2E54;
+  --th-a3: #00E5FF;
+  --th-bar: linear-gradient(90deg, #FFE600 0 25%, #FF2E54 25% 50%, #00E5FF 50% 75%, #39FF14 75% 100%);
+  --th-grad-btn: linear-gradient(135deg, #FFE600 0%, #FF6B00 50%, #FF2E54 100%);
+  --th-text: #FFFFFF;
+  --th-sub: #FFE97D;
+  --th-rad-bar: 10px;
+  --th-rad-card: 10px;
+  --th-rad-tile: 12px;
+  --th-rad-vu: 2px;
+  --th-bw: 5px;
+  --th-tag: "INSERT MIX";
+}
+
+/* Selector shorthand via body.ui-x */
+body.ui-x #ostage-wrap { background: var(--th-bg) !important; }
+body.ui-x #ostage-wrap::before,
+body.ui-x #ostage-wrap::after { display: none !important; }
+body.ui-x #ostage-wrap.crowd::before {
+  display: block !important; inset: 0;
+  background: url('/ui/crowd_lit_center') center 40% / cover;
+  filter: brightness(.24) saturate(1.4); opacity: .45;
+}
+
+/* ---- Top Bar ---- */
+body.ui-x .o-topbar {
+  left: 34px !important; right: 34px !important; top: 14px !important; height: 108px !important;
+  border-radius: var(--th-rad-bar);
+  background: linear-gradient(180deg, var(--th-surf1) 0%, var(--th-surf2) 100%) !important;
+  border: var(--th-bw) solid var(--th-a1) !important;
+  box-shadow: 0 14px 40px rgba(0,0,0,0.78), 0 0 26px -6px var(--th-a1), inset 0 2px 0 rgba(255,255,255,0.22);
+  font-weight: 900; letter-spacing: .28em; color: var(--th-text);
+  text-shadow: 0 0 20px var(--th-a1), 0 3px 8px #000;
+  overflow: hidden;
+}
+body.ui-x.fold-tall #ostage > div > .o-topbar,
+body.ui-x.fold-tall #ostage > .o-topbar { top: calc(16px - var(--pad-y, 0px)) !important; }
+body.ui-x .o-topbar .l { left: 34px !important; height: 108px !important; gap: 20px; }
+body.ui-x .o-topbar .r { right: 26px !important; height: 108px !important; gap: 14px; }
+body.ui-x .o-topbar::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px;
+  background: var(--th-bar); pointer-events: none;
+}
+body.ui-x .o-icon {
+  background: linear-gradient(155deg, #ffffff 0%, var(--th-a2) 100%) !important;
+  border: 3px solid var(--th-a1);
+  box-shadow: 0 6px 20px rgba(0,0,0,0.62), 0 0 18px var(--th-a1);
+}
+body.ui-x .bd-pill {
+  background: var(--th-surf1) !important;
+  border: 2px solid var(--th-a1) !important;
+  color: var(--th-text) !important;
+}
+
+/* ---- Card Slots, Spinning Vinyls & Equalizers ---- */
+body.ui-x .o-slot {
+  position: relative; isolation: isolate;
+  border-radius: var(--th-rad-card);
+  transition: transform .22s cubic-bezier(.16,1,.3,1);
+}
+body.ui-x #f-slots .o-slot:nth-child(1), body.ui-x #mv-slots .o-slot:nth-child(1) { transform: translate3d(0, 14px, 0); }
+body.ui-x #f-slots .o-slot:nth-child(2), body.ui-x #mv-slots .o-slot:nth-child(2) { transform: translate3d(0, 4px, 0); }
+body.ui-x #f-slots .o-slot:nth-child(3), body.ui-x #mv-slots .o-slot:nth-child(3) { transform: translate3d(0, -10px, 0) scale(1.035); z-index: 2; }
+body.ui-x #f-slots .o-slot:nth-child(4), body.ui-x #mv-slots .o-slot:nth-child(4) { transform: translate3d(0, 4px, 0); }
+body.ui-x #f-slots .o-slot:nth-child(5), body.ui-x #mv-slots .o-slot:nth-child(5) { transform: translate3d(0, 14px, 0); }
+body.ui-x .o-slot:active { transform: translate3d(0, 8px, 0) scale(0.95) !important; }
+
+body.ui-x .o-slot:not([data-pad]) {
+  background: linear-gradient(155deg, var(--th-surf1), var(--th-surf2));
+  border: var(--th-bw) solid rgba(255,255,255,0.18);
+  box-shadow: 0 18px 42px rgba(0,0,0,0.72), inset 0 0 36px -14px var(--th-a1);
+  box-sizing: border-box;
+}
+body.ui-x .o-slot:not([data-pad]) .frame {
+  opacity: .9; animation: om-th-op 2.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 12px var(--g1)) !important;
+}
+
+/* Theme-matched spinning vinyl disc behind every active card */
+body.ui-x .o-slot[data-pad]::before {
+  content: ""; position: absolute; left: 12%; right: 12%; top: -18%; height: 74%; border-radius: 50%;
+  background:
+    radial-gradient(circle, #ffffff 0 4.5%, var(--th-surf2) 5% 8%, var(--th-a1) 8.5% 19%, #090a12 20% 24%, transparent 24%),
+    conic-gradient(from 35deg, rgba(255,255,255,0.18) 0deg 28deg, transparent 42deg 180deg, rgba(255,255,255,0.14) 195deg 225deg, transparent 242deg 360deg),
+    repeating-radial-gradient(circle, rgba(255,255,255,0.14) 0 1.5px, var(--th-bg) 2.5px 7px);
+  border: 3px solid var(--th-a1);
+  box-shadow: 0 0 22px var(--th-a1);
+  z-index: 0; pointer-events: none; will-change: transform;
+  animation: om-th-spin 5s linear infinite;
+}
+/* Matrix & Arcade swap vinyl disc for a sleek theme tech-halo/pixel crown */
+body.ui-matrix .o-slot[data-pad]::before { border-radius: 8px; animation: none; top: -10%; height: 34%; border-color: #00FF66; background: repeating-linear-gradient(90deg, rgba(0,255,102,0.22) 0 8px, transparent 8px 16px), #020a04; }
+body.ui-arcade .o-slot[data-pad]::before { border-radius: 10px; animation: none; top: -12%; height: 32%; border: 4px solid #FFE600; background: repeating-linear-gradient(90deg, #FFE600 0 14px, #FF2E54 14px 28px, #00E5FF 28px 42px, #39FF14 42px 56px); opacity: .88; }
+
+body.ui-x .o-slot[data-pad]::after {
+  content: ""; position: absolute; left: 10%; right: 10%; bottom: -24px; height: 9px; border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--th-a1) 20%, var(--c, #fff) 50%, var(--th-a2) 80%, transparent);
+  box-shadow: 0 0 18px var(--c, var(--th-a1));
+  pointer-events: none; z-index: 2;
+}
+
+body.ui-x .o-slot .art {
+  position: absolute; inset: 0; z-index: 1;
+  border-radius: var(--th-rad-card) !important;
+  border: 5px solid var(--c, var(--th-a1));
+  box-shadow: 0 22px 48px rgba(0,0,0,0.84), 0 0 34px -4px var(--c, var(--th-a1)), inset 0 0 0 2px rgba(255,255,255,0.34);
+  background: var(--th-bg); box-sizing: border-box;
+}
+body.ui-x .o-slot .art::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(138deg, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.03) 26%, transparent 50%, rgba(0,0,0,0.22) 100%);
+}
+body.ui-x .o-slot[data-ty="Wild"] .art {
+  border: 6px solid transparent !important;
+  background: linear-gradient(var(--th-bg), var(--th-bg)) padding-box, var(--th-bar) border-box !important;
+}
+
+/* Equalizers */
+body.ui-x .o-slot .vu { z-index: 2; left: 20px; right: 20px; gap: 14px; margin-bottom: 42px; filter: none !important; }
+body.ui-x .o-slot .vu i {
+  clip-path: none !important; border-radius: var(--th-rad-vu);
+  background: rgba(0,0,0,0.62); border: 2px solid rgba(255,255,255,0.18);
+  box-sizing: border-box; position: relative; overflow: hidden; align-self: flex-end;
+}
+body.ui-x .o-slot .vu i:nth-child(1) { height: 58%; }
+body.ui-x .o-slot .vu i:nth-child(2) { height: 80%; }
+body.ui-x .o-slot .vu i:nth-child(3) { height: 100%; }
+body.ui-x .o-slot .vu i.on {
+  border-color: var(--th-a2);
+  background:
+    repeating-linear-gradient(to top, transparent 0 11px, rgba(0,0,0,0.58) 11px 15px),
+    linear-gradient(to top, var(--c) 0%, var(--th-a1) max(0%, calc(var(--f,1)*100% - 14%)), #ffffff calc(var(--f,1)*100%), rgba(0,0,0,0.22) calc(var(--f,1)*100%)) !important;
+  box-shadow: 0 0 18px var(--c);
+}
+body.ui-matrix .o-slot .vu i.on {
+  background:
+    repeating-linear-gradient(to top, transparent 0 9px, #020804 9px 14px),
+    linear-gradient(to top, #00B84D 0%, #00FF66 calc(var(--f,1)*100%), transparent calc(var(--f,1)*100%)) !important;
+  box-shadow: 0 0 18px #00FF66;
+}
+body.ui-arcade .o-slot .vu i.on {
+  background:
+    repeating-linear-gradient(to top, transparent 0 14px, #09051c 14px 20px),
+    linear-gradient(to top, var(--c) 0%, #FFE600 calc(var(--f,1)*100%), transparent calc(var(--f,1)*100%)) !important;
+}
+
+/* Ticker */
+body.ui-x .f-ticker { text-shadow: 0 4px 20px #000; letter-spacing: .12em; }
+body.ui-x .f-ticker b { color: var(--th-text); text-shadow: 0 0 22px var(--th-a1), 0 4px 14px #000; }
+body.ui-x .f-ticker span { color: var(--th-sub); }
+
+/* ---- Bottom Console Bar ---- */
+body.ui-x .f-bar,
+body.ui-x .o-bottombar {
+  left: 34px !important; right: 34px !important; padding: 0 !important; bottom: 14px !important;
+  border-radius: var(--th-rad-bar);
+  background: linear-gradient(180deg, var(--th-surf1) 0%, var(--th-surf2) 100%) !important;
+  border: var(--th-bw) solid var(--th-a1) !important;
+  box-shadow: 0 -12px 42px rgba(0,0,0,0.82), 0 0 28px -6px var(--th-a1), inset 0 2px 0 rgba(255,255,255,0.20);
+}
+body.ui-x.fold-tall .o-bottombar,
+body.ui-x.fold-tall .f-bar { bottom: calc(16px - var(--pad-y, 0px)) !important; }
+body.ui-x .f-row { left: 0 !important; right: 0 !important; }
+body.ui-x .f-bar-prog { left: 0 !important; right: 0 !important; height: 8px !important; background: rgba(255,255,255,0.10) !important; }
+body.ui-x .f-bar-prog i { background: var(--th-bar) !important; }
+body.ui-x #f-bpm-lbl,
+body.ui-x #f-key-lbl {
+  display: inline-flex; align-items: center; justify-content: center; justify-self: center;
+  padding: 10px 30px; border-radius: var(--th-rad-card);
+  background: var(--th-bg); border: 2px solid var(--th-a1);
+  font-family: var(--o-din, sans-serif); font-weight: 900; color: var(--th-text);
+  text-shadow: 0 0 14px var(--th-a1);
+}
+body.ui-x #f-key-lbl { border-color: var(--th-a2); text-shadow: 0 0 14px var(--th-a2); }
+body.ui-x .f-chev,
+body.ui-x .o-bottombar .chev {
+  width: 84px !important; height: 84px !important;
+  background: var(--th-grad-btn) !important; color: #090a12 !important;
+  border: 4px solid #ffffff; box-shadow: 0 0 28px var(--th-a1) !important;
+}
+body.ui-x .f-track::before { height: 14px !important; border-radius: 99px !important; background: var(--th-bar) !important; }
+body.ui-x .f-track b { width: 28px !important; height: 58px !important; margin: -29px 0 0 -14px !important; border-radius: 99px !important; background: #fff !important; box-shadow: 0 0 22px var(--th-a1) !important; }
+body.ui-x .f-qpill { border-color: var(--th-a1) !important; background: var(--th-surf1) !important; color: var(--th-text) !important; }
+
+/* ---- Card Info Inspector ---- */
+body.ui-x .f-info {
+  background-image: linear-gradient(155deg, var(--th-surf1), var(--th-surf2)), var(--th-bar) !important;
+  background-origin: border-box !important; background-clip: padding-box, border-box !important;
+  border: 4px solid transparent !important; border-radius: var(--th-rad-tile) !important;
+  box-shadow: 0 34px 96px rgba(0,0,0,0.92), 0 0 54px -6px var(--th-a1) !important;
+}
+body.ui-x .f-info .art { border-radius: var(--th-rad-card) !important; border: 4px solid var(--th-a2); }
+
+/* ---- Main Menu Monoliths & Custom PLAY Centerpieces ---- */
+body.ui-x .mn-main-wrap .mn-btn,
+body.ui-x .mn-cards-wrap .mn-btn {
+  background: linear-gradient(165deg, var(--th-surf1) 0%, var(--th-surf2) 100%);
+  border: var(--th-bw) solid var(--th-a1);
+  border-radius: var(--th-rad-tile);
+  box-shadow: 0 26px 66px rgba(0,0,0,0.82), 0 0 42px -10px var(--th-a1), inset 0 2px 0 rgba(255,255,255,0.24);
+  box-sizing: border-box; justify-content: center; padding: 0 0 86px 0; overflow: hidden;
+}
+body.ui-x .mn-main-wrap .mn-btn::before,
+body.ui-x .mn-cards-wrap .mn-btn::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 11px; background: var(--th-bar); pointer-events: none;
+}
+body.ui-x .mn-main-wrap .mn-btn { top: 252px !important; width: 405px !important; height: 452px !important; }
+body.ui-x .mn-main-wrap .mn-btn[data-to="cards"] { left: 195px !important; border-color: var(--th-a1); }
+body.ui-x .mn-main-wrap .mn-btn[data-to="mixes"] { left: 1320px !important; border-color: var(--th-a2); }
+body.ui-x .mn-main-wrap .mn-btn[data-to="cards"] .ic { width: 235px !important; height: 235px !important; background: var(--th-grad-btn) !important; }
+body.ui-x .mn-main-wrap .mn-btn[data-to="mixes"] .ic { width: 225px !important; height: 225px !important; background: var(--th-bar) !important; }
+body.ui-x .mn-main-wrap .mn-btn .lb {
+  top: auto !important; bottom: 28px !important; left: 0 !important; right: 0 !important;
+  font-size: 46px !important; font-weight: 900; letter-spacing: .24em; color: var(--th-text);
+  text-shadow: 0 4px 16px #000;
+}
+
+/* Center PLAY Hero Card (distinct centerpiece per theme!) */
+body.ui-x .mn-play {
+  left: 718px !important; top: 208px !important; width: 484px !important; height: 528px !important;
+  border-radius: var(--th-rad-tile);
+  background: linear-gradient(165deg, var(--th-surf1) 0%, var(--th-surf2) 100%) padding-box, var(--th-bar) border-box;
+  border: 5px solid transparent;
+  box-shadow: 0 34px 86px rgba(0,0,0,0.88), 0 0 70px -8px var(--th-a1);
+  will-change: transform; animation: om-th-float 4.4s ease-in-out infinite; overflow: hidden;
+}
+body.ui-x .mn-play img { display: none !important; }
+body.ui-x .mn-play::before {
+  content: ""; position: absolute; left: 50%; top: 208px; width: 320px; height: 320px; margin: -160px 0 0 -160px; border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--th-a1) 0deg 85deg, transparent 90deg 175deg, var(--th-a2) 180deg 265deg, transparent 270deg 360deg);
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 64% 72%, transparent 74%);
+  mask: radial-gradient(circle, transparent 62%, #000 64% 72%, transparent 74%);
+  will-change: transform; animation: om-th-spin 7s linear infinite; pointer-events: none;
+}
+body.ui-x .mn-play::after {
+  content: ""; position: absolute; left: 50%; top: 208px; width: 230px; height: 230px; margin: -115px 0 0 -115px; border-radius: 50%;
+  background: conic-gradient(from 180deg, var(--th-a3), transparent 36%, var(--th-a1) 68%, transparent 92%, var(--th-a3) 100%);
+  -webkit-mask: radial-gradient(circle, transparent 66%, #000 68% 76%, transparent 78%);
+  mask: radial-gradient(circle, transparent 66%, #000 68% 76%, transparent 78%);
+  will-change: transform; animation: om-th-spin-r 5s linear infinite; pointer-events: none;
+}
+body.ui-x .mn-play .card {
+  position: absolute !important; inset: auto !important; left: 50% !important; top: 208px !important;
+  width: 146px !important; height: 158px !important; margin: -79px 0 0 -62px !important;
+  -webkit-mask: none !important; mask: none !important;
+  clip-path: polygon(10% 4%, 96% 50%, 10% 96%, 24% 50%);
+  background: var(--th-grad-btn) !important;
+}
+/* Unique PLAY shapes per theme */
+body.ui-sakura .mn-play::after { -webkit-mask: none; mask: none; background: radial-gradient(circle, #FFF4FA 0%, #FFB8DE 62%, #FF6BB8 100%); border: 4px solid #FFF4FA; animation: none; width: 184px; height: 184px; margin: -92px 0 0 -92px; }
+body.ui-sakura .mn-play .card { width: 84px !important; height: 92px !important; margin: -46px 0 0 -34px !important; clip-path: polygon(10% 6%, 96% 50%, 10% 94%); background: #261336 !important; z-index: 3; }
+body.ui-arctic .mn-play .card { width: 156px !important; height: 156px !important; margin: -78px 0 0 -78px !important; clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%); background: linear-gradient(135deg, #FFFFFF, #62ECFF, #7A8CFF) !important; }
+body.ui-vapor  .mn-play .card { width: 162px !important; height: 148px !important; margin: -76px 0 0 -81px !important; clip-path: polygon(50% 4%, 98% 94%, 2% 94%); background: linear-gradient(180deg, #00F0FF, #FF2A85, #FFE600) !important; }
+body.ui-arcade .mn-play::before { border-radius: 18px; -webkit-mask: none; mask: none; animation: none; background: transparent; border: 6px dashed #FFE600; width: 280px; height: 280px; margin: -140px 0 0 -140px; }
+body.ui-arcade .mn-play::after { border-radius: 14px; -webkit-mask: none; mask: none; animation: none; background: #FF2E54; border: 6px solid #FFFFFF; width: 190px; height: 190px; margin: -95px 0 0 -95px; }
+body.ui-arcade .mn-play .card { z-index: 3; width: 96px !important; height: 102px !important; margin: -51px 0 0 -40px !important; clip-path: polygon(8% 6%, 96% 50%, 8% 94%); background: #FFE600 !important; }
+
+body.ui-x .mn-play .lb {
+  top: auto !important; bottom: 46px !important; left: 0 !important; right: 0 !important;
+  font-size: 62px !important; font-weight: 900 !important; letter-spacing: .28em !important;
+  color: var(--th-text); text-shadow: 0 0 26px var(--th-a1), 0 4px 16px #000;
+}
+body.ui-x .mn-play .lb::after {
+  content: var(--th-tag); display: block; margin-top: 8px;
+  font-size: 20px; font-weight: 800; letter-spacing: .40em; color: var(--th-a1);
+}
+
+/* Cards Hub tiles */
+body.ui-x .mn-cards-wrap .mn-btn { top: 245px !important; width: 405px !important; height: 458px !important; padding: 0 0 118px 0; }
+body.ui-x .mn-cards-wrap .mn-btn[data-to="deckbuilder"] { left: 220px !important; }
+body.ui-x .mn-cards-wrap .mn-btn[data-to="decks"] { left: 758px !important; transform: translate3d(0,-16px,0) scale(1.03); border-color: var(--th-a2); }
+body.ui-x .mn-cards-wrap .mn-btn[data-to="claim"] { left: 1295px !important; }
+body.ui-x .mn-cards-wrap .mn-btn .ic { width: 222px !important; height: 222px !important; background: var(--th-grad-btn) !important; }
+body.ui-x .mn-cards-wrap .mn-btn .lb { top: auto !important; bottom: 28px !important; left: 16px !important; right: 16px !important; font-size: 38px !important; line-height: 1.15 !important; font-weight: 900; color: var(--th-text); white-space: normal; }
+
+/* ---- Mode Select Cartridges ---- */
+body.ui-x .mn-modes-grid .mn-mbtn {
+  background: linear-gradient(165deg, var(--th-surf1), var(--th-surf2)) !important;
+  border: var(--th-bw) solid var(--th-a1) !important;
+  border-radius: var(--th-rad-tile) !important;
+  box-shadow: 0 22px 54px rgba(0,0,0,0.80), 0 0 36px -10px var(--th-a1), inset 0 2px 0 rgba(255,255,255,0.20) !important;
+  box-sizing: border-box; overflow: hidden;
+}
+body.ui-x .mn-modes-grid .mn-mbtn::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: 11px; background: var(--th-bar);
+}
+body.ui-x .mn-modes-grid .mn-mbtn .ic { background: var(--th-grad-btn) !important; transform: scale(0.76) translateY(8px); }
+body.ui-x .mn-modes-grid .mn-mbtn .lb { font-weight: 900 !important; letter-spacing: .16em !important; color: var(--th-text); text-shadow: 0 0 16px var(--th-a1); }
+
+/* ---- Settings, Mixes, Collection, Pause & Modals ---- */
+body.ui-x .st-col {
+  background: linear-gradient(165deg, var(--th-surf1), var(--th-surf2));
+  border: 2.5px solid var(--th-a1); border-radius: var(--th-rad-tile);
+  padding: 10px 28px; box-shadow: 0 22px 58px rgba(0,0,0,0.78), inset 0 2px 0 rgba(255,255,255,0.16);
+  box-sizing: border-box;
+}
+body.ui-x .st-row { border-bottom: 1.5px solid rgba(255,255,255,0.12) !important; font-weight: 800; color: var(--th-text); }
+body.ui-x .st-row:last-child { border-bottom: 0 !important; }
+body.ui-x .st-row.link .rt { color: var(--th-a1); font-weight: 800; }
+body.ui-x .st-sl .tr { height: 14px !important; border-radius: 99px !important; background: rgba(255,255,255,0.16) !important; }
+body.ui-x .st-sl .fl { height: 14px !important; border-radius: 99px !important; background: var(--th-bar) !important; }
+body.ui-x .st-sl .hd { width: 36px !important; height: 36px !important; margin-left: -18px !important; border-radius: 50% !important; background: #fff !important; box-shadow: 0 0 20px var(--th-a1) !important; }
+body.ui-x .st-links span { border-radius: 999px !important; border: 2px solid rgba(255,255,255,0.26) !important; background: var(--th-surf2) !important; color: var(--th-sub) !important; }
+body.ui-x .st-links span.st-on { border-color: var(--th-a1) !important; background: var(--th-surf1) !important; color: var(--th-text) !important; }
+
+body.ui-x .mx-row { border-bottom: 0 !important; margin-bottom: 20px; border-radius: var(--th-rad-card); }
+body.ui-x .mx-slide {
+  background: linear-gradient(135deg, var(--th-surf1), var(--th-surf2)) !important;
+  border: 2px solid var(--th-a1); border-left: 8px solid var(--th-a1);
+  border-radius: var(--th-rad-card); padding: 0 24px; box-sizing: border-box;
+  box-shadow: 0 14px 38px rgba(0,0,0,0.68);
+}
+body.ui-x .mx-th img, body.ui-x .mx-th i { border-radius: 14px !important; }
+body.ui-x .mx-tx b { color: var(--th-text); }
+body.ui-x .mx-tx span { color: var(--th-sub); }
+
+body.ui-x .col-stats { background: linear-gradient(145deg, var(--th-surf1), var(--th-surf2)) !important; border: 2px solid var(--th-a1) !important; border-radius: var(--th-rad-card) !important; }
+body.ui-x .col-grp h3 { background: var(--th-bar); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+
+body.ui-x .pz .bg { background: linear-gradient(160deg, var(--th-surf1), var(--th-surf2)) !important; border-radius: var(--th-rad-tile); }
+body.ui-x .pz .frame { border-radius: var(--th-rad-tile); background: var(--th-bar) !important; }
+body.ui-x .pz-m { border-color: rgba(255,255,255,0.26) !important; background: var(--th-surf1) !important; color: var(--th-sub) !important; }
+body.ui-x .pz-m.on { background: var(--th-grad-btn) !important; border-color: #fff !important; color: #090a12 !important; }
+
+html body.ui-x.scr-collection #ostage-wrap { background: linear-gradient(180deg, var(--th-surf1) 0%, var(--th-bg) 100%) !important; }
+body.ui-x #dk-layer { background: linear-gradient(180deg, var(--th-surf1) 0%, var(--th-bg) 100%) !important; }
+body.ui-x #dk-layer .dk-hd { background: var(--th-surf1) !important; border-bottom: 2px solid var(--th-a1) !important; }
+body.ui-x #dk-layer .dk-card { background: linear-gradient(160deg, var(--th-surf1), var(--th-surf2)) !important; border-radius: var(--th-rad-card) !important; border: 2px solid rgba(255,255,255,0.2) !important; }
+body.ui-x #dc-layer .dc-panel {
+  background: linear-gradient(180deg, var(--th-surf1), var(--th-bg)) !important;
+  border-color: var(--th-a1) !important;
+  border-top: 4px solid var(--th-a1) !important;
+  border-radius: var(--th-rad-card) var(--th-rad-card) 0 0 !important;
+}
+body.ui-x #dc-layer .dc-top { background: var(--th-surf1) !important; border-bottom: 2px solid var(--th-a1) !important; }
+body.ui-x #dc-layer .dc-bar { background: var(--th-surf2) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.14) !important; }
+body.ui-x #dc-layer .dc-slot { border-radius: var(--th-rad-card) !important; background: var(--th-bg) !important; }
+body.ui-x #dc-layer .dc-slot.on { border-color: var(--th-a1) !important; box-shadow: 0 0 18px var(--th-a1) !important; background: var(--th-surf1) !important; }
+body.ui-x #dc-layer .dc-search,
+body.ui-x #dc-layer .dc-pack { background: var(--th-bg) !important; border-color: var(--th-a1) !important; color: var(--th-text) !important; border-radius: var(--th-rad-card) !important; }
+body.ui-x #dc-layer .dc-btn { border-radius: var(--th-rad-card) !important; background: var(--th-surf2) !important; border-color: var(--th-a1) !important; color: var(--th-text) !important; }
+body.ui-x #dc-layer .dc-btn.pri { background: var(--th-grad-btn) !important; color: #080910 !important; border: 0 !important; }
+body.ui-x #dc-layer .dc-ty { border-radius: var(--th-rad-card) !important; background: var(--th-surf2) !important; }
+body.ui-x #dc-layer .dc-card {
+  background: linear-gradient(160deg, var(--th-surf1), var(--th-surf2)) !important;
+  border-radius: var(--th-rad-card) !important;
+  border: 2px solid rgba(255, 255, 255, 0.22) !important;
+}
+body.ui-x #dc-layer .dc-card.live { border-color: var(--th-a1) !important; box-shadow: 0 0 20px -2px var(--th-a1) !important; }
+body.ui-x #dc-layer .dc-card .nm { color: var(--th-text) !important; }
+body.ui-x #dc-layer .dc-card .ar { color: var(--th-sub) !important; }
+body.ui-x #dc-layer .dc-card .live-tag { background: var(--th-a1) !important; color: #080910 !important; }
+/* Theme-specific Digital Card flourishes */
+body.ui-matrix #dc-layer .dc-panel,
+body.ui-matrix #dc-layer .dc-card,
+body.ui-matrix #dc-layer .dc-slot,
+body.ui-matrix #dc-layer .dc-btn { font-family: monospace !important; border-radius: 4px !important; }
+body.ui-arcade #dc-layer .dc-card { border: 4px solid #FFE600 !important; border-radius: 8px !important; }
+body.ui-vapor  #dc-layer .dc-card { border-radius: 22px 6px 22px 6px !important; border-color: #FF2A85 !important; }
+body.ui-arctic #dc-layer .dc-card { border-radius: 10px 26px 10px 26px !important; border-color: #62ECFF !important; }
+body.ui-sakura #dc-layer .dc-card { border-radius: 24px !important; border-color: #FF85C2 !important; }
+body.ui-x #om-toast { background: var(--th-surf1) !important; border-color: var(--th-a1) !important; color: var(--th-text) !important; }
+body.ui-x #dc-fab { background: var(--th-surf1) !important; border-color: var(--th-a1) !important; color: var(--th-text) !important; }

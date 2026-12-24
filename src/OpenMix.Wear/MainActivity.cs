@@ -994,8 +994,9 @@ public sealed class MainActivity : Activity, ISensorEventListener
 
     private sealed record DiscoveredHost(string Host, string Label);
 
-    private static string GetLocalLanIp()
+    private static List<string> GetLocalLanIps()
     {
+        var list = new List<string>();
         try
         {
             foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
@@ -1006,13 +1007,28 @@ public sealed class MainActivity : Activity, ISensorEventListener
                     if (ua.Address.AddressFamily != AddressFamily.InterNetwork) continue;
                     var ip = ua.Address.ToString();
                     if (ip.StartsWith("127.") || ip.StartsWith("169.254.")) continue;
-                    return ip;
+                    if (!list.Contains(ip)) list.Add(ip);
                 }
             }
         }
         catch { }
-        return "";
+        return list;
     }
+
+    private static string? ExtractSubnetPrefix(string? hostOrIp)
+    {
+        if (string.IsNullOrWhiteSpace(hostOrIp)) return null;
+        var clean = hostOrIp.Split(':')[0].Trim();
+        var parts = clean.Split('.');
+        if (parts.Length != 4) return null;
+        if (!byte.TryParse(parts[0], out _) || !byte.TryParse(parts[1], out _) || !byte.TryParse(parts[2], out _)) return null;
+        return $"{parts[0]}.{parts[1]}.{parts[2]}.";
+    }
+
+    private static bool IsWearProxySubnet(string prefix)
+        => prefix.StartsWith("192.168.167.", StringComparison.Ordinal)
+        || prefix.StartsWith("192.168.49.", StringComparison.Ordinal)
+        || prefix.StartsWith("10.0.2.", StringComparison.Ordinal);
 
     private static async Task<DiscoveredHost?> ProbeHostAsync(string host, int timeoutMs = 1100)
     {
@@ -1063,12 +1079,23 @@ public sealed class MainActivity : Activity, ISensorEventListener
 
             try
             {
-                // 1. Fast path: verify saved host first when not forcing a full multi-device scan
-                if (!forceBroadcast && !showPicker && !string.IsNullOrWhiteSpace(_host))
+                // 1. Fast parallel probe: saved host AND loopback 127.0.0.1:5050 (works over Wear OS BT proxy when allowed!)
+                var fastTasks = new List<Task>();
+                if (!string.IsNullOrWhiteSpace(_host))
                 {
-                    var probe = await ProbeHostAsync(_host, 1200);
-                    if (probe != null) AddFound(probe);
+                    var saved = _host;
+                    fastTasks.Add(Task.Run(async () =>
+                    {
+                        var probe = await ProbeHostAsync(saved, 1200);
+                        if (probe != null) AddFound(probe);
+                    }));
                 }
+                fastTasks.Add(Task.Run(async () =>
+                {
+                    var loop = await ProbeHostAsync($"127.0.0.1:{DefaultHttpPort}", 750);
+                    if (loop != null) AddFound(loop);
+                }));
+                await Task.WhenAll(fastTasks);
 
                 // 2. UDP broadcast to BOTH directed subnet (<a.b.c>.255:5051) and 255.255.255.255:5051
                 if (foundMap.Count == 0 || showPicker)
@@ -1117,22 +1144,44 @@ public sealed class MainActivity : Activity, ISensorEventListener
                     catch { }
                 }
 
-                // 3. Bulletproof fallback: parallel /24 LAN TCP :5050 sweep (finds Google TV & Phone even when routers block UDP broadcasts!)
+                // 3. Bulletproof multi-subnet TCP :5050 sweep — handles BOTH Wi-Fi AND Wear OS Bluetooth proxy!
+                // (Over BT proxy, the watch's own interface is 192.168.167.x while the paired phone is on home Wi-Fi like 192.168.1.x!)
                 if (foundMap.Count == 0 || showPicker)
                 {
-                    var myIp = GetLocalLanIp();
-                    var parts = myIp.Split('.');
-                    if (parts.Length == 4)
+                    var localIps = GetLocalLanIps();
+                    var prefixes = new List<string>();
+                    void AddPrefix(string? p)
                     {
-                        string prefix = $"{parts[0]}.{parts[1]}.{parts[2]}.";
+                        if (!string.IsNullOrWhiteSpace(p) && !prefixes.Contains(p)) prefixes.Add(p);
+                    }
+
+                    // Priority 1: real non-proxy local Wi-Fi subnets
+                    foreach (var lip in localIps)
+                    {
+                        var p = ExtractSubnetPrefix(lip);
+                        if (p != null && !IsWearProxySubnet(p)) AddPrefix(p);
+                    }
+                    // Priority 2: previously connected phone/TV subnet (e.g. phone changed 192.168.1.44 -> 192.168.1.69!)
+                    var savedPrefix = ExtractSubnetPrefix(_host);
+                    if (savedPrefix != null && !IsWearProxySubnet(savedPrefix)) AddPrefix(savedPrefix);
+                    // Priority 3: common home Wi-Fi subnets when watch is on BT-proxy subnet (192.168.167.x)
+                    AddPrefix("192.168.1.");
+                    AddPrefix("192.168.0.");
+                    AddPrefix("10.0.0.");
+                    AddPrefix("192.168.86.");
+                    AddPrefix("192.168.50.");
+
+                    foreach (var prefix in prefixes)
+                    {
+                        if (foundMap.Count > 0 && !showPicker) break;
                         Log.Info(Tag, $"Running LAN :5050 sweep on {prefix}1-254 (showPicker={showPicker})...");
-                        using var sweepCts = new CancellationTokenSource(2800);
-                        using var gate = new SemaphoreSlim(48);
+                        using var sweepCts = new CancellationTokenSource(3600);
+                        using var gate = new SemaphoreSlim(64);
                         var tasks = new List<Task>();
                         for (int last = 1; last <= 254; last++)
                         {
                             string ip = prefix + last;
-                            if (ip == myIp) continue;
+                            if (localIps.Contains(ip)) continue;
                             string cand = $"{ip}:{DefaultHttpPort}";
                             lock (mapLock) { if (foundMap.ContainsKey(cand)) continue; }
                             tasks.Add(Task.Run(async () =>
@@ -1148,9 +1197,9 @@ public sealed class MainActivity : Activity, ISensorEventListener
                                         }
                                         using var tcp = new TcpClient();
                                         using var connCts = CancellationTokenSource.CreateLinkedTokenSource(sweepCts.Token);
-                                        connCts.CancelAfter(450);
+                                        connCts.CancelAfter(800);
                                         await tcp.ConnectAsync(ip, DefaultHttpPort, connCts.Token);
-                                        var verified = await ProbeHostAsync(cand, 900);
+                                        var verified = await ProbeHostAsync(cand, 1200);
                                         if (verified != null)
                                         {
                                             AddFound(verified);
@@ -1164,6 +1213,8 @@ public sealed class MainActivity : Activity, ISensorEventListener
                             }));
                         }
                         try { await Task.WhenAll(tasks); } catch { }
+                        // Stop checking fallback subnets once we found at least one host
+                        if (foundMap.Count > 0) break;
                     }
                 }
             }

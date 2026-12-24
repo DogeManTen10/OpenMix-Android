@@ -1,0 +1,803 @@
+/* ============================================================================
+   OPENMIX NEO — Flagship Cyber-Club Holographic DJ Hardware Console UI
+   Engineered for 100% ZERO-FLICKER 60fps Android WebView GPU compositing:
+     - ZERO backdrop-filter over animated canvas
+     - ZERO preserve-3d / rotateY z-fighting
+     - ZERO animated box-shadow or hue-rotate filter thrashing
+   Scoped strictly to body.ui-neo so Settings -> UI Style -> Classic DropMix
+   instantly restores the exact original Classic DropMix UI.
+   ============================================================================ */
+
+@keyframes neo-ring-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes neo-ring-spin-rev {
+  from { transform: rotate(360deg); }
+  to   { transform: rotate(0deg); }
+}
+@keyframes neo-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50%      { transform: translate3d(0, -12px, 0); }
+}
+@keyframes neo-pulse-op {
+  0%, 100% { opacity: .60; }
+  50%      { opacity: 1; }
+}
+
+/* ---- 1. Stage Wrapper (Live #neo-fx-canvas renders behind) ---- */
+body.ui-neo #ostage-wrap {
+  background: #03040e !important;
+}
+body.ui-neo #ostage-wrap::before,
+body.ui-neo #ostage-wrap::after {
+  display: none !important;
+}
+body.ui-neo #ostage-wrap.crowd::before {
+  display: block !important;
+  inset: 0;
+  background: url('/ui/crowd_lit_center') center 40% / cover;
+  filter: brightness(.26) saturate(1.55);
+  opacity: .50;
+}
+
+/* ---- 2. Chamfered Titanium-Glass Command Top Bar ---- */
+body.ui-neo .o-topbar {
+  left: 32px !important;
+  right: 32px !important;
+  top: 14px !important;
+  height: 110px !important;
+  border-radius: 30px 10px 30px 10px;
+  background: linear-gradient(180deg, rgba(22, 28, 58, 0.95) 0%, rgba(9, 11, 26, 0.96) 100%) !important;
+  border: 2px solid rgba(0, 229, 255, 0.44) !important;
+  box-shadow:
+    0 16px 42px rgba(0, 0, 0, 0.78),
+    0 0 28px -4px rgba(0, 229, 255, 0.25),
+    inset 0 2px 0 rgba(255, 255, 255, 0.22);
+  font-weight: 900;
+  letter-spacing: .30em;
+  color: #f6fbff;
+  text-shadow: 0 0 24px rgba(0, 229, 255, 0.7), 0 3px 10px #000;
+  overflow: hidden;
+}
+
+body.ui-neo.fold-tall #ostage > div > .o-topbar,
+body.ui-neo.fold-tall #ostage > .o-topbar {
+  top: calc(16px - var(--pad-y, 0px)) !important;
+}
+
+body.ui-neo .o-topbar .l {
+  left: 34px !important;
+  height: 110px !important;
+  gap: 20px;
+}
+body.ui-neo .o-topbar .r {
+  right: 26px !important;
+  height: 110px !important;
+  gap: 14px;
+}
+
+/* Dual prismatic laser rail along bottom edge of Top Bar */
+body.ui-neo .o-topbar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5px;
+  background: linear-gradient(90deg, #FFE600 0%, #FF1E8A 26%, #9B6BFF 52%, #00E5FF 76%, #39FF88 100%);
+  pointer-events: none;
+}
+
+body.ui-neo .o-icon {
+  background: linear-gradient(155deg, #ffffff 0%, #c6f3ff 100%) !important;
+  border: 3px solid #00E5FF;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62), 0 0 20px rgba(0, 229, 255, 0.44);
+}
+
+body.ui-neo .bd-pill {
+  background: linear-gradient(135deg, #102446, #211548) !important;
+  border: 2px solid #00E5FF !important;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 229, 255, 0.28);
+}
+
+/* ---- 3. Panoramic Holographic DJ Deck Arch + Vinyl Discs + Laser Pedestals ---- */
+body.ui-neo .o-slot {
+  position: relative;
+  isolation: isolate;
+  border-radius: 28px;
+  transition: transform .22s cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Sculpted curved DJ stage arch (pure 2D GPU translate3d -> ZERO flicker!) */
+body.ui-neo #f-slots .o-slot:nth-child(1),
+body.ui-neo #mv-slots .o-slot:nth-child(1) { transform: translate3d(0, 18px, 0); }
+body.ui-neo #f-slots .o-slot:nth-child(2),
+body.ui-neo #mv-slots .o-slot:nth-child(2) { transform: translate3d(0, 6px, 0); }
+body.ui-neo #f-slots .o-slot:nth-child(3),
+body.ui-neo #mv-slots .o-slot:nth-child(3) { transform: translate3d(0, -12px, 0) scale(1.04); z-index: 2; }
+body.ui-neo #f-slots .o-slot:nth-child(4),
+body.ui-neo #mv-slots .o-slot:nth-child(4) { transform: translate3d(0, 6px, 0); }
+body.ui-neo #f-slots .o-slot:nth-child(5),
+body.ui-neo #mv-slots .o-slot:nth-child(5) { transform: translate3d(0, 18px, 0); }
+
+body.ui-neo .o-slot:active {
+  transform: translate3d(0, 8px, 0) scale(0.95) !important;
+}
+
+/* Empty Slot: Dark Obsidian Cyber-Pad with illuminated stem accent */
+body.ui-neo .o-slot:not([data-pad]) {
+  background: linear-gradient(155deg, rgba(22, 28, 60, 0.80), rgba(7, 9, 22, 0.92));
+  border: 3px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.68), inset 0 0 40px -12px var(--g1, #00e5ff);
+  box-sizing: border-box;
+}
+
+body.ui-neo .o-slot:not([data-pad]) .frame {
+  opacity: .92;
+  animation: neo-pulse-op 2.8s ease-in-out infinite;
+  filter: drop-shadow(0 0 14px var(--g1)) !important;
+}
+
+/* Spinning Metallic Holographic Vinyl Disc peeking out behind EVERY active card! */
+body.ui-neo .o-slot[data-pad]::before {
+  content: "";
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: -19%;
+  height: 76%;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #ffffff 0 4.5%, #070812 5% 8%, var(--c, #00e5ff) 8.5% 19%, #0b0d18 20% 24%, transparent 24%),
+    conic-gradient(from 35deg, rgba(255,255,255,0.16) 0deg 26deg, transparent 40deg 170deg, rgba(255,255,255,0.14) 190deg 216deg, transparent 232deg 360deg),
+    repeating-radial-gradient(circle, rgba(255, 255, 255, 0.15) 0 1.5px, #090b18 2.5px 7px);
+  border: 3.5px solid var(--c, #00e5ff);
+  box-shadow: 0 0 26px var(--c, #00e5ff);
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+  animation: neo-ring-spin 4.6s linear infinite;
+}
+
+/* Illuminated Hardware Stem Laser Lightbar pedestal right underneath every active card! */
+body.ui-neo .o-slot[data-pad]::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: -24px;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--c, #00e5ff) 18%, #ffffff 50%, var(--c, #00e5ff) 82%, transparent 100%);
+  box-shadow: 0 0 22px var(--c, #00e5ff), 0 6px 26px var(--c, #00e5ff);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* Filled Card Art: Sculpted Cyber-Titanium Bezel + Glass Specular Gloss */
+body.ui-neo .o-slot .art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: 26px !important;
+  border: 5px solid var(--c, #ffffff);
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.84),
+    0 0 38px -4px var(--c, #00e5ff),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.36);
+  background: #06070f;
+  box-sizing: border-box;
+}
+
+body.ui-neo .o-slot .art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 21px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.05) 24%, transparent 46%, rgba(0, 0, 0, 0.24) 100%);
+}
+
+/* Wild Card: Bold Prismatic Multi-Color Rim (zero hue-rotate flicker!) */
+body.ui-neo .o-slot[data-ty="Wild"] .art {
+  border: 6px solid transparent !important;
+  background:
+    linear-gradient(#06070f, #06070f) padding-box,
+    linear-gradient(135deg, #FFE600 0%, #FF1E8A 33%, #00E5FF 66%, #39FF88 100%) border-box !important;
+  box-shadow:
+    0 24px 52px rgba(0, 0, 0, 0.86),
+    0 0 42px -2px var(--c, #00e5ff),
+    0 0 24px rgba(255, 30, 138, 0.48);
+}
+
+/* White-Hot Peak-Capped Segmented Plasma LED Equalizer Towers */
+body.ui-neo .o-slot .vu {
+  z-index: 2;
+  left: 18px;
+  right: 18px;
+  gap: 15px;
+  margin-bottom: 44px;
+  filter: none !important;
+}
+
+body.ui-neo .o-slot .vu i {
+  clip-path: none !important;
+  border-radius: 10px 10px 6px 6px;
+  background: rgba(10, 14, 32, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  align-self: flex-end;
+}
+
+body.ui-neo .o-slot .vu i:nth-child(1) { height: 58%; }
+body.ui-neo .o-slot .vu i:nth-child(2) { height: 80%; }
+body.ui-neo .o-slot .vu i:nth-child(3) { height: 100%; }
+
+body.ui-neo .o-slot .vu i.on {
+  border-color: rgba(255, 255, 255, 0.58);
+  background:
+    repeating-linear-gradient(to top, transparent 0 11px, rgba(5, 7, 18, 0.58) 11px 15px),
+    linear-gradient(
+      to top,
+      var(--c) 0%,
+      var(--c) max(0%, calc(var(--f, 1) * 100% - 10%)),
+      #ffffff calc(var(--f, 1) * 100%),
+      rgba(10, 14, 32, 0.22) calc(var(--f, 1) * 100%)
+    ) !important;
+  box-shadow: 0 0 20px var(--c);
+}
+
+/* Luminous Neon Ticker under Slots */
+body.ui-neo .f-ticker {
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.96);
+  letter-spacing: .12em;
+}
+body.ui-neo .f-ticker b {
+  color: #ffffff;
+  text-shadow: 0 0 24px rgba(0, 229, 255, 0.65), 0 4px 16px #000;
+}
+body.ui-neo .f-ticker span {
+  color: #c2dcff;
+}
+
+/* ---- 4. Pro-DJ Cyber-Hardware Bottom Console Dock ---- */
+body.ui-neo .f-bar,
+body.ui-neo .o-bottombar {
+  left: 32px !important;
+  right: 32px !important;
+  padding: 0 !important;
+  bottom: 14px !important;
+  border-radius: 12px 34px 12px 34px;
+  background: linear-gradient(180deg, rgba(20, 26, 54, 0.96) 0%, rgba(8, 10, 24, 0.98) 100%) !important;
+  border: 2px solid rgba(0, 229, 255, 0.48) !important;
+  box-shadow:
+    0 -12px 44px rgba(0, 0, 0, 0.80),
+    0 0 32px -4px rgba(0, 229, 255, 0.24),
+    inset 0 2px 0 rgba(255, 255, 255, 0.20);
+}
+
+body.ui-neo.fold-tall .o-bottombar,
+body.ui-neo.fold-tall .f-bar {
+  bottom: calc(16px - var(--pad-y, 0px)) !important;
+}
+
+body.ui-neo .f-row { left: 0 !important; right: 0 !important; }
+body.ui-neo .f-bar-prog {
+  left: 0 !important;
+  right: 0 !important;
+  height: 8px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+body.ui-neo .f-bar-prog i {
+  background: linear-gradient(90deg, #FFE600, #FF1E8A, #9B6BFF, #00E5FF, #39FF88) !important;
+}
+
+/* Cyber-OLED Hardware Readout Modules for BPM & KEY */
+body.ui-neo #f-bpm-lbl,
+body.ui-neo #f-key-lbl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: center;
+  padding: 10px 32px;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #060a1a 0%, #0b122b 100%);
+  border: 2px solid #00E5FF;
+  box-shadow: inset 0 0 20px rgba(0, 229, 255, 0.22), 0 0 18px rgba(0, 229, 255, 0.25);
+  font-family: var(--o-din, sans-serif);
+  font-weight: 900;
+  color: #e8faff;
+  text-shadow: 0 0 16px rgba(0, 229, 255, 0.72);
+}
+
+body.ui-neo #f-key-lbl {
+  border-color: #FF1E8A;
+  box-shadow: inset 0 0 20px rgba(255, 30, 138, 0.22), 0 0 18px rgba(255, 30, 138, 0.25);
+  text-shadow: 0 0 16px rgba(255, 30, 138, 0.72);
+}
+
+/* Twin-Ring Illuminated Core Chevron Reactor Button */
+body.ui-neo .f-chev,
+body.ui-neo .o-bottombar .chev {
+  width: 86px !important;
+  height: 86px !important;
+  background: linear-gradient(135deg, #00E5FF 0%, #9B6BFF 48%, #FF1E8A 100%) !important;
+  color: #ffffff !important;
+  border: 4px solid #ffffff;
+  box-shadow: 0 0 32px rgba(0, 229, 255, 0.72), 0 0 16px rgba(255, 30, 138, 0.55) !important;
+}
+
+body.ui-neo .f-track::before {
+  height: 14px !important;
+  border-radius: 99px !important;
+  background: linear-gradient(90deg, #00E5FF, #9B6BFF, #FF1E8A) !important;
+}
+
+body.ui-neo .f-track b {
+  width: 28px !important;
+  height: 58px !important;
+  margin: -29px 0 0 -14px !important;
+  border-radius: 99px !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 24px #00E5FF, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+
+body.ui-neo .f-qpill {
+  border-color: #00E5FF !important;
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.28), rgba(155, 107, 255, 0.30)) !important;
+}
+
+/* ---- 5. Prismatic Floating Hologram Card Inspector (.f-info) ---- */
+body.ui-neo .f-info {
+  background-image:
+    linear-gradient(155deg, #151b3a 0%, #090b1c 100%),
+    linear-gradient(135deg, #FFE600, #FF1E8A, #9B6BFF, #00E5FF, #39FF88) !important;
+  background-origin: border-box !important;
+  background-clip: padding-box, border-box !important;
+  border: 4px solid transparent !important;
+  border-radius: 36px 14px 36px 14px !important;
+  box-shadow: 0 34px 96px rgba(0, 0, 0, 0.90), 0 0 60px rgba(0, 229, 255, 0.30) !important;
+}
+
+body.ui-neo .f-info .art {
+  border-radius: 26px !important;
+  border: 4px solid rgba(255, 255, 255, 0.38);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.80);
+}
+
+/* ---- 6. MAIN MENU — Bevel-Cut Cyber Monoliths & Triple-Ring Orbital PLAY Reactor ---- */
+body.ui-neo .mn-main-wrap .mn-btn,
+body.ui-neo .mn-cards-wrap .mn-btn {
+  background:
+    linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(165deg, rgba(24, 31, 64, 0.94) 0%, rgba(8, 10, 24, 0.97) 100%);
+  border: 3px solid rgba(255, 255, 255, 0.22);
+  border-radius: 44px 14px 44px 14px;
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.80), inset 0 2px 0 rgba(255, 255, 255, 0.26);
+  box-sizing: border-box;
+  justify-content: center;
+  padding: 0 0 88px 0;
+  overflow: hidden;
+}
+
+/* Neon Top Laser Strip + Bottom Energy Strip on Monoliths */
+body.ui-neo .mn-main-wrap .mn-btn::before,
+body.ui-neo .mn-cards-wrap .mn-btn::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 11px;
+  background: var(--tile-bar, linear-gradient(90deg, #00E5FF, #9B6BFF));
+  pointer-events: none;
+}
+
+body.ui-neo .mn-main-wrap .mn-btn::after,
+body.ui-neo .mn-cards-wrap .mn-btn::after {
+  content: "";
+  position: absolute;
+  left: 24%; right: 24%; bottom: 0;
+  height: 6px;
+  border-radius: 99px 99px 0 0;
+  background: var(--tile-bar, linear-gradient(90deg, #00E5FF, #9B6BFF));
+  pointer-events: none;
+}
+
+body.ui-neo .mn-main-wrap .mn-btn {
+  top: 252px !important;
+  width: 405px !important;
+  height: 452px !important;
+}
+
+body.ui-neo .mn-main-wrap .mn-btn[data-to="cards"] {
+  left: 195px !important;
+  --tile-bar: linear-gradient(90deg, #00E5FF, #FFE600);
+  border-color: rgba(0, 229, 255, 0.68);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.80), 0 0 50px -6px rgba(0, 229, 255, 0.52), inset 0 2px 0 rgba(255, 255, 255, 0.26);
+}
+
+body.ui-neo .mn-main-wrap .mn-btn[data-to="cards"] .ic {
+  width: 238px !important;
+  height: 238px !important;
+  background: linear-gradient(135deg, #00E5FF, #8EF9FF, #FFE600) !important;
+}
+
+body.ui-neo .mn-main-wrap .mn-btn[data-to="mixes"] {
+  left: 1320px !important;
+  --tile-bar: linear-gradient(90deg, #FF1E8A, #9B6BFF);
+  border-color: rgba(255, 30, 138, 0.68);
+  box-shadow: 0 28px 68px rgba(0, 0, 0, 0.80), 0 0 50px -6px rgba(255, 30, 138, 0.52), inset 0 2px 0 rgba(255, 255, 255, 0.26);
+}
+
+body.ui-neo .mn-main-wrap .mn-btn[data-to="mixes"] .ic {
+  width: 228px !important;
+  height: 228px !important;
+  background: linear-gradient(135deg, #FF1E8A, #B36BFF, #00E5FF) !important;
+}
+
+body.ui-neo .mn-main-wrap .mn-btn .lb {
+  top: auto !important;
+  bottom: 30px !important;
+  left: 0 !important;
+  right: 0 !important;
+  font-size: 48px !important;
+  font-weight: 900;
+  letter-spacing: .24em;
+  color: #ffffff;
+  text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9);
+}
+
+/* Levitating Hero Triple-Ring Orbital PLAY Reactor */
+body.ui-neo .mn-play {
+  left: 718px !important;
+  top: 208px !important;
+  width: 484px !important;
+  height: 528px !important;
+  border-radius: 56px 18px 56px 18px;
+  background:
+    radial-gradient(circle at 50% 39%, rgba(0, 229, 255, 0.22) 0%, rgba(255, 30, 138, 0.12) 40%, transparent 68%) padding-box,
+    linear-gradient(165deg, #1b224d 0%, #080a1c 100%) padding-box,
+    linear-gradient(135deg, #FFE600, #FF1E8A, #9B6BFF, #00E5FF, #39FF88) border-box;
+  border: 5px solid transparent;
+  box-shadow:
+    0 34px 86px rgba(0, 0, 0, 0.88),
+    0 0 76px -6px rgba(255, 30, 138, 0.54),
+    0 0 64px -6px rgba(0, 229, 255, 0.54);
+  will-change: transform;
+  animation: neo-float 4.2s ease-in-out infinite;
+  overflow: hidden;
+}
+
+body.ui-neo .mn-play img {
+  display: none !important;
+}
+
+/* Outer precision dashed orbital reactor ring */
+body.ui-neo .mn-play::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 208px;
+  width: 336px;
+  height: 336px;
+  margin: -168px 0 0 -168px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, #00E5FF 0deg 65deg, transparent 70deg 115deg, #FF1E8A 120deg 185deg, transparent 190deg 235deg, #FFE600 240deg 305deg, transparent 310deg 360deg);
+  -webkit-mask: radial-gradient(circle, transparent 62%, #000 64% 72%, transparent 74%);
+  mask: radial-gradient(circle, transparent 62%, #000 64% 72%, transparent 74%);
+  will-change: transform;
+  animation: neo-ring-spin 7.5s linear infinite;
+  pointer-events: none;
+}
+
+/* Inner reverse-spinning plasma orbital ring */
+body.ui-neo .mn-play::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 208px;
+  width: 248px;
+  height: 248px;
+  margin: -124px 0 0 -124px;
+  border-radius: 50%;
+  background: conic-gradient(from 180deg, #39FF88, transparent 34%, #9B6BFF 66%, transparent 90%, #39FF88 100%);
+  -webkit-mask: radial-gradient(circle, transparent 65%, #000 67% 76%, transparent 78%);
+  mask: radial-gradient(circle, transparent 65%, #000 67% 76%, transparent 78%);
+  will-change: transform;
+  animation: neo-ring-spin-rev 4.8s linear infinite;
+  pointer-events: none;
+}
+
+/* Razor-sharp Glowing Prism Play Arrow inside orbital reactor */
+body.ui-neo .mn-play .card {
+  position: absolute !important;
+  inset: auto !important;
+  left: 50% !important;
+  top: 208px !important;
+  width: 152px !important;
+  height: 164px !important;
+  margin: -82px 0 0 -64px !important;
+  -webkit-mask: none !important;
+  mask: none !important;
+  clip-path: polygon(10% 4%, 96% 50%, 10% 96%, 26% 50%);
+  background: linear-gradient(135deg, #FFE600 0%, #ffffff 36%, #00E5FF 72%, #FF1E8A 100%) !important;
+}
+
+body.ui-neo .mn-play .lb {
+  top: auto !important;
+  bottom: 48px !important;
+  left: 0 !important;
+  right: 0 !important;
+  font-size: 64px !important;
+  font-weight: 900 !important;
+  letter-spacing: .30em !important;
+  color: #ffffff;
+  text-shadow: 0 0 28px rgba(0, 229, 255, 0.85), 0 4px 16px #000;
+}
+
+body.ui-neo .mn-play .lb::after {
+  content: "OPENMIX NEO";
+  display: block;
+  margin-top: 8px;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: .42em;
+  color: #7df2ff;
+  text-shadow: 0 0 14px rgba(0, 229, 255, 0.7);
+}
+
+/* Cards Hub tiles (Deck Builder, Collection, Add to Collection) */
+body.ui-neo .mn-cards-wrap .mn-btn {
+  top: 245px !important;
+  width: 405px !important;
+  height: 458px !important;
+  padding: 0 0 118px 0;
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="deckbuilder"] {
+  left: 220px !important;
+  --tile-bar: linear-gradient(90deg, #FFE600, #FF7A00);
+  border-color: rgba(255, 230, 0, 0.68);
+  box-shadow: 0 24px 62px rgba(0, 0, 0, 0.76), 0 0 48px -8px rgba(255, 230, 0, 0.45);
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="deckbuilder"] .ic {
+  width: 222px !important;
+  height: 222px !important;
+  background: linear-gradient(135deg, #FFE600, #FF7A00) !important;
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="decks"] {
+  left: 758px !important;
+  transform: translate3d(0, -16px, 0) scale(1.03);
+  --tile-bar: linear-gradient(90deg, #00E5FF, #39FF88, #FFE600);
+  border-color: rgba(0, 229, 255, 0.78);
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.80), 0 0 58px -6px rgba(0, 229, 255, 0.56);
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="decks"] .ic {
+  width: 228px !important;
+  height: 228px !important;
+  background: linear-gradient(135deg, #00E5FF, #39FF88, #FFE600) !important;
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="claim"] {
+  left: 1295px !important;
+  --tile-bar: linear-gradient(90deg, #FF1E8A, #9B6BFF);
+  border-color: rgba(255, 30, 138, 0.68);
+  box-shadow: 0 24px 62px rgba(0, 0, 0, 0.76), 0 0 48px -8px rgba(255, 30, 138, 0.45);
+}
+body.ui-neo .mn-cards-wrap .mn-btn[data-to="claim"] .ic {
+  width: 222px !important;
+  height: 222px !important;
+  background: linear-gradient(135deg, #FF1E8A, #9B6BFF) !important;
+}
+body.ui-neo .mn-cards-wrap .mn-btn .lb {
+  top: auto !important;
+  bottom: 28px !important;
+  left: 16px !important;
+  right: 16px !important;
+  font-size: 38px !important;
+  line-height: 1.15 !important;
+  font-weight: 900;
+  white-space: normal;
+}
+
+/* ---- 7. Signature Neon Game Cartridge Mode Select ---- */
+body.ui-neo .mn-modes-grid .mn-mbtn {
+  background:
+    linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(165deg, rgba(22, 29, 58, 0.95), rgba(8, 10, 24, 0.98)) !important;
+  border: 3px solid var(--mc, rgba(255, 255, 255, 0.30)) !important;
+  border-radius: 38px 12px 38px 12px !important;
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.78), 0 0 42px -8px var(--mc, #00e5ff), inset 0 2px 0 rgba(255, 255, 255, 0.20) !important;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+body.ui-neo .mn-modes-grid .mn-mbtn::before {
+  content: "";
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 11px;
+  background: var(--mc-bar, linear-gradient(90deg, #00E5FF, #FF1E8A));
+}
+
+body.ui-neo .mn-modes-grid .mn-mbtn::after {
+  content: "";
+  position: absolute;
+  left: 22%; right: 22%; bottom: 0;
+  height: 5px;
+  border-radius: 99px 99px 0 0;
+  background: var(--mc-bar, linear-gradient(90deg, #00E5FF, #FF1E8A));
+}
+
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="freestyle"] { --mc: #00E5FF; --mc-bar: linear-gradient(90deg, #FFE600, #FF1E8A, #00E5FF, #39FF88); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="clash"]     { --mc: #FF2E63; --mc-bar: linear-gradient(90deg, #FF2E63, #00B8FF); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="party"]     { --mc: #FFE600; --mc-bar: linear-gradient(90deg, #FFE600, #FF1E8A); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="lanes"]     { --mc: #39FF88; --mc-bar: linear-gradient(90deg, #39FF88, #00E5FF); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="overdrive"] { --mc: #FF6B00; --mc-bar: linear-gradient(90deg, #FFE600, #FF2E63); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="showdown"]  { --mc: #B36BFF; --mc-bar: linear-gradient(90deg, #FF1E8A, #9B6BFF); }
+body.ui-neo .mn-modes-grid .mn-mbtn[data-mode="mixgrid"]   { --mc: #00F5A0; --mc-bar: linear-gradient(90deg, #00F5A0, #00D9F5); }
+
+body.ui-neo .mn-modes-grid .mn-mbtn .ic {
+  background: var(--mc-bar, #fff) !important;
+  transform: scale(0.76) translateY(8px);
+}
+
+body.ui-neo .mn-modes-grid .mn-mbtn .lb {
+  font-weight: 900 !important;
+  letter-spacing: .16em !important;
+  text-shadow: 0 0 18px var(--mc, #00e5ff);
+}
+
+/* ---- 8. Starship Control Panel Settings ---- */
+body.ui-neo .st-col {
+  background: linear-gradient(165deg, rgba(18, 24, 52, 0.95), rgba(8, 10, 24, 0.98));
+  border: 2px solid rgba(0, 229, 255, 0.36);
+  border-radius: 32px 12px 32px 12px;
+  padding: 10px 28px;
+  box-shadow: 0 22px 58px rgba(0, 0, 0, 0.72), inset 0 2px 0 rgba(255, 255, 255, 0.16);
+  box-sizing: border-box;
+}
+
+body.ui-neo .st-row {
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.10) !important;
+  font-weight: 800;
+}
+body.ui-neo .st-row:last-child { border-bottom: 0 !important; }
+body.ui-neo .st-row.link .rt {
+  color: #7df2ff;
+  font-weight: 800;
+}
+
+body.ui-neo .st-sl .tr {
+  height: 14px !important;
+  border-radius: 99px !important;
+  background: rgba(255, 255, 255, 0.14) !important;
+}
+body.ui-neo .st-sl .fl {
+  height: 14px !important;
+  border-radius: 99px !important;
+  background: linear-gradient(90deg, #00E5FF, #9B6BFF, #FF1E8A) !important;
+}
+body.ui-neo .st-sl .hd {
+  width: 36px !important;
+  height: 36px !important;
+  margin-left: -18px !important;
+  border-radius: 50% !important;
+  background: #ffffff !important;
+  box-shadow: 0 0 22px #00E5FF, 0 4px 12px rgba(0, 0, 0, 0.75) !important;
+}
+
+body.ui-neo .st-links span {
+  border-radius: 999px !important;
+  border: 2px solid rgba(255, 255, 255, 0.24) !important;
+  background: rgba(16, 22, 46, 0.95) !important;
+}
+body.ui-neo .st-links span.st-on {
+  border-color: #00E5FF !important;
+  background: linear-gradient(135deg, rgba(0, 229, 255, 0.30), rgba(255, 30, 138, 0.26)) !important;
+  color: #ffffff !important;
+}
+
+/* ---- 9. Mixes Sleeves & Collection Holographic Vault ---- */
+body.ui-neo .mx-row {
+  border-bottom: 0 !important;
+  margin-bottom: 20px;
+  border-radius: 28px 12px 28px 12px;
+}
+body.ui-neo .mx-slide {
+  background: linear-gradient(135deg, rgba(20, 26, 56, 0.95), rgba(9, 11, 26, 0.98)) !important;
+  border: 2px solid rgba(0, 229, 255, 0.34);
+  border-left: 8px solid #00E5FF;
+  border-radius: 28px 12px 28px 12px;
+  padding: 0 24px;
+  box-sizing: border-box;
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.66);
+}
+body.ui-neo .mx-th img,
+body.ui-neo .mx-th i {
+  border-radius: 16px !important;
+}
+
+body.ui-neo .col-stats {
+  background: linear-gradient(145deg, rgba(20, 27, 58, 0.96), rgba(9, 11, 26, 0.98)) !important;
+  border: 2px solid rgba(0, 229, 255, 0.46) !important;
+  border-radius: 30px 12px 30px 12px !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.70);
+}
+body.ui-neo .col-tile .card {
+  border-radius: 26px;
+}
+body.ui-neo .col-grp h3 {
+  background: linear-gradient(90deg, #00E5FF, #FF1E8A, #FFE600);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ---- 10. Pause, Pack Modal, Digital Cards & Toast ---- */
+body.ui-neo .pz .bg {
+  background: linear-gradient(160deg, #131836 0%, #07091a 100%) !important;
+  border-radius: 34px;
+}
+body.ui-neo .pz .frame {
+  border-radius: 38px;
+  background: linear-gradient(135deg, #FFE600, #FF1E8A, #9B6BFF, #00E5FF, #39FF88) !important;
+}
+body.ui-neo .pz-m {
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  background: rgba(20, 26, 54, 0.95) !important;
+}
+body.ui-neo .pz-m.on {
+  background: linear-gradient(135deg, #00E5FF, #FF1E8A) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+html body.ui-neo.scr-collection #ostage-wrap {
+  background: linear-gradient(180deg, #0b1028 0%, #050714 100%) !important;
+}
+body.ui-neo #dk-layer {
+  background: linear-gradient(180deg, #0b1028 0%, #050714 100%) !important;
+}
+body.ui-neo #dk-layer .dk-hd {
+  background: rgba(12, 16, 36, 0.97) !important;
+  border-bottom: 2px solid rgba(0, 229, 255, 0.40) !important;
+}
+body.ui-neo #dk-layer .dk-card {
+  background: linear-gradient(160deg, #151b38 0%, #090b1a 100%) !important;
+  border-radius: 18px !important;
+  border: 2px solid rgba(255, 255, 255, 0.16) !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.64);
+}
+body.ui-neo #dc-layer .dc-panel {
+  background: linear-gradient(180deg, #0f1533 0%, #050714 100%) !important;
+  border-color: #00E5FF !important;
+  border-radius: 30px 10px 0 0 !important;
+  box-shadow: 0 -16px 48px rgba(0, 229, 255, 0.22) !important;
+}
+body.ui-neo #dc-layer .dc-top { background: #101738 !important; border-bottom: 2px solid rgba(0, 229, 255, 0.34) !important; }
+body.ui-neo #dc-layer .dc-bar { background: #0a0f26 !important; border-bottom: 1px solid rgba(0, 229, 255, 0.22) !important; }
+body.ui-neo #dc-layer .dc-slot { border-radius: 14px 4px 14px 4px !important; background: #0b1026 !important; }
+body.ui-neo #dc-layer .dc-slot.on { border-color: #00E5FF !important; box-shadow: 0 0 18px rgba(0, 229, 255, 0.48) !important; background: #162248 !important; }
+body.ui-neo #dc-layer .dc-search,
+body.ui-neo #dc-layer .dc-pack { background: #070a1a !important; border-color: rgba(0, 229, 255, 0.36) !important; }
+body.ui-neo #dc-layer .dc-btn.pri { background: linear-gradient(135deg, #00E5FF, #9B6BFF) !important; color: #050714 !important; border: 0 !important; }
+body.ui-neo #dc-layer .dc-card {
+  background: linear-gradient(160deg, #161d40 0%, #0a0d20 100%) !important;
+  border-radius: 20px 6px 20px 6px !important;
+  border: 2px solid rgba(0, 229, 255, 0.28) !important;
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.62);
+}
+body.ui-neo #dc-layer .dc-card.live { border-color: var(--cc, #00E5FF) !important; box-shadow: 0 0 22px -2px var(--cc, #00E5FF) !important; }
+body.ui-neo #dc-layer .dc-card .live-tag { background: #00E5FF !important; color: #050714 !important; }
+body.ui-neo #om-toast {
+  background: linear-gradient(135deg, #131c3d, #0f1128) !important;
+  border-color: #00E5FF !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.78) !important;
+}
+body.ui-neo #dc-fab {
+  background: linear-gradient(135deg, #0e2646, #21154a) !important;
+  border-color: #00E5FF !important;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.72) !important;
+}
