@@ -656,7 +656,17 @@ app.MapPost("/api/window/fullscreen", () =>
 {
     isFullScreen = !isFullScreen;
     if (mainWindow is { } mw)
-        mw.Invoke(() => { try { mw.SetFullScreen(isFullScreen); } catch { } });
+        mw.Invoke(() =>
+        {
+            try
+            {
+                if (OperatingSystem.IsWindows() && mw.WindowHandle != IntPtr.Zero)
+                    WinFullScreen.Set(mw.WindowHandle, isFullScreen);
+                else
+                    mw.SetFullScreen(isFullScreen);
+            }
+            catch { }
+        });
     return Results.Ok(new { fullscreen = isFullScreen });
 });
 app.MapPost("/api/vr/launch", () =>
@@ -2612,6 +2622,111 @@ static class WinIcon
             else if (hBig != IntPtr.Zero) SendMessage(hwnd, WM_SETICON, IntPtr.Zero, hBig);
         }
         catch { }
+    }
+}
+
+/// <summary>True Windows borderless exclusive-style fullscreen (covers the entire physical monitor including the taskbar,
+/// with zero titlebar or borders, and restores exact previous style + window placement on exit).</summary>
+static class WinFullScreen
+{
+    const int GWL_STYLE = -16;
+    const int GWL_EXSTYLE = -20;
+    const long WS_CAPTION = 0x00C00000L;
+    const long WS_THICKFRAME = 0x00040000L;
+    const long WS_MINIMIZEBOX = 0x00020000L;
+    const long WS_MAXIMIZEBOX = 0x00010000L;
+    const long WS_SYSMENU = 0x00080000L;
+    const long WS_MAXIMIZE = 0x01000000L;
+    const long WS_POPUP = 0x80000000L;
+    const long WS_EX_DLGMODALFRAME = 0x00000001L;
+    const long WS_EX_WINDOWEDGE = 0x00000100L;
+    const long WS_EX_CLIENTEDGE = 0x00000200L;
+    const long WS_EX_STATICEDGE = 0x00020000L;
+    const uint MONITOR_DEFAULTTONEAREST = 2;
+    const uint SWP_NOSIZE = 0x0001;
+    const uint SWP_NOMOVE = 0x0002;
+    const uint SWP_NOZORDER = 0x0004;
+    const uint SWP_FRAMECHANGED = 0x0020;
+    const uint SWP_SHOWWINDOW = 0x0040;
+    const uint SWP_NOOWNERZORDER = 0x0200;
+    static readonly IntPtr HWND_TOP = IntPtr.Zero;
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    struct WINDOWPLACEMENT
+    {
+        public int length, flags, showCmd;
+        public POINT ptMinPosition, ptMaxPosition;
+        public RECT rcNormalPosition;
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    struct MONITORINFO
+    {
+        public int cbSize;
+        public RECT rcMonitor, rcWork;
+        public uint dwFlags;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    static extern IntPtr SetWindowLongPtr(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT lpwndpl);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPlacement(IntPtr hWnd, [System.Runtime.InteropServices.In] ref WINDOWPLACEMENT lpwndpl);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern bool GetMonitorInfoW(IntPtr hMonitor, ref MONITORINFO lpmi);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    static bool _saved;
+    static long _savedStyle, _savedExStyle;
+    static WINDOWPLACEMENT _savedPlacement;
+
+    public static void Set(IntPtr hwnd, bool fullScreen)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        if (fullScreen)
+        {
+            if (!_saved)
+            {
+                _savedStyle = GetWindowLongPtr(hwnd, GWL_STYLE).ToInt64();
+                _savedExStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+                _savedPlacement = new WINDOWPLACEMENT { length = System.Runtime.InteropServices.Marshal.SizeOf<WINDOWPLACEMENT>() };
+                GetWindowPlacement(hwnd, ref _savedPlacement);
+                _saved = true;
+            }
+            var mi = new MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+            IntPtr hMon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+            if (!GetMonitorInfoW(hMon, ref mi)) return;
+
+            long newStyle = (_savedStyle & ~(WS_CAPTION | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_SYSMENU | WS_MAXIMIZE)) | WS_POPUP;
+            long newExStyle = _savedExStyle & ~(WS_EX_DLGMODALFRAME | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE);
+            SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(newStyle));
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(newExStyle));
+
+            var rc = mi.rcMonitor;
+            SetWindowPos(hwnd, HWND_TOP, rc.Left, rc.Top, rc.Right - rc.Left, rc.Bottom - rc.Top,
+                SWP_NOOWNERZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        }
+        else if (_saved)
+        {
+            SetWindowLongPtr(hwnd, GWL_STYLE, new IntPtr(_savedStyle));
+            SetWindowLongPtr(hwnd, GWL_EXSTYLE, new IntPtr(_savedExStyle));
+            SetWindowPlacement(hwnd, ref _savedPlacement);
+            SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+            _saved = false;
+        }
     }
 }
 
