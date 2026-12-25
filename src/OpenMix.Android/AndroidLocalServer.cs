@@ -102,6 +102,11 @@ internal sealed class AndroidLocalServer : IDisposable
     private UdpClient? _udpDiscovery;
     private global::Android.Net.Wifi.WifiManager.MulticastLock? _multicastLock;
     public const int DiscoveryPort = 5051;
+    private string? _pcPeerUrl;
+    private string _pcPeerName = "Windows PC";
+    private DateTime _pcLastSeenUtc = DateTime.MinValue;
+    private bool _lastPcConnectedState;
+    public bool PcConnected => !string.IsNullOrEmpty(_pcPeerUrl) && (DateTime.UtcNow - _pcLastSeenUtc).TotalSeconds < 16;
 
     // Settings state
     private double _musicVol = 1.0, _fxVol = 1.0, _crowdVol = 1.0;
@@ -372,6 +377,73 @@ internal sealed class AndroidLocalServer : IDisposable
                     ApplySettings();
                     _table.Touch();
                 }
+            }
+        }, ct);
+
+        // Background OpenMix PC presence detector: surfaces "PC REMOTE" in Mobile Settings ONLY while OpenMix PC is live on Wi-Fi!
+        _ = Task.Run(async () =>
+        {
+            using var pingHttp = new HttpClient { Timeout = TimeSpan.FromMilliseconds(1500) };
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    bool found = false;
+                    var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+                    try
+                    {
+                        using var udp = new UdpClient { EnableBroadcast = true };
+                        var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                        foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                            try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+                        var deadline = DateTime.UtcNow.AddMilliseconds(900);
+                        while (DateTime.UtcNow < deadline && !found)
+                        {
+                            using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                            sub.CancelAfter(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                            try
+                            {
+                                var res = await udp.ReceiveAsync(sub.Token);
+                                var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                                string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                                int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                                string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "Windows PC") : "Windows PC";
+                                bool isDesk = (doc.TryGetProperty("isDesktop", out var dkEl) && dkEl.ValueKind == JsonValueKind.True)
+                                    || port == 5080
+                                    || hName.Contains("PC", StringComparison.OrdinalIgnoreCase)
+                                    || hName.Contains("Windows", StringComparison.OrdinalIgnoreCase);
+                                if (!isDesk || myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                                _pcPeerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                                _pcPeerName = hName;
+                                _pcLastSeenUtc = DateTime.UtcNow;
+                                found = true;
+                            }
+                            catch { break; }
+                        }
+                    }
+                    catch { }
+
+                    // Fallback heartbeat check on last known PC URL if UDP missed a beat
+                    if (!found && !string.IsNullOrEmpty(_pcPeerUrl))
+                    {
+                        try
+                        {
+                            using var resp = await pingHttp.GetAsync(_pcPeerUrl + "/api/info", ct);
+                            if (resp.IsSuccessStatusCode) _pcLastSeenUtc = DateTime.UtcNow;
+                            else _pcLastSeenUtc = DateTime.MinValue;
+                        }
+                        catch { _pcLastSeenUtc = DateTime.MinValue; }
+                    }
+
+                    bool nowPc = PcConnected;
+                    if (nowPc != _lastPcConnectedState)
+                    {
+                        _lastPcConnectedState = nowPc;
+                        _table.Touch();
+                    }
+                }
+                catch { }
+                try { await Task.Delay(4500, ct); } catch { break; }
             }
         }, ct);
 
@@ -660,6 +732,9 @@ internal sealed class AndroidLocalServer : IDisposable
         discordClientId = _discordClientId,
         discordConnected = _discordSdk.Connected,
         isDesktop = false,
+        pcConnected = PcConnected,
+        pcUrl = PcConnected ? _pcPeerUrl : null,
+        pcName = PcConnected ? _pcPeerName : null,
         tvAudioOutput = _tvAudioOutput,
         tvCompanionConnected = TvCompanionConnected,
         tvCompanionReady = _tvCompanionReady,
@@ -1717,6 +1792,11 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5080";
                 peerUrl = peerUrl.TrimEnd('/');
             }
+            else if (PcConnected && !string.IsNullOrEmpty(_pcPeerUrl))
+            {
+                peerUrl = _pcPeerUrl;
+                peerName = _pcPeerName;
+            }
             else
             {
                 var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
@@ -1724,8 +1804,9 @@ internal sealed class AndroidLocalServer : IDisposable
                 {
                     using var udp = new UdpClient { EnableBroadcast = true };
                     var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
-                    await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
-                    var deadline = DateTime.UtcNow.AddMilliseconds(1800);
+                    foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                        try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+                    var deadline = DateTime.UtcNow.AddMilliseconds(2000);
                     while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(peerUrl))
                     {
                         using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1838,6 +1919,12 @@ internal sealed class AndroidLocalServer : IDisposable
                 using (var pushContent = new StringContent(JsonSerializer.Serialize(new { remaps = localAll }, jsonOpts), Encoding.UTF8, "application/json"))
                     await http.PostAsync(peerUrl + "/api/remaps/import", pushContent, ct);
 
+                if (!string.IsNullOrWhiteSpace(peerUrl))
+                {
+                    _pcPeerUrl = peerUrl;
+                    _pcPeerName = peerName;
+                    _pcLastSeenUtc = DateTime.UtcNow;
+                }
                 _table.Touch();
                 await WriteJsonAsync(ctx, new
                 {
@@ -2715,10 +2802,12 @@ internal sealed class AndroidLocalServer : IDisposable
             ? Directory.GetFiles(_customArtDir).Select(IOPath.GetFileName).Where(f => f != null).OrderBy(f => f).ToArray()!
             : Array.Empty<string>();
 
+        string? localIp = LanAddresses().FirstOrDefault();
         return new
         {
             board = _boardStatus.State,
             open = RemapperOpen,
+            localAddress = localIp != null ? $"{localIp}:{Port}" : $"127.0.0.1:{Port}",
             onBoard,
             remaps = saved,
             customAudioFiles = customAudio,
@@ -2912,6 +3001,36 @@ internal sealed class AndroidLocalServer : IDisposable
         ctx.Response.StatusCode = status;
         ctx.Response.Close();
         return Task.CompletedTask;
+    }
+
+    private static IEnumerable<IPEndPoint> BroadcastEndpoints(int port)
+    {
+        var set = new HashSet<string>();
+        var list = new List<IPEndPoint>();
+        try
+        {
+            foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+                foreach (var a in n.GetIPProperties().UnicastAddresses)
+                {
+                    if (a.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(a.Address)) continue;
+                    var ipBytes = a.Address.GetAddressBytes();
+                    if (ipBytes[0] == 169 && ipBytes[1] == 254) continue;
+                    var maskBytes = a.IPv4Mask?.GetAddressBytes();
+                    if (maskBytes != null && maskBytes.Length == 4)
+                    {
+                        var b = new byte[4];
+                        for (int i = 0; i < 4; i++) b[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+                        var bIp = new IPAddress(b);
+                        if (set.Add(bIp.ToString())) list.Add(new IPEndPoint(bIp, port));
+                    }
+                }
+            }
+        }
+        catch { }
+        if (set.Add(IPAddress.Broadcast.ToString())) list.Add(new IPEndPoint(IPAddress.Broadcast, port));
+        return list;
     }
 
     private static IEnumerable<string> LanAddresses()

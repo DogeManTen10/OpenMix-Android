@@ -1743,10 +1743,12 @@ async Task<object> BuildRemapsViewAsync()
         ? Directory.GetFiles(customArtDir).Select(Path.GetFileName).Where(f => f != null).OrderBy(f => f).ToArray()!
         : Array.Empty<string>();
 
+    string? localIp = LanAddresses().FirstOrDefault();
     return new
     {
         board = opt.BoardSim ? "connected" : boardStatus.State,
         open = remapperOpen,
+        localAddress = localIp != null ? $"{localIp}:{opt.Port}" : $"127.0.0.1:{opt.Port}",
         onBoard,
         remaps = saved,
         customAudioFiles = customAudio,
@@ -1893,20 +1895,21 @@ app.MapPost("/api/remaps/sync", async (RemapSyncRequest? req) =>
     {
         if (!peerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !peerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             peerUrl = "http://" + peerUrl;
-        if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5080";
+        if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5050"; // OpenMix Mobile runs on :5050 by default
         peerUrl = peerUrl.TrimEnd('/');
     }
     else
     {
-        // Auto-discover Mobile/other OpenMix instance on LAN via UDP :5051 (skip our own IPs!)
+        // Auto-discover Mobile/other OpenMix instance on EVERY real IPv4 LAN subnet via UDP :5051
         var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
         try
         {
             using var udp = new UdpClient { EnableBroadcast = true };
             udp.Client.ReceiveTimeout = 900;
             var probe = System.Text.Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
-            await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, 5051));
-            var deadline = DateTime.UtcNow.AddMilliseconds(1800);
+            foreach (var bcast in BroadcastEndpoints(5051))
+                try { await udp.SendAsync(probe, probe.Length, bcast); } catch { }
+            var deadline = DateTime.UtcNow.AddMilliseconds(2000);
             while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(peerUrl))
             {
                 using var cts = new CancellationTokenSource(Math.Max(100, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
@@ -1915,7 +1918,7 @@ app.MapPost("/api/remaps/sync", async (RemapSyncRequest? req) =>
                     var res = await udp.ReceiveAsync(cts.Token);
                     var doc = JsonDocument.Parse(res.Buffer).RootElement;
                     string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
-                    int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                    int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5050;
                     string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Mobile") : "OpenMix Mobile";
                     if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
                     peerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
@@ -2282,7 +2285,7 @@ _ = Task.Run(async () =>
             {
                 var ips = LanAddresses().ToArray();
                 var ip = ips.FirstOrDefault() ?? "127.0.0.1";
-                var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, ips, port = opt.Port, mode = table.Mode.Id, hostName = "Windows PC" });
+                var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, ips, port = opt.Port, mode = table.Mode.Id, hostName = "Windows PC", isDesktop = true });
                 await udpDiscovery.SendAsync(reply, reply.Length, res.RemoteEndPoint);
             }
         }
@@ -2396,13 +2399,59 @@ static void RunTableWindow(string url, IHostApplicationLifetime life, string? cu
     t.Start(); t.Join();
 }
 
-static IEnumerable<string> LanAddresses() =>
-    NetworkInterface.GetAllNetworkInterfaces()
+static IEnumerable<string> LanAddresses()
+{
+    static bool IsVirtual(NetworkInterface n)
+    {
+        var txt = (n.Name + " " + n.Description).ToLowerInvariant();
+        return txt.Contains("vmware") || txt.Contains("virtual") || txt.Contains("vethernet")
+            || txt.Contains("hyper-v") || txt.Contains("wsl") || txt.Contains("tailscale")
+            || txt.Contains("bluetooth") || txt.Contains("vbox") || txt.Contains("zerotier") || txt.Contains("nordlynx");
+    }
+    return NetworkInterface.GetAllNetworkInterfaces()
         .Where(n => n.OperationalStatus == OperationalStatus.Up && n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-        .SelectMany(n => n.GetIPProperties().UnicastAddresses)
-        .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
-        .Select(a => a.Address.ToString())
+        .SelectMany(n =>
+        {
+            var props = n.GetIPProperties();
+            bool hasGw = props.GatewayAddresses.Any(g => g.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.Any.Equals(g.Address));
+            bool virt = IsVirtual(n);
+            return props.UnicastAddresses
+                .Where(a => a.Address.AddressFamily == AddressFamily.InterNetwork && !IPAddress.IsLoopback(a.Address))
+                .Select(a => (Ip: a.Address.ToString(), HasGw: hasGw, Virt: virt, LinkLocal: a.Address.ToString().StartsWith("169.254.")));
+        })
+        .Where(x => !x.LinkLocal)
+        .OrderByDescending(x => x.HasGw && !x.Virt)
+        .ThenByDescending(x => !x.Virt)
+        .ThenByDescending(x => x.Ip.StartsWith("192.168."))
+        .Select(x => x.Ip)
         .Distinct();
+}
+
+static IEnumerable<IPEndPoint> BroadcastEndpoints(int port)
+{
+    var set = new HashSet<string>();
+    var list = new List<IPEndPoint>();
+    foreach (var n in NetworkInterface.GetAllNetworkInterfaces())
+    {
+        if (n.OperationalStatus != OperationalStatus.Up || n.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
+        foreach (var a in n.GetIPProperties().UnicastAddresses)
+        {
+            if (a.Address.AddressFamily != AddressFamily.InterNetwork || IPAddress.IsLoopback(a.Address)) continue;
+            var ipBytes = a.Address.GetAddressBytes();
+            if (ipBytes[0] == 169 && ipBytes[1] == 254) continue;
+            var maskBytes = a.IPv4Mask?.GetAddressBytes();
+            if (maskBytes != null && maskBytes.Length == 4)
+            {
+                var b = new byte[4];
+                for (int i = 0; i < 4; i++) b[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+                var bIp = new IPAddress(b);
+                if (set.Add(bIp.ToString())) list.Add(new IPEndPoint(bIp, port));
+            }
+        }
+    }
+    if (set.Add(IPAddress.Broadcast.ToString())) list.Add(new IPEndPoint(IPAddress.Broadcast, port));
+    return list;
+}
 
 record JoinRequest(string? Name, string? Token);
 record KickRequest(string? Name);

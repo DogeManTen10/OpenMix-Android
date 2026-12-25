@@ -100,6 +100,7 @@
       ['dc-layer', () => closeDigitalDrawer()],
       ['cs-layer', () => document.getElementById('cs-layer')?.remove()],
       ['rm-layer', () => closeRemapperModal && closeRemapperModal()],
+      ['pc-remote-layer', () => closePcRemoteModal && closePcRemoteModal()],
       ['ic-layer', () => document.getElementById('ic-layer')?.remove()],
       ['cb-layer', () => document.getElementById('cb-layer')?.remove()],
       ['bg-layer', () => document.getElementById('bg-layer')?.remove()],
@@ -2839,6 +2840,7 @@
           <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          ${(!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           ${st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
           <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
@@ -3835,6 +3837,11 @@
       }
       else if (a === 'st-classicmode') openClassicModeModal();
       else if (a === 'st-remap') openRemapperModal();
+      else if (a === 'st-pcremote') {
+        if (settingsCache && settingsCache.pcConnected && settingsCache.pcUrl)
+          openPcRemoteModal(settingsCache.pcUrl, settingsCache.pcName || 'Windows PC');
+        else showToast('OPENMIX PC NOT DETECTED ON WI-FI');
+      }
       else if (a === 'st-dropbeat') {
         const next = !(settingsCache && settingsCache.dropBeatMode);
         if (settingsCache) settingsCache.dropBeatMode = next;
@@ -5252,6 +5259,7 @@
     fetch('/api/remaps').then(r => r.json()).then(d => {
       rmData = d;
       if (!rmSelUid && (d.onBoard || []).length === 1) selectRmCard(d.onBoard[0].uid);
+      else if (!rmDraft) renderRemapper();
       else renderRemapperLeft();
     }).catch(() => {});
   }
@@ -5296,7 +5304,8 @@
     renderRemapperLeft();
     const right = document.getElementById('rm-right'); if (!right) return;
     if (!rmDraft) {
-      right.innerHTML = `<div class="rm-empty"><b>PLACE A DUPLICATE CARD ON THE BOARD</b><br><br>Tap a detected card on the left to swap its <b>Art</b>, <b>Song Title</b>, <b>Artist</b>, and <b>Audio</b> to any other DropMix card or your own custom <code>.ogg</code>/<code>.wav</code> &amp; image files.<br><br>Because each physical card has a unique NFC UID, your other copy keeps playing its original song!</div>`;
+      const addr = (rmData && rmData.localAddress) ? rmData.localAddress : 'Detecting IP…';
+      right.innerHTML = `<div class="rm-empty"><b>PLACE A DUPLICATE CARD ON THE BOARD</b><br><br>Tap a detected card on the left to swap its <b>Art</b>, <b>Song Title</b>, <b>Artist</b>, and <b>Audio</b> to any other DropMix card or your own custom <code>.ogg</code>/<code>.wav</code> &amp; image files.<br><br>Because each physical card has a unique NFC UID, your other copy keeps playing its original song!<div style="margin:22px auto 0;max-width:420px;padding:12px 16px;border-radius:14px;background:rgba(0,229,255,.09);border:1.5px solid rgba(0,229,255,.45);color:#d9f8ff;font-size:13px;line-height:1.5"><div style="font-size:10.5px;letter-spacing:.14em;font-weight:900;color:#7defff;margin-bottom:4px">THIS DEVICE IP (FOR PC ↔ MOBILE SYNC)</div><div style="font:900 18px/1.2 ui-monospace,Consolas,monospace;color:#fff;letter-spacing:.04em;user-select:all">${esc(addr)}</div><div style="font-size:11px;color:#9cc9d6;margin-top:5px">Tap <b>SYNC</b> above — or enter this IP on your other device if auto-find is blocked.</div></div></div>`;
       return;
     }
     const e = findRmEntry(rmDraft.uid) || {};
@@ -5627,6 +5636,72 @@
     clearInterval(rmTimer);
     rmTimer = setInterval(() => { if (rmOpen) fetchRemaps(); }, 1200);
   }
+
+  // ---- Mobile-only Embedded PC Remote (only surfaced in Settings when BOTH OpenMix PC & Mobile are online) ----
+  let pcRemoteWatch = null;
+  function closePcRemoteModal() {
+    clearInterval(pcRemoteWatch); pcRemoteWatch = null;
+    document.getElementById('pc-remote-layer')?.remove();
+    fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; window.OrigUI.render(lastState); }).catch(() => {});
+  }
+  function openPcRemoteModal(pcUrl, pcName) {
+    closePcRemoteModal();
+    const cleanUrl = String(pcUrl || '').replace(/\/+$/, '');
+    if (!cleanUrl) return;
+    const hostLabel = cleanUrl.replace(/^https?:\/\//i, '');
+    const el = document.createElement('div');
+    el.id = 'pc-remote-layer';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9650;background:#05060b;display:flex;flex-direction:column;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
+    el.innerHTML = `
+      <div style="display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 14px 10px;background:#0d101b;border-bottom:1.5px solid rgba(0,229,255,.35);flex:none">
+        <span style="width:9px;height:9px;border-radius:50%;background:#39FF9E;box-shadow:0 0 10px #39FF9E;flex:none"></span>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:13px;font-weight:900;letter-spacing:.12em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(pcName || 'WINDOWS PC').toUpperCase())} REMOTE</div>
+          <div style="font-size:11px;color:#8ecce0;font-family:ui-monospace,Consolas,monospace">${esc(hostLabel)}</div>
+        </div>
+        <button id="pcr-sync" style="border:1.5px solid rgba(0,229,255,.55);background:rgba(0,229,255,.14);color:#dffaff;border-radius:999px;padding:7px 12px;font:900 11px/1 inherit;letter-spacing:.08em;cursor:pointer">⇄ SYNC REMAPS</button>
+        <button id="pcr-close" style="border:1.5px solid rgba(255,255,255,.28);background:#1b1f2e;color:#fff;border-radius:999px;padding:7px 14px;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">EXIT</button>
+      </div>
+      <iframe src="${esc(cleanUrl)}/" style="flex:1;width:100%;border:0;background:#000" allow="autoplay"></iframe>`;
+    document.body.appendChild(el);
+    el.querySelector('#pcr-close').onclick = closePcRemoteModal;
+    el.querySelector('#pcr-sync').onclick = () => {
+      const b = el.querySelector('#pcr-sync');
+      if (b) { b.disabled = true; b.textContent = 'SYNCING…'; }
+      post('/api/remaps/sync', { peerUrl: cleanUrl }).then(r => r.json()).then(d => {
+        if (b) { b.disabled = false; b.textContent = '⇄ SYNC REMAPS'; }
+        if (d && d.ok) {
+          if (settingsCache) settingsCache.remapCount = d.totalRemaps || 0;
+          showToast(`⇄ SYNCED ${d.totalRemaps} REMAPS WITH ${String(d.peerName || 'PC').toUpperCase()}`);
+          uiSfx('button_select');
+        } else showToast((d && d.error) || 'SYNC FAILED');
+      }).catch(() => {
+        if (b) { b.disabled = false; b.textContent = '⇄ SYNC REMAPS'; }
+        showToast('SYNC FAILED');
+      });
+    };
+    // Auto-close cleanly if OpenMix PC shuts down
+    pcRemoteWatch = setInterval(() => {
+      fetch('/api/settings').then(r => r.json()).then(d => {
+        settingsCache = d;
+        if (!d.pcConnected) {
+          showToast('OPENMIX PC DISCONNECTED');
+          closePcRemoteModal();
+        }
+      }).catch(() => {});
+    }, 6000);
+  }
+
+  // Keep Mobile Settings live-refreshed every 4.5s while on the Settings screen so PC REMOTE appears/hides live
+  setInterval(() => {
+    if (screen === 'settings' && settingsCache && !settingsCache.isDesktop) {
+      fetch('/api/settings').then(r => r.json()).then(d => {
+        const changed = !!d.pcConnected !== !!settingsCache.pcConnected || d.pcUrl !== settingsCache.pcUrl;
+        settingsCache = d;
+        if (changed) window.OrigUI.render(lastState);
+      }).catch(() => {});
+    }
+  }, 4500);
 
   let flexHalfFolded = false, flexInnerDisplay = false, ttTapTimes = [], ttSoloSlot = -1, ttFaderDrag = false, ttActiveFx = null;
   window.__setFlexMode = (on, inner) => {
