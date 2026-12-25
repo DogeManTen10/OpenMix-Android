@@ -2,10 +2,12 @@
 // Features:
 //  • Native Windows HID (PS5 DualSense / Edge / DS4 USB & Bluetooth) + XInput bridge (/api/gamepad/state & /api/gamepad/rumble)
 //  • Browser Gamepad API fallback with DirectInput Sony normalization & continuous auto-detect
-//  • Unmistakable animated glowing console focus cursor (#om-gp-cursor) tracking whatever you are hovered on
-//    (Freestyle 5 slots, Digital Cards grid, Home/Mode Select, Settings, Pause Menu, Collection, Modals!)
+//  • Circular Virtual Mouse Cursor (#om-gp-dot) in Menus, Settings, Collection, Pause & Modals (L-Stick moves, R-Stick scrolls, X/A clicks/drags!)
+//  • Automatically switches to Glowing Highlight Box (#om-gp-cursor) inside Gamemodes (Freestyle Slots + Top Bar & Digital Cards)
+//  • Smooth accelerated hold-to-scroll on BOTH Left Stick & D-Pad in Digital Cards + L2/R2 filter switching!
 (() => {
   let rafId = 0;
+  let lastFrameAt = 0;
   let activeGpIdx = -1; // >=0 for browser Gamepad API, -2 for native Windows HID/XInput bridge
   let nativePad = null;
   let nativePollBusy = false;
@@ -13,15 +15,30 @@
   let nativeAvailable = true;
   let kind = 'xbox'; // 'ps' | 'xbox'
   let padLabel = 'Xbox Controller';
+
+  // Gamemode highlight state
   let slot = 0;
   let gridIdx = 0;
   let freestyleTopBar = false;
   let topBarIdx = 0;
   let prevLtDown = false;
   let prevRtDown = false;
-  let menuEl = null; // currently focused menu/modal element
   let volBadgeText = '';
   let volBadgeUntil = 0;
+
+  // Virtual circular mouse cursor state (used in Menus / Settings / Modals)
+  let dotX = window.innerWidth * 0.5;
+  let dotY = window.innerHeight * 0.5;
+  let dotHovered = null;
+  let dotDragging = false;
+  let dotDragTarget = null;
+  let lastCtx = '';
+
+  // Hold-to-repeat state for Digital Cards (supports BOTH Left Stick AND D-Pad!)
+  let cardHoldDir = '';      // 'u' | 'd' | 'l' | 'r' | ''
+  let cardHoldStartedAt = 0;
+  let cardLastStepAt = 0;
+
   let helpOpen = false;
   let lastFx = '';
   let lastVolSent = 0;
@@ -32,17 +49,7 @@
   let prevBassVu = 0;
   const prevBtn = new Array(20).fill(false);
 
-  const MENU_SELECTOR = [
-    '.mn-btn', '.mn-play', '.mn-mbtn',
-    '.st-row.link', '.st-links span',
-    '.pz-m', '.fi-btn',
-    '.col-tile', '.mx-slide', '.dk-card', '.us-card',
-    '.ic-tile', '.bg-chip', '.bg-m3', '.bg-btn', '.cb-chip', '.cb-btn',
-    '.rm-btn', '.rm-item', '.rm-tile', '.rm-card',
-    '.cf-btn', '.cn-close',
-    '.o-icon', '.f-chev', '.bd-pill', '.f-qpill',
-    'button:not([disabled])', '[data-a]'
-  ].join(',');
+  const CLICKABLE_SEL = 'button,a,input,select,label,[role="button"],[data-a],[data-rmuid],[data-rmpick],[data-rmchoose],[data-rmty],[data-dcty],[data-dcpad],[data-cid],[data-kick],.st-row.link,.st-links span,.mn-btn,.mn-play,.mn-mbtn,.pz-m,.fi-btn,.col-tile,.mx-slide,.dk-card,.us-card,.ic-tile,.bg-chip,.bg-m3,.bg-btn,.cb-chip,.cb-btn,.rm-btn,.rm-item,.rm-tile,.rm-card,.cf-btn,.cn-close,.o-icon,.f-chev,.bd-pill,.f-qpill,.f-track,.st-track';
 
   function getRumbleMode() {
     const s = window.OMSettings && window.OMSettings();
@@ -138,15 +145,21 @@
         0%, 100% { box-shadow: 0 0 0 2px rgba(255,255,255,.95), 0 0 22px 4px var(--gpc, #00E5FF), inset 0 0 18px 2px var(--gpc-in, rgba(0,229,255,.28)); }
         50%      { box-shadow: 0 0 0 3px #fff, 0 0 34px 8px var(--gpc, #00E5FF), inset 0 0 26px 4px var(--gpc-in, rgba(0,229,255,.42)); }
       }
+      @keyframes om-gp-ripple {
+        0%   { transform: translate(-50%,-50%) scale(0.7); opacity: .95; }
+        100% { transform: translate(-50%,-50%) scale(2.4); opacity: 0; }
+      }
+
+      /* Gamemode Highlight Box (Freestyle Slots, Freestyle Top Bar & Digital Cards) */
       #om-gp-cursor {
         position: fixed; z-index: 9690; pointer-events: none;
         border: 3.5px solid var(--gpc, #00E5FF);
         border-radius: 16px;
         background: rgba(0, 229, 255, 0.07);
         animation: om-gp-pulse 1.15s ease-in-out infinite;
-        transition: left 85ms cubic-bezier(.22,1,.36,1), top 85ms cubic-bezier(.22,1,.36,1),
-                    width 85ms cubic-bezier(.22,1,.36,1), height 85ms cubic-bezier(.22,1,.36,1),
-                    opacity 140ms ease;
+        transition: left 70ms cubic-bezier(.22,1,.36,1), top 70ms cubic-bezier(.22,1,.36,1),
+                    width 70ms cubic-bezier(.22,1,.36,1), height 70ms cubic-bezier(.22,1,.36,1),
+                    opacity 120ms ease;
         box-sizing: border-box;
       }
       #om-gp-cursor.card-mode {
@@ -167,6 +180,46 @@
         box-shadow: 0 4px 16px rgba(0,0,0,.7);
       }
       #om-gp-cursor.tag-bottom .tag { top: auto; bottom: -28px; }
+
+      /* Circular Virtual Mouse Dot (Menus, Settings, Collection, Pause & Modals) */
+      #om-gp-dot {
+        position: fixed; z-index: 9850; pointer-events: none;
+        width: 34px; height: 34px; border-radius: 50%;
+        transform: translate(-50%, -50%) scale(1);
+        border: 3px solid rgba(255, 255, 255, 0.95);
+        background: radial-gradient(circle, rgba(255,255,255,.95) 0 4px, rgba(0,229,255,.32) 5px, rgba(0,229,255,.10) 100%);
+        box-shadow: 0 0 0 2px rgba(0,0,0,.65), 0 0 18px 3px rgba(0,229,255,.75);
+        transition: transform 90ms ease, width 90ms ease, height 90ms ease, border-color 90ms ease, box-shadow 90ms ease, opacity 120ms ease;
+        box-sizing: border-box;
+      }
+      #om-gp-dot.ps {
+        background: radial-gradient(circle, rgba(255,255,255,.95) 0 4px, rgba(56,198,255,.34) 5px, rgba(56,198,255,.10) 100%);
+        box-shadow: 0 0 0 2px rgba(0,0,0,.65), 0 0 18px 3px rgba(56,198,255,.8);
+      }
+      #om-gp-dot.hover {
+        width: 42px; height: 42px;
+        border-color: #38C6FF;
+        box-shadow: 0 0 0 2px #fff, 0 0 26px 6px rgba(56,198,255,.9);
+      }
+      #om-gp-dot.clicking {
+        transform: translate(-50%, -50%) scale(0.76);
+        border-color: #FFF100;
+        box-shadow: 0 0 0 2px #fff, 0 0 28px 8px rgba(255,241,0,.95);
+      }
+      #om-gp-dot .dot-key {
+        position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
+        padding: 2px 7px; border-radius: 999px;
+        background: rgba(8,12,22,.92); border: 1.5px solid #38C6FF;
+        color: #fff; font: 900 10px/1.1 var(--o-avenir,system-ui,sans-serif);
+        letter-spacing: .1em; white-space: nowrap; opacity: 0; transition: opacity 90ms ease;
+      }
+      #om-gp-dot.hover .dot-key { opacity: 1; }
+      .om-gp-dot-rip {
+        position: fixed; z-index: 9849; pointer-events: none;
+        width: 34px; height: 34px; border-radius: 50%;
+        border: 3px solid #FFF100;
+        animation: om-gp-ripple 280ms ease-out forwards;
+      }
 
       #om-gp-hud{position:fixed;left:16px;bottom:14px;z-index:9400;display:flex;align-items:center;gap:10px;padding:7px 14px;border-radius:999px;
         background:rgba(10,12,20,.88);border:1.5px solid rgba(255,255,255,.26);color:#eef4ff;font:800 11.5px/1.1 var(--o-avenir,system-ui,sans-serif);
@@ -203,13 +256,11 @@
     if (window.OMToast) window.OMToast(msg);
   }
 
-  // ---- Determine current UI context: 'saber' | 'ss' | 'vinyl' | 'cards' | 'freestyle' | 'menu' ----
   function getTopModalContainer() {
     for (const id of ['cf-layer', 'cn-layer', 'bg-layer', 'cb-layer', 'ic-layer', 'rm-layer', 'cs-layer', 'dk-zoom', 'dk-layer', 'om-discord-modal', 'pc-remote-layer']) {
       const el = document.getElementById(id);
       if (el && el.offsetParent !== null) return el;
     }
-    // Pause overlay or Card Info overlay inside stage
     const pause = document.querySelector('.o-pause, .pz-wrap, #o-pause');
     if (pause && isVisible(pause)) return pause;
     const fi = document.querySelector('.fi-card, .fi-ov, #f-info .fi-box');
@@ -228,7 +279,7 @@
   }
 
   function getFreestyleSlots() {
-    const els = [...document.querySelectorAll('#f-slots .o-slots .o-slot, #mv-slots .o-slots .o-slot')].filter(isVisible);
+    const els = [...document.querySelectorAll('#f-slots .o-slots .o-slot, #mv-slots .o-slots .o-slot, #ov-slots .o-slots .o-slot, #sd-slots .o-slots .o-slot')].filter(isVisible);
     return els.length >= 5 ? els.slice(0, 5) : [];
   }
 
@@ -249,14 +300,9 @@
     if (!el) return '';
     const act = el.dataset.a || '';
     const map = {
-      'menu': 'MENU',
-      'f-rec': 'RECORD MIX',
-      'ss-open': 'VISUALIZER',
-      'f-muteall': 'MUTE AUDIO',
-      'connect': 'CONNECT PHONE',
-      'mix-save': 'SAVE MIX',
-      'board': 'BOARD',
-      'tv-audio': 'TV AUDIO',
+      'menu': 'MENU', 'f-rec': 'RECORD MIX', 'ss-open': 'VISUALIZER',
+      'f-muteall': 'MUTE AUDIO', 'connect': 'CONNECT PHONE', 'mix-save': 'SAVE MIX',
+      'board': 'BOARD', 'tv-audio': 'TV AUDIO',
     };
     return map[act] || (el.getAttribute('title') || el.textContent || 'TOP BAR').trim().toUpperCase().slice(0, 18);
   }
@@ -279,7 +325,7 @@
       topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
     }
     rumblePulse(0.14, 24, 0.25);
-    syncFocusRings();
+    syncVisuals();
     renderHud();
     return true;
   }
@@ -296,7 +342,7 @@
     const label = (pills[next].textContent || pills[next].dataset.dcty || '').trim().toUpperCase();
     toast(`FILTER: ${label}`);
     rumblePulse(0.18, 30, 0.3);
-    setTimeout(syncFocusRings, 30);
+    setTimeout(syncVisuals, 30);
   }
 
   function getContext() {
@@ -310,73 +356,139 @@
     return 'menu';
   }
 
-  function getMenuFocusables() {
-    const scope = getTopModalContainer() || document.body;
-    const raw = [...scope.querySelectorAll(MENU_SELECTOR)];
-    const seen = new Set();
-    const out = [];
-    for (const el of raw) {
-      if (seen.has(el)) continue;
-      if (el.id === 'om-gp-hud' || el.closest('#om-gp-hud,#om-gp-help,#om-gp-cursor')) continue;
-      if (!isVisible(el)) continue;
-      // Skip hidden back-stage containers when a modal is open
-      seen.add(el);
-      out.push(el);
+  // ---- Circular Virtual Mouse Dot (for ALL Menus, Settings, Pause, Collection & Modals) ----
+  function ensureDot() {
+    ensureStyle();
+    let dot = document.getElementById('om-gp-dot');
+    if (!dot) {
+      dot = document.createElement('div');
+      dot.id = 'om-gp-dot';
+      dot.innerHTML = '<div class="dot-key"></div>';
+      document.body.appendChild(dot);
     }
-    return out;
+    return dot;
   }
 
-  function ensureMenuFocus() {
-    const list = getMenuFocusables();
-    if (!list.length) { menuEl = null; return null; }
-    if (menuEl && list.includes(menuEl)) return menuEl;
-    // Prefer primary/center items first (e.g. first .st-row, .mn-mbtn, .pz-m, .mn-play)
-    menuEl = list.find(el => el.matches('.mn-play,.mn-mbtn,.st-row.link,.pz-m,.fi-btn,.col-tile,.dk-card,.rm-item,.rm-tile,.cf-btn')) || list[0];
-    return menuEl;
+  function hideDot() {
+    const dot = document.getElementById('om-gp-dot');
+    if (dot) dot.style.opacity = '0';
+    if (dotDragging) releaseDotDrag();
   }
 
-  function moveMenuSpatial(dx, dy) {
-    const list = getMenuFocusables();
-    if (!list.length) return;
-    const cur = ensureMenuFocus();
-    if (!cur) return;
-    const cr = cur.getBoundingClientRect();
-    const cx = cr.left + cr.width / 2, cy = cr.top + cr.height / 2;
-
-    let best = null, bestScore = Infinity;
-    for (const el of list) {
-      if (el === cur) continue;
-      const r = el.getBoundingClientRect();
-      const ex = r.left + r.width / 2, ey = r.top + r.height / 2;
-      const vx = ex - cx, vy = ey - cy;
-      // Must move in the requested direction
-      const primary = dx !== 0 ? vx * dx : vy * dy;
-      if (primary <= 6) continue;
-      const ortho = dx !== 0 ? Math.abs(vy) : Math.abs(vx);
-      // Strongly prefer aligned elements along the same row/column
-      const score = primary + ortho * 2.6;
-      if (score < bestScore) { bestScore = score; best = el; }
-    }
-    if (!best) {
-      // Wrap sequentially if at the edge
-      const idx = list.indexOf(cur);
-      const step = (dx > 0 || dy > 0) ? 1 : -1;
-      best = list[(idx + step + list.length) % list.length];
-    }
-    if (best) {
-      menuEl = best;
-      best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
-      rumblePulse(0.12, 24, 0.22);
-    }
+  function elementUnderDot() {
+    const el = document.elementFromPoint(dotX, dotY);
+    if (!el || el.closest('#om-gp-dot,#om-gp-cursor,#om-gp-hud')) return null;
+    return el;
   }
 
-  // ---- Floating Animated Focus Cursor (#om-gp-cursor) ----
-  function hideCursor() {
+  function updateDotPosition(dt, lx, ly, rx, ry, dLeft, dRight, dUp, dDown) {
+    // Combine Left Stick (smooth non-linear speed curve) + D-Pad (fine cursor movement)
+    let mx = 0, my = 0;
+    const mag = Math.hypot(lx, ly);
+    if (mag > 0.14) {
+      const scaled = Math.pow(Math.min(1, (mag - 0.14) / 0.86), 1.55);
+      const speed = 980 * scaled; // px/sec at full deflection
+      mx += (lx / mag) * speed * dt;
+      my += (ly / mag) * speed * dt;
+    }
+    const dSpeed = 420 * dt;
+    if (dLeft) mx -= dSpeed;
+    if (dRight) mx += dSpeed;
+    if (dUp) my -= dSpeed;
+    if (dDown) my += dSpeed;
+
+    if (mx !== 0 || my !== 0) {
+      dotX = Math.max(4, Math.min(window.innerWidth - 4, dotX + mx));
+      dotY = Math.max(4, Math.min(window.innerHeight - 4, dotY + my));
+    }
+
+    // Right Stick scrolls the nearest scrollable panel under the cursor (Settings, Collection, Card Remapper, etc.)
+    if (Math.abs(ry) > 0.2 || Math.abs(rx) > 0.2) {
+      let cur = elementUnderDot();
+      while (cur && cur !== document.body) {
+        const cs = getComputedStyle(cur);
+        const canY = (cs.overflowY === 'auto' || cs.overflowY === 'scroll') && cur.scrollHeight > cur.clientHeight + 4;
+        const canX = (cs.overflowX === 'auto' || cs.overflowX === 'scroll') && cur.scrollWidth > cur.clientWidth + 4;
+        if (canY || canX) {
+          if (canY && Math.abs(ry) > 0.2) cur.scrollTop += ry * 900 * dt;
+          if (canX && Math.abs(rx) > 0.2) cur.scrollLeft += rx * 900 * dt;
+          break;
+        }
+        cur = cur.parentElement;
+      }
+    }
+
+    // If holding X/A to drag (e.g. volume slider), dispatch pointermove/mousemove
+    if (dotDragging) {
+      const tgt = dotDragTarget || elementUnderDot() || document.body;
+      const evInit = { bubbles: true, cancelable: true, clientX: dotX, clientY: dotY, buttons: 1, pointerId: 1, pointerType: 'mouse' };
+      try {
+        tgt.dispatchEvent(new PointerEvent('pointermove', evInit));
+        tgt.dispatchEvent(new MouseEvent('mousemove', evInit));
+      } catch {}
+    }
+
+    const rawEl = elementUnderDot();
+    const clickEl = rawEl ? rawEl.closest(CLICKABLE_SEL) : null;
+    if (clickEl !== dotHovered) {
+      dotHovered = clickEl;
+      if (clickEl) rumblePulse(0.06, 16, 0.14);
+    }
+
+    const dot = ensureDot();
+    dot.style.left = dotX + 'px';
+    dot.style.top = dotY + 'px';
+    dot.style.opacity = '1';
+    dot.classList.toggle('ps', kind === 'ps');
+    dot.classList.toggle('hover', !!clickEl);
+    dot.classList.toggle('clicking', dotDragging);
+    const dk = dot.querySelector('.dot-key');
+    if (dk) dk.textContent = g().a;
+  }
+
+  function pressDotClick() {
+    const raw = elementUnderDot();
+    if (!raw) return;
+    const target = raw.closest(CLICKABLE_SEL) || raw;
+    dotDragging = true;
+    dotDragTarget = target;
+    const evInit = { bubbles: true, cancelable: true, clientX: dotX, clientY: dotY, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse' };
+    try {
+      target.dispatchEvent(new PointerEvent('pointerdown', evInit));
+      target.dispatchEvent(new MouseEvent('mousedown', evInit));
+    } catch {}
+    // Visual click ripple
+    const rip = document.createElement('div');
+    rip.className = 'om-gp-dot-rip';
+    rip.style.left = dotX + 'px';
+    rip.style.top = dotY + 'px';
+    document.body.appendChild(rip);
+    setTimeout(() => rip.remove(), 300);
+    rumblePulse(0.28, 38, 0.35);
+  }
+
+  function releaseDotDrag() {
+    if (!dotDragging) return;
+    const target = dotDragTarget || elementUnderDot();
+    dotDragging = false;
+    dotDragTarget = null;
+    if (!target) return;
+    const evInit = { bubbles: true, cancelable: true, clientX: dotX, clientY: dotY, button: 0, buttons: 0, pointerId: 1, pointerType: 'mouse' };
+    try {
+      target.dispatchEvent(new PointerEvent('pointerup', evInit));
+      target.dispatchEvent(new MouseEvent('mouseup', evInit));
+      // Trigger native click on release if still connected
+      if (target.isConnected) target.click();
+    } catch {}
+  }
+
+  // ---- Gamemode Highlight Box (#om-gp-cursor) ----
+  function hideBoxCursor() {
     const cur = document.getElementById('om-gp-cursor');
     if (cur) cur.style.opacity = '0';
   }
 
-  function positionCursor(targetEl, label, isCard) {
+  function positionBoxCursor(targetEl, label, isCard) {
     ensureStyle();
     let cur = document.getElementById('om-gp-cursor');
     if (!cur) {
@@ -412,29 +524,42 @@
     }
   }
 
-  function clearFocusRings() {
+  function clearAllVisuals() {
     document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
     document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
-    hideCursor();
+    hideBoxCursor();
+    hideDot();
   }
 
-  function syncFocusRings() {
-    if (activeGpIdx === -1) { clearFocusRings(); return; }
+  function syncVisuals() {
+    if (activeGpIdx === -1) { clearAllVisuals(); return; }
     const ctx = getContext();
     const gl = g();
 
     if (ctx === 'saber' || ctx === 'ss' || ctx === 'vinyl' || ctx === 'help') {
-      clearFocusRings();
+      clearAllVisuals();
       return;
     }
+
+    if (ctx === 'menu') {
+      // Menu mode uses the circular mouse dot, NOT the highlight box!
+      document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
+      document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
+      hideBoxCursor();
+      freestyleTopBar = false;
+      return;
+    }
+
+    // Gamemode (Freestyle / Digital Cards) -> Hide circular dot, show glowing Highlight Box!
+    hideDot();
 
     if (ctx === 'cards') {
       document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
       const cards = [...document.querySelectorAll('#dc-grid .dc-card')];
-      if (!cards.length) { hideCursor(); return; }
+      if (!cards.length) { hideBoxCursor(); return; }
       gridIdx = Math.max(0, Math.min(cards.length - 1, gridIdx));
       cards.forEach((c, i) => c.classList.toggle('gp-card-focus', i === gridIdx));
-      positionCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, true);
+      positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, true);
       return;
     }
 
@@ -447,7 +572,7 @@
         if (items.length) {
           topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
           const it = items[topBarIdx];
-          positionCursor(it, `${topBarLabel(it)} · ${gl.a}`, false);
+          positionBoxCursor(it, `${topBarLabel(it)} · ${gl.a}`, false);
           return;
         }
         freestyleTopBar = false;
@@ -458,21 +583,11 @@
         const lbl = (performance.now() < volBadgeUntil && volBadgeText)
           ? volBadgeText
           : `SLOT ${slot + 1} · ${gl.a} CARDS`;
-        positionCursor(slots[slot], lbl, false);
+        positionBoxCursor(slots[slot], lbl, false);
         return;
       }
-    } else {
-      freestyleTopBar = false;
     }
-
-    // Menu / Settings / Pause / Collection / Modals
-    document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
-    const target = ensureMenuFocus();
-    if (target) {
-      positionCursor(target, `${gl.a} SELECT`, false);
-    } else {
-      hideCursor();
-    }
+    hideBoxCursor();
   }
 
   function renderHud() {
@@ -480,7 +595,7 @@
     let hud = document.getElementById('om-gp-hud');
     if (activeGpIdx === -1) {
       if (hud) hud.remove();
-      clearFocusRings();
+      clearAllVisuals();
       return;
     }
     if (!hud) {
@@ -500,7 +615,7 @@
     } else if (ctx === 'cards') {
       hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>DROP <span class="sep">·</span> <span class="k">${gl.lt}/${gl.rt}</span>FILTER <span class="sep">·</span> <span class="k">${gl.lb}/${gl.rb}</span>SLOT <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
     } else if (ctx === 'menu') {
-      hint = `<span class="k">D-PAD/STICK</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>SELECT <span class="sep">·</span> <span class="k">${gl.b}</span>BACK <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP`;
+      hint = `<span class="k">L-STICK</span>CURSOR <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">R-STICK</span>SCROLL <span class="sep">·</span> <span class="k">${gl.b}</span>BACK <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP`;
     } else if (freestyleTopBar) {
       hint = `TOP BAR <span class="sep">·</span> <span class="k">◀▶</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">▼ / ${gl.b}</span>SLOTS`;
     } else {
@@ -523,19 +638,18 @@
     el.innerHTML = `<div class="box">
       <h3><span>🎮 ${padLabel || gl.name} Controls</span><span style="font-size:11px;color:#8e98b4">PRESS ${gl.b} OR ${gl.l3} TO CLOSE</span></h3>
       <div class="grid">
-        <div class="row"><b>D-Pad / L-Stick</b><span>Navigate Menus, Slots 1–5 & Cards</span></div>
-        <div class="row"><b>D-Pad ▲ / ▼ (Freestyle)</b><span>Live Slot Volume Fader</span></div>
-        <div class="row"><b>${gl.a}</b><span>Select / Open Cards / Drop Card</span></div>
-        <div class="row"><b>${gl.x}</b><span>Mute / Unmute Selected Slot</span></div>
-        <div class="row"><b>${gl.y}</b><span>Clear Slot (or Smart Mix in Cards)</span></div>
+        <div class="row"><b>Menus: L-Stick + ${gl.a}</b><span>Circular Mouse Dot & Click / Drag</span></div>
+        <div class="row"><b>Menus: R-Stick</b><span>Scroll Lists & Settings</span></div>
+        <div class="row"><b>Freestyle: ◀▶ / ▲▼</b><span>Highlight Slots 1–5 & Live Volume</span></div>
+        <div class="row"><b>Freestyle: R3 / ▲</b><span>Focus Freestyle Top Bar Icons</span></div>
+        <div class="row"><b>Cards: Hold Stick/D-Pad</b><span>Fast Continuous Card Scrolling</span></div>
+        <div class="row"><b>Cards: ${gl.lt} / ${gl.rt}</b><span>Switch Filter (ALL/SMART/WILD/…)</span></div>
+        <div class="row"><b>${gl.a} / ${gl.x} / ${gl.y}</b><span>Cards & Drop · Mute · Clear Slot</span></div>
+        <div class="row"><b>${gl.rb} / ${gl.lb}</b><span>DropMix Transition · Visualizer</span></div>
+        <div class="row"><b>Hold ${gl.lt} / ${gl.rt} (Stage)</b><span>Live FX (Filter / Crush / Echo)</span></div>
+        <div class="row"><b>Right Stick (Stage)</b><span>Nudge BPM ▲▼ / Step Key ◀▶</span></div>
+        <div class="row"><b>${gl.view} / ${gl.menu}</b><span>Live Recorder · Pause Menu</span></div>
         <div class="row"><b>${gl.b}</b><span>Back / Close Modal / Exit Vis</span></div>
-        <div class="row"><b>${gl.rb}</b><span>Trigger DropMix Transition</span></div>
-        <div class="row"><b>${gl.lb}</b><span>Open / Cycle Visualizer Mode</span></div>
-        <div class="row"><b>Hold ${gl.lt} / ${gl.rt}</b><span>Live FX (Freestyle) · Switch Filters (Cards)</span></div>
-        <div class="row"><b>R3 · ▲ (Empty/Max)</b><span>Focus Freestyle Top Bar Icons</span></div>
-        <div class="row"><b>Right Stick ▲▼ / ◀▶</b><span>Nudge BPM / Step Musical Key</span></div>
-        <div class="row"><b>${gl.view}</b><span>Start / Stop Live Audio Recording</span></div>
-        <div class="row"><b>${gl.menu}</b><span>Toggle Pause Menu</span></div>
       </div>
       <div class="foot">Works automatically over USB or Bluetooth on Windows PC & Android</div>
     </div>`;
@@ -555,13 +669,13 @@
     return Math.max(1, cols);
   }
 
-  function moveGrid(delta) {
+  function moveGrid(delta, fast) {
     const cards = [...document.querySelectorAll('#dc-grid .dc-card')];
     if (!cards.length) return;
     gridIdx = Math.max(0, Math.min(cards.length - 1, gridIdx + delta));
-    cards[gridIdx]?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    syncFocusRings();
-    rumblePulse(0.12, 24, 0.22);
+    cards[gridIdx]?.scrollIntoView({ block: 'nearest', behavior: fast ? 'auto' : 'smooth' });
+    syncVisuals();
+    rumblePulse(0.1, 18, 0.18);
   }
 
   function stepSlotVolume(dir) {
@@ -599,7 +713,7 @@
     if (b === 10) { toggleHelp(); return; }
     if (b === 11) {
       if (ctx === 'freestyle') {
-        if (freestyleTopBar) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncFocusRings(); renderHud(); }
+        if (freestyleTopBar) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); }
         else enterFreestyleTopBar(getFreestyleSlots()[slot]);
       } else toggleHelp();
       return;
@@ -636,6 +750,13 @@
       return;
     }
 
+    // Menu mode: circular mouse dot clicks on X/A (handled with press+release so sliders drag cleanly too!), B/O goes back
+    if (ctx === 'menu') {
+      if (b === 0) { pressDotClick(); return; }
+      if (b === 1) { handleBackButton(); return; }
+      return;
+    }
+
     if (ctx === 'cards') {
       if (b === 1) { window.OMDigital.close(); return; }
       if (b === 0) {
@@ -655,25 +776,7 @@
         gridIdx = 0;
         return;
       }
-      if (b === 14) { moveGrid(-1); return; }
-      if (b === 15) { moveGrid(1); return; }
-      if (b === 12) { moveGrid(-gridColumns()); return; }
-      if (b === 13) { moveGrid(gridColumns()); return; }
-      return;
-    }
-
-    // Universal Menu / Settings / Pause / Collection / Modal navigation
-    if (ctx === 'menu') {
-      if (b === 14) { moveMenuSpatial(-1, 0); syncFocusRings(); return; }
-      if (b === 15) { moveMenuSpatial(1, 0); syncFocusRings(); return; }
-      if (b === 12) { moveMenuSpatial(0, -1); syncFocusRings(); return; }
-      if (b === 13) { moveMenuSpatial(0, 1); syncFocusRings(); return; }
-      if (b === 0) {
-        const target = ensureMenuFocus();
-        if (target) { target.click(); rumblePulse(0.28, 42, 0.35); }
-        return;
-      }
-      if (b === 1) { handleBackButton(); return; }
+      // D-Pad 12/13/14/15 in Digital Cards are handled by the continuous hold-repeat engine in processPadSnapshot!
       return;
     }
 
@@ -682,9 +785,9 @@
       const items = getFreestyleTopBarItems();
       if (!items.length) { freestyleTopBar = false; }
       else {
-        if (b === 14) { topBarIdx = (topBarIdx + items.length - 1) % items.length; rumblePulse(0.12, 22, 0.22); syncFocusRings(); renderHud(); return; }
-        if (b === 15) { topBarIdx = (topBarIdx + 1) % items.length; rumblePulse(0.12, 22, 0.22); syncFocusRings(); renderHud(); return; }
-        if (b === 13 || b === 1) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncFocusRings(); renderHud(); return; }
+        if (b === 14) { topBarIdx = (topBarIdx + items.length - 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
+        if (b === 15) { topBarIdx = (topBarIdx + 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
+        if (b === 13 || b === 1) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); return; }
         if (b === 0) {
           const target = items[topBarIdx];
           if (target) { target.click(); rumblePulse(0.28, 42, 0.35); }
@@ -696,8 +799,8 @@
     }
 
     // Freestyle / Stage slot controls
-    if (b === 14) { slot = (slot + 4) % 5; rumblePulse(0.14, 26, 0.25); syncFocusRings(); renderHud(); return; }
-    if (b === 15) { slot = (slot + 1) % 5; rumblePulse(0.14, 26, 0.25); syncFocusRings(); renderHud(); return; }
+    if (b === 14) { slot = (slot + 4) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
+    if (b === 15) { slot = (slot + 1) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
     if (b === 12) {
       const st = window.OMState && window.OMState();
       const pad = st && st.pads && st.pads[slot];
@@ -735,9 +838,11 @@
             activeGpIdx = -2;
             kind = d.kind === 'ps' ? 'ps' : 'xbox';
             padLabel = d.name || g().name;
+            dotX = window.innerWidth * 0.5;
+            dotY = window.innerHeight * 0.5;
             toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
             renderHud();
-            syncFocusRings();
+            syncVisuals();
             if (!rafId) rafId = requestAnimationFrame(poll);
           } else {
             kind = d.kind === 'ps' ? 'ps' : 'xbox';
@@ -757,7 +862,17 @@
 
   function processPadSnapshot(snap) {
     const now = performance.now();
+    const dt = lastFrameAt ? Math.min(0.05, (now - lastFrameAt) / 1000) : 0.016;
+    lastFrameAt = now;
+
     const btns = snap.buttons || [];
+    const ctxPre = getContext();
+
+    // Release virtual mouse drag cleanly if X/A was released or we left menu context
+    if (dotDragging && (!btns[0] || ctxPre !== 'menu')) {
+      releaseDotDrag();
+    }
+
     for (let i = 0; i < Math.min(16, btns.length); i++) {
       if (i === 6 || i === 7) continue;
       const down = !!btns[i];
@@ -767,20 +882,27 @@
 
     const lt = (snap.triggers && snap.triggers[0]) || 0;
     const rt = (snap.triggers && snap.triggers[1]) || 0;
-    const ctxPre = getContext();
+    const ctx = getContext();
 
-    // Digital Cards drawer: L2 / R2 triggers switch between card type filters (ALL, SMART, WILD, LEAD, LOOP, BEAT, BASS, FX)!
+    // Center the dot nicely when entering menu from a gamemode
+    if (ctx === 'menu' && lastCtx !== 'menu') {
+      dotX = Math.max(40, Math.min(window.innerWidth - 40, dotX));
+      dotY = Math.max(40, Math.min(window.innerHeight - 40, dotY));
+    }
+    lastCtx = ctx;
+
+    // Digital Cards drawer: L2 / R2 triggers switch between card type filters!
     const ltDown = lt > 0.45;
     const rtDown = rt > 0.45;
-    if (ctxPre === 'cards') {
+    if (ctx === 'cards') {
       if (ltDown && !prevLtDown) stepCardFilter(-1);
       if (rtDown && !prevRtDown) stepCardFilter(1);
     }
     prevLtDown = ltDown;
     prevRtDown = rtDown;
 
-    // Live DSP FX on L2 / R2 only outside Digital Cards drawer so switching card filters doesn't fire FX
-    const wantFx = ctxPre === 'cards' ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
+    // Live DSP FX on L2 / R2 only in Freestyle/Stage (never in Digital Cards or Menus)
+    const wantFx = ctx !== 'freestyle' ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
@@ -806,21 +928,76 @@
     }
 
     const axes = snap.axes || [0, 0, 0, 0];
-    const ctx = getContext();
+    const lx = axes[0] || 0, ly = axes[1] || 0, rx = axes[2] || 0, ry = axes[3] || 0;
+
     if (ctx === 'saber') {
-      window.OMDropBeat.setSaberStick?.('left', axes[0] || 0, axes[1] || 0);
-      window.OMDropBeat.setSaberStick?.('right', axes[2] || 0, axes[3] || 0);
+      window.OMDropBeat.setSaberStick?.('left', lx, ly);
+      window.OMDropBeat.setSaberStick?.('right', rx, ry);
       renderHud();
-      hideCursor();
+      clearAllVisuals();
       return;
     }
 
-    const lx = axes[0] || 0, ly = axes[1] || 0;
+    // ---- MENU MODE: Smooth Circular Virtual Mouse Dot ----
+    if (ctx === 'menu') {
+      updateDotPosition(dt, lx, ly, rx, ry, !!btns[14], !!btns[15], !!btns[12], !!btns[13]);
+      syncVisuals();
+      renderHud();
+      return;
+    }
+
+    // ---- DIGITAL CARDS MODE: Fast Hold-to-Scroll on BOTH Left Stick AND D-Pad! ----
+    if (ctx === 'cards') {
+      let dir = '';
+      let strength = 1;
+      if (btns[13] || ly > 0.42) { dir = 'd'; strength = btns[13] ? 1 : Math.abs(ly); }
+      else if (btns[12] || ly < -0.42) { dir = 'u'; strength = btns[12] ? 1 : Math.abs(ly); }
+      else if (btns[15] || lx > 0.42) { dir = 'r'; strength = btns[15] ? 1 : Math.abs(lx); }
+      else if (btns[14] || lx < -0.42) { dir = 'l'; strength = btns[14] ? 1 : Math.abs(lx); }
+
+      if (!dir) {
+        cardHoldDir = '';
+      } else if (dir !== cardHoldDir) {
+        // Immediate first step on press/deflect!
+        cardHoldDir = dir;
+        cardHoldStartedAt = now;
+        cardLastStepAt = now;
+        if (dir === 'd') moveGrid(gridColumns(), false);
+        else if (dir === 'u') moveGrid(-gridColumns(), false);
+        else if (dir === 'r') moveGrid(1, false);
+        else if (dir === 'l') moveGrid(-1, false);
+      } else {
+        // Continuous hold: after a short 200ms initial delay, zip smoothly every 65-115ms based on stick push!
+        const heldMs = now - cardHoldStartedAt;
+        if (heldMs >= 200) {
+          const repeatMs = Math.max(60, Math.round(125 - strength * 55 - Math.min(25, heldMs * 0.02)));
+          if (now - cardLastStepAt >= repeatMs) {
+            cardLastStepAt = now;
+            if (dir === 'd') moveGrid(gridColumns(), true);
+            else if (dir === 'u') moveGrid(-gridColumns(), true);
+            else if (dir === 'r') moveGrid(1, true);
+            else if (dir === 'l') moveGrid(-1, true);
+          }
+        }
+      }
+
+      // Also allow Right Stick to smoothly scroll the Digital Cards grid directly!
+      if (Math.abs(ry) > 0.22) {
+        const gEl = document.getElementById('dc-grid');
+        if (gEl) gEl.scrollTop += ry * 950 * dt;
+      }
+
+      renderHud();
+      syncVisuals();
+      return;
+    }
+
+    cardHoldDir = '';
+
+    // ---- FREESTYLE / SCREENSAVER STAGE ----
     if (Math.abs(lx) > 0.55 && now - lastNavAt > 180) {
       lastNavAt = now;
       if (ctx === 'ss') window.OMScreensaver?.step?.(lx > 0 ? 1 : -1);
-      else if (ctx === 'cards') moveGrid(lx > 0 ? 1 : -1);
-      else if (ctx === 'menu') moveMenuSpatial(lx > 0 ? 1 : -1, 0);
       else if (ctx === 'freestyle' && freestyleTopBar) {
         const items = getFreestyleTopBarItems();
         if (items.length) {
@@ -832,9 +1009,7 @@
     }
     if (Math.abs(ly) > 0.55 && now - lastNavAt > (ctx === 'freestyle' && !freestyleTopBar ? 120 : 175)) {
       lastNavAt = now;
-      if (ctx === 'cards') moveGrid(ly > 0 ? gridColumns() : -gridColumns());
-      else if (ctx === 'menu') moveMenuSpatial(0, ly > 0 ? 1 : -1);
-      else if (ctx === 'freestyle' && freestyleTopBar) {
+      if (ctx === 'freestyle' && freestyleTopBar) {
         if (ly > 0.55) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); }
       }
       else if (ctx === 'freestyle') {
@@ -851,7 +1026,6 @@
     }
 
     if (ctx === 'freestyle') {
-      const rx = axes[2] || 0, ry = axes[3] || 0;
       if (Math.abs(ry) > 0.65 && now - lastRStickAt > 260) {
         lastRStickAt = now;
         const delta = ry < 0 ? 2 : -2;
@@ -866,7 +1040,7 @@
     }
 
     renderHud();
-    syncFocusRings();
+    syncVisuals();
   }
 
   function poll() {
@@ -911,9 +1085,11 @@
     kind = detectKind(gp.id);
     padLabel = g().name;
     if (!rafId) {
+      dotX = window.innerWidth * 0.5;
+      dotY = window.innerHeight * 0.5;
       toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
       renderHud();
-      syncFocusRings();
+      syncVisuals();
       rafId = requestAnimationFrame(poll);
     }
   }
@@ -923,9 +1099,11 @@
     activeGpIdx = e.gamepad.index;
     kind = detectKind(e.gamepad.id);
     padLabel = g().name;
+    dotX = window.innerWidth * 0.5;
+    dotY = window.innerHeight * 0.5;
     toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
     renderHud();
-    syncFocusRings();
+    syncVisuals();
     if (!rafId) rafId = requestAnimationFrame(poll);
   });
 
