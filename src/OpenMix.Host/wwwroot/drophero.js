@@ -22,7 +22,7 @@
   let notes = [], sparks = [], popups = [], beatLines = [];
   let score = 0, combo = 0, maxCombo = 0, hits = 0, misses = 0, highScore = 0;
   let overdrive = 0, overdriveUntil = 0;
-  let lastT = 0, stepAcc = 0, stepCount = 0;
+  let lastT = 0, stepAcc = 0, stepCount = 0, wasTransitioning = false;
   const held = [false, false, false, false, false];
   const flash = [0, 0, 0, 0, 0];
   const droppedOut = [false, false, false, false, false];
@@ -208,6 +208,7 @@
     if (overdrive < 0.999) return;
     overdrive = 0;
     overdriveUntil = performance.now() + 8500;
+    restoreAllStems();
     postJson('/api/button', {}).catch(() => {});
     addPopup('⚡ OVERDRIVE 2×! ⚡', '#FFD600', 2);
     window.OMGamepad?.pulse?.(0.95, 160, 0.85);
@@ -305,24 +306,31 @@
     lastT = ts;
     syncSlotArt();
 
+    const stNow = window.OMState && window.OMState();
+    const transitioning = !!(stNow && stNow.mix && stNow.mix.transitioning);
+    if (wasTransitioning && !transitioning) restoreAllStems();
+    wasTransitioning = transitioning;
+
     const d = DIFFS[diffKey];
     const bpm = getBpm();
     const stepSec = (60 / bpm) / d.stepDiv;
     stepAcc += dt;
     while (stepAcc >= stepSec) {
       stepAcc -= stepSec;
-      spawnStep(nowSec);
+      if (!transitioning) spawnStep(nowSec);
     }
 
-    // Check missed notes passing strike bar
+    // Check missed notes passing strike bar (don't mute stems during Wild/DropMix transitions)
     for (const n of notes) {
       if (!n.hit && !n.missed && nowSec - n.hitAt > d.winGood) {
         n.missed = true;
-        combo = 0;
-        misses++;
-        setLaneStemVolume(n.lane, true);
-        addPopup('MISS', '#FF3B5C', n.lane);
-        updateHud();
+        if (!transitioning) {
+          combo = 0;
+          misses++;
+          setLaneStemVolume(n.lane, true);
+          addPopup('MISS', '#FF3B5C', n.lane);
+          updateHud();
+        }
       }
     }
     notes = notes.filter(n => !n.hit && (nowSec - n.hitAt) < 0.35);

@@ -510,10 +510,12 @@ public sealed class MixEngine
                 (double bpm, int? key, bool? minor) target;
                 List<(int id, Voice v)> snapshot;
                 bool trActive;
+                bool muteWait;
                 lock (_lock)
                 {
                     target = (_tBpm, _tKey, _tMinor);
                     trActive = _trActive;
+                    muteWait = _muteUntilSwap;
                     snapshot = _voices.Select(kv => (kv.Key, kv.Value)).ToList();
                 }
                 if (snapshot.Count == 0) break;
@@ -540,15 +542,24 @@ public sealed class MixEngine
                     {
                         if ((_tBpm, _tKey, _tMinor) == target)
                         {
-                            foreach (var (_, v) in snapshot) v.At = target;
+                            foreach (var (_, v) in snapshot)
+                            {
+                                v.At = target;
+                                if (v.Loop != null && (_muteUntilSwap || v.StartBeat > _beat))
+                                    v.StartBeat = _muteUntilSwap ? 0 : Math.Min(v.StartBeat, _beat);
+                            }
                             _renderedBpm = target.bpm; _rKey = target.key; _rMinor = target.minor;
-                            if (!_trActive) _playBpm = target.bpm;
+                            if (!_trActive)
+                            {
+                                _muteUntilSwap = false;
+                                _playBpm = target.bpm;
+                            }
                         }
                     }
                     break;
                 }
 
-                bool swapAll = anyPlaying && (anyExistingChanged || trActive);
+                bool swapAll = anyPlaying && (anyExistingChanged || trActive || muteWait);
                 if (!anyPlaying)
                 {
                     lock (_lock)
@@ -606,7 +617,11 @@ public sealed class MixEngine
                                 v.Loop = rr.Loop; v.LoopBeats = rr.LoopBeats; v.Pickups = rr.Pickups; v.RenderKey = rr.RenderKey; v.At = target; joined.Add(v);
                             }
                         foreach (var v in _voices.Values)
-                            if (v.Loop != null && v.At != target) v.At = target;
+                            if (v.Loop != null)
+                            {
+                                if (v.At != target) v.At = target;
+                                if (_muteUntilSwap || v.StartBeat > _beat) v.StartBeat = _muteUntilSwap ? 0 : Math.Min(v.StartBeat, _beat);
+                            }
                         if (nowPlaying)
                         {
                             foreach (var v in joined)
@@ -624,7 +639,7 @@ public sealed class MixEngine
                         }
                         foreach (var v in joined) Boosted(v);
                         _renderedBpm = target.bpm; _rKey = target.key; _rMinor = target.minor;
-                        if (!_trActive) _playBpm = target.bpm;
+                        if (!_trActive) { _muteUntilSwap = false; _playBpm = target.bpm; }
                     }
                     else
                     {
@@ -652,14 +667,14 @@ public sealed class MixEngine
             {
                 bool isNew = v.Loop == null;
                 v.Loop = rr.Loop; v.LoopBeats = rr.LoopBeats; v.Pickups = rr.Pickups; v.RenderKey = rr.RenderKey; v.At = _pendingAt;
-                if (restart || isNew) v.StartBeat = restart ? 0 : Math.Min(v.StartBeat, _beat);
+                if (restart || isNew || v.StartBeat > _beat) v.StartBeat = restart ? 0 : Math.Min(v.StartBeat, _beat);
                 if (isNew && !restart) Boosted(v);
             }
         foreach (var (id, v) in _voices)
             if (v.Loop != null && !_pending.ContainsKey(id))
             {
                 v.At = _pendingAt;
-                if (restart) v.StartBeat = 0;
+                if (restart || v.StartBeat > _beat) v.StartBeat = restart ? 0 : Math.Min(v.StartBeat, _beat);
             }
         (_renderedBpm, _rKey, _rMinor) = _pendingAt;
         _pending = null; _pendingReady = false; _swapAt = -1; _muteUntilSwap = false;
@@ -852,8 +867,17 @@ public sealed class MixEngine
                         if (rel >= _tr.EndBeat)
                         {   // transition end: the whole mix restarts from bar 1 in the new key/tempo
                             _trActive = false; _tr = null; _beat = 0; b = 0; _playBpm = _tBpm;
+                            foreach (var v in _voices.Values) if (v.Loop != null) v.StartBeat = 0;
                             if (_pendingReady) SwapPending(true);
-                            else _muteUntilSwap = true;
+                            else if (_voices.Values.All(v => v.Loop != null && v.At == (_tBpm, _tKey, _tMinor)))
+                            {
+                                _renderedBpm = _tBpm; _rKey = _tKey; _rMinor = _tMinor; _muteUntilSwap = false;
+                            }
+                            else
+                            {
+                                _muteUntilSwap = true;
+                                _signal.Release();
+                            }
                             fpb = SampleRate * 60.0 / _renderedBpm;
                         }
                     }

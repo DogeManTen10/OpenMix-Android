@@ -266,7 +266,7 @@
   }
 
   function getTopModalContainer() {
-    for (const id of ['om-cp-layer', 'om-nfc-layer', 'cf-layer', 'cn-layer', 'bg-layer', 'cb-layer', 'ic-layer', 'rm-layer', 'cs-layer', 'dk-zoom', 'dk-layer', 'om-discord-modal', 'pc-remote-layer']) {
+    for (const id of ['om-cp-layer', 'om-cp-picker', 'om-nfc-layer', 'cf-layer', 'cn-layer', 'bg-layer', 'cb-layer', 'ic-layer', 'rm-layer', 'cs-layer', 'dk-zoom', 'dk-layer', 'om-discord-modal', 'pc-remote-layer']) {
       const el = document.getElementById(id);
       if (el && el.offsetParent !== null) return el;
     }

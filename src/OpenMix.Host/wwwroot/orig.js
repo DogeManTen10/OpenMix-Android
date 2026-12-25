@@ -111,6 +111,7 @@
       ['dk-zoom', () => document.getElementById('dz-x')?.click() || document.getElementById('dk-zoom')?.remove()],
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
       ['om-cp-layer', () => window.OMCardPrinter && window.OMCardPrinter.close()],
+      ['om-cp-picker', () => window.OMCardPrinter && window.OMCardPrinter.closePicker()],
       ['om-nfc-layer', () => window.OMPhoneNfc && window.OMPhoneNfc.close()],
       ['om-dh', () => window.OMDropHero && window.OMDropHero.close()],
       ['dc-layer', () => closeDigitalDrawer()],
@@ -2300,9 +2301,17 @@
     .pz .b.dim2 { opacity: .35; cursor: default; }
     .pz .x { position: absolute; left: 1755px; top: 93px; width: 72px; height: 72px; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
     .pz .x img { width: 54px; filter: brightness(0); }
-    .st-list { position: absolute; left: 90px; right: 90px; top: 132px; bottom: 20px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; column-gap: 78px; row-gap: 10px; align-content: space-between; }
-    .st-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .st-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 12px; border-top: 2px solid #ffffff1c; }
+    .st-list { position: absolute; left: 90px; right: 90px; top: 132px; bottom: 20px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto auto; column-gap: 78px; row-gap: 10px; align-content: stretch; }
+    .st-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden; }
+    .st-pager { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 6px 0 2px; }
+    .st-pg-btn { padding: 12px 28px; border-radius: 999px; border: 2px solid #ffffff40; background: rgba(255,255,255,.08); color: #fff; font: 900 26px/1 inherit; letter-spacing: .12em; cursor: pointer; transition: transform .12s, background .15s, border-color .15s; }
+    .st-pg-btn:active { transform: scale(.94); }
+    .st-pg-btn.dis { opacity: .28; pointer-events: none; }
+    .st-pg-dots { display: flex; align-items: center; gap: 14px; }
+    .st-pg-dot { width: 16px; height: 16px; border-radius: 50%; background: #ffffff36; cursor: pointer; transition: transform .18s, background .18s, width .18s; }
+    .st-pg-dot.on { width: 40px; border-radius: 999px; background: #00E5FF; box-shadow: 0 0 16px #00E5FF99; }
+    .st-pg-lbl { font: 900 24px/1 var(--o-din,inherit); letter-spacing: .14em; color: #b8c2dc; min-width: 110px; text-align: center; }
+    .st-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding-top: 10px; border-top: 2px solid #ffffff1c; }
     .st-links { display: flex; gap: 16px; flex-wrap: wrap; }
     .st-links span { padding: 12px 24px; border-radius: 99px; border: 2px solid #ffffff38; background: #0e0e14; font-size: 24px; font-weight: 700; letter-spacing: .12em; cursor: pointer; }
     .tv-aud-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; margin: 0 12px; border-radius: 99px; border: 2px solid #ffffff55; background: rgba(14, 16, 26, 0.9); color: #e2e8f8; font-size: 24px; font-weight: 900; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
@@ -2924,46 +2933,68 @@
     };
     draw();
   }
+  let settingsPage = 0;
   function settingsHtml() {
     if (!settingsCache) fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; applyBgTheme(d); window.OrigUI.render(lastState); }).catch(() => {});
     const st = settingsCache || { music: 1, effects: 1, audio: true };
     const slider = (key, v, off) => `<div class="st-sl" ${off ? '' : `data-sl="${key}"`}><div class="tr"></div><div class="fl" style="width:${(v * 100).toFixed(1)}%"></div><div class="hd" style="left:${(v * 100).toFixed(1)}%"></div></div>`;
     const langName = ({ en: 'ENGLISH', fr: 'FRANÇAIS', de: 'DEUTSCH', it: 'ITALIANO', 'es-es': 'ESPAÑOL (ES)', 'es-mx': 'ESPAÑOL (MX)', nl: 'NEDERLANDS', fi: 'SUOMI', no: 'NORSK', pl: 'POLSKI', 'pt-pt': 'PORTUGUÊS (PT)', 'pt-br': 'PORTUGUÊS (BR)', sv: 'SVENSKA' })[st.language || 'en'] || (st.language || 'EN').toUpperCase();
     const b = lastState.board || {};
-    const boardRow = b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : 'NOT CONNECTED'}</div></div>` : '';
     const bgSw = st.bgUseM3 ? (st.m3Color || '#141024') : (st.bgColor || '#000000');
     const bgLbl = st.bgUseM3 ? 'M3' : ((st.bgColor || '#000000').toLowerCase() === '#000000' ? 'DEFAULT' : st.bgColor.toUpperCase());
-    return `<div class="o-dots"></div>${topbar('SETTINGS', backBtn('main'), '')}
+    const arr = `<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)">`;
+
+    // Build flat ordered list of settings rows, then split cleanly into non-scrolling pages!
+    const allRows = [
+      `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_MusicVolume', 'Music')}<div class="rt">${slider('music', st.music, !st.audio)}</div></div>`,
+      `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>`,
+      `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>`,
+      b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : 'NOT CONNECTED'}</div></div>` : '',
+      `<div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>`,
+      `<div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>`,
+      `<div class="st-row link" data-a="st-dc">DIGITAL CARDS<div class="rt">${st.digitalCards ? 'ON' : 'OFF'}</div></div>`,
+      `<div class="st-row link" data-a="st-rem">${LU('Menu_Settings_GameplayReminders', 'Hints')}<div class="rt">${st.reminders === false ? 'OFF' : 'ON'}</div></div>`,
+      `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
+      // Page 2+ — Modes, Tools, Hardware & Companion
+      `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
+      (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
+      !st.isDesktop ? `<div class="st-row link" data-a="st-nfc">PHONE NFC CARDS<div class="rt" style="color:#50B048">${st.nfcBoundCount ? `${st.nfcBoundCount} BOUND ` : 'READY '}${arr}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>`,
+      st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
+      `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} ${arr}</div></div>`,
+    ].filter(Boolean);
+
+    const perCol = document.body.classList.contains('fold-tall') ? 5 : 6;
+    const perPage = perCol * 2;
+    const totalPages = Math.max(1, Math.ceil(allRows.length / perPage));
+    settingsPage = Math.max(0, Math.min(totalPages - 1, settingsPage));
+    const slice = allRows.slice(settingsPage * perPage, (settingsPage + 1) * perPage);
+    const leftRows = slice.slice(0, perCol);
+    const rightRows = slice.slice(perCol, perPage);
+
+    const pagerHtml = totalPages > 1 ? `<div class="st-pager">
+        <button class="st-pg-btn${settingsPage <= 0 ? ' dis' : ''}" data-a="st-page" data-p="${settingsPage - 1}">◀ PREV</button>
+        <div class="st-pg-dots">${Array.from({ length: totalPages }, (_, i) => `<span class="st-pg-dot${i === settingsPage ? ' on' : ''}" data-a="st-page" data-p="${i}"></span>`).join('')}</div>
+        <span class="st-pg-lbl">PAGE ${settingsPage + 1} / ${totalPages}</span>
+        <button class="st-pg-btn${settingsPage >= totalPages - 1 ? ' dis' : ''}" data-a="st-page" data-p="${settingsPage + 1}">NEXT ▶</button>
+      </div>` : '';
+
+    return `<div class="o-dots"></div>${topbar(`SETTINGS${totalPages > 1 ? ` · ${settingsPage + 1}/${totalPages}` : ''}`, backBtn('main'), '')}
       <div class="st-list">
-        <div class="st-col">
-          <div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_MusicVolume', 'Music')}<div class="rt">${slider('music', st.music, !st.audio)}</div></div>
-          <div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>
-          <div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>
-          ${boardRow}
-          <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>
-          <div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
-          <div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>
-        </div>
-        <div class="st-col">
-          <div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>
-          <div class="st-row link" data-a="st-rem">${LU('Menu_Settings_GameplayReminders', 'Hints')}<div class="rt">${st.reminders === false ? 'OFF' : 'ON'}</div></div>
-          <div class="st-row link" data-a="st-dc">DIGITAL CARDS<div class="rt">${st.digitalCards ? 'ON' : 'OFF'}</div></div>
-          <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
-          <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
-          <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          ${(!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
-          ${!st.isDesktop ? `<div class="st-row link" data-a="st-nfc">PHONE NFC CARDS<div class="rt" style="color:#50B048">${st.nfcBoundCount ? `${st.nfcBoundCount} BOUND ` : 'READY '}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : ''}
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : ''}
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : ''}
-          <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-        </div>
+        <div class="st-col">${leftRows.join('')}</div>
+        <div class="st-col">${rightRows.join('')}</div>
+        ${pagerHtml}
         <div class="st-foot">
           <div class="st-links">
             ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">📺 AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
@@ -4021,6 +4052,19 @@
         window.OrigUI.render(lastState);
         window.OMDropHero?.open();
       }
+      else if (a === 'st-printer') {
+        haptic('tap');
+        window.OMCardPrinter?.openPicker?.();
+      }
+      else if (a === 'st-page') {
+        const p = Number(e.target.closest('[data-p]')?.dataset.p);
+        if (!Number.isNaN(p) && p >= 0) {
+          settingsPage = p;
+          haptic('tap');
+          uiSfx('button_select');
+          window.OrigUI.render(lastState);
+        }
+      }
       else if (a === 'st-nfc') {
         window.OMPhoneNfc?.open?.();
       }
@@ -4181,6 +4225,7 @@
           window.OMVinylCrate.open();
           return;
         }
+        if (to === 'settings') settingsPage = 0;
         window.__menu = to; window.OrigUI.render(lastState);
         triggerCam((MENU_DEPTH[to] ?? 1) < (MENU_DEPTH[prev] ?? 0) ? 'back' : 'fwd');
       }
@@ -4484,6 +4529,7 @@
                 ${c.bpm ? `<span class="dz-tag">${Math.round(c.bpm)} BPM</span>` : ''}
                 ${keyTxt ? `<span class="dz-tag">${esc(keyTxt)}</span>` : ''}
                 ${c.year ? `<span class="dz-tag">${esc(c.year)}</span>` : ''}
+                <button type="button" class="dz-tag" id="dz-print" style="cursor:pointer;border-color:#00E5FF88;color:#8CF4FF;pointer-events:auto">🖨 PRINT 63×88mm</button>
               </div>
               ${c.type === 'Wild' ? (() => {
                 const ins = Array.isArray(c.instruments) ? c.instruments : [];
@@ -4505,6 +4551,8 @@
           </div>
           <button class="dz-nav dz-next" id="dz-next">›</button>`;
         const artEl = z.querySelector('#dz-art');
+        const prBtn = z.querySelector('#dz-print');
+        if (prBtn) prBtn.onclick = ev => { ev.stopPropagation(); window.OMCardPrinter?.open(c); };
         const imgEl = z.querySelector('#dz-img');
         const aiEl = z.querySelector('#dz-ai');
         let aiRunId = 0;

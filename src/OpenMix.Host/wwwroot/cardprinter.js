@@ -377,6 +377,89 @@
     if (layer) { layer.remove(); layer = null; }
   }
 
+  let pickerLayer = null;
+  let pickerCards = null;
+  let pickerQuery = '';
+
+  function closePicker() {
+    if (pickerLayer) { pickerLayer.remove(); pickerLayer = null; }
+  }
+
+  function openPicker() {
+    ensureStyle();
+    if (!document.getElementById('om-cpp-style')) {
+      const s = document.createElement('style');
+      s.id = 'om-cpp-style';
+      s.textContent = `
+        #om-cp-picker{position:fixed;inset:0;z-index:9615;background:#070910;color:#fff;font-family:var(--o-avenir,system-ui,sans-serif);
+          display:flex;flex-direction:column;overflow:hidden}
+        #om-cp-picker .cpp-hd{display:flex;align-items:center;gap:10px;padding:12px 16px;background:#111420;border-bottom:1px solid #ffffff1c;flex-wrap:wrap}
+        #om-cp-picker .cpp-hd b{font:900 16px/1 inherit;letter-spacing:.14em;flex:1}
+        #om-cp-picker .cpp-btn{padding:8px 14px;border-radius:999px;border:1.5px solid #ffffff38;background:#1b1e2c;color:#fff;
+          font:900 11.5px/1 inherit;letter-spacing:.1em;cursor:pointer}
+        #om-cp-picker .cpp-bar{padding:12px 16px 6px}
+        #om-cp-picker input{width:100%;padding:11px 14px;border-radius:12px;border:1.5px solid #ffffff28;background:#0d1018;color:#fff;
+          font:600 14px/1.2 inherit;outline:none;box-sizing:border-box}
+        #om-cp-picker .cpp-grid{flex:1;min-height:0;overflow-y:auto;padding:10px 16px 20px;display:grid;
+          grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px;align-content:start}
+        #om-cp-picker .cpp-card{background:#121522;border:1.5px solid #ffffff1c;border-radius:11px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
+        #om-cp-picker .cpp-card:active{transform:scale(.96)}
+        #om-cp-picker .cpp-card img{width:100%;aspect-ratio:1/1;object-fit:cover;display:block;background:#000}
+        #om-cp-picker .cpp-card .bar{height:4px}
+        #om-cp-picker .cpp-card .cm{padding:6px 8px}
+        #om-cp-picker .cpp-card .cm b{display:block;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #om-cp-picker .cpp-card .cm span{display:block;font-size:10px;color:#9aa4bc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      `;
+      document.head.appendChild(s);
+    }
+    closePicker();
+    pickerLayer = document.createElement('div');
+    pickerLayer.id = 'om-cp-picker';
+    const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    const drawList = () => {
+      if (!pickerLayer) return;
+      const g = pickerLayer.querySelector('#cpp-grid');
+      if (!g) return;
+      if (!pickerCards) { g.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#9aa4bc;padding:28px">Loading 440 cards…</div>'; return; }
+      const q = pickerQuery.trim().toLowerCase();
+      const list = pickerCards.filter(c => !q || (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.type || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q));
+      g.innerHTML = list.slice(0, 120).map(c => {
+        const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Lead;
+        const barBg = tc.wild ? 'linear-gradient(90deg,#FFF100,#EB0C6D,#00BFF3,#50B048)' : tc.c1;
+        return `<div class="cpp-card" data-cpcid="${esc(c.cid)}">
+          <img src="/art/${encodeURIComponent(c.image || '')}" loading="lazy" alt="">
+          <div class="bar" style="background:${barBg}"></div>
+          <div class="cm"><b>${esc(c.name)}</b><span>${esc(c.artist)}</span></div>
+        </div>`;
+      }).join('') + (list.length > 120 ? `<div style="grid-column:1/-1;text-align:center;color:#8f9ab4;padding:10px;font-size:12px">Showing 120 of ${list.length} — type to search</div>` : '');
+      g.querySelectorAll('[data-cpcid]').forEach(el => {
+        el.onclick = () => {
+          const card = pickerCards.find(x => x.cid === el.dataset.cpcid);
+          if (card) open(card);
+        };
+      });
+    };
+
+    pickerLayer.innerHTML = `
+      <div class="cpp-hd">
+        <b>🖨️ CARD PRINTER · PICK ANY CARD (63×88mm)</b>
+        <button class="cpp-btn" id="cpp-close">✕ CLOSE</button>
+      </div>
+      <div class="cpp-bar"><input id="cpp-q" type="search" placeholder="Search 440 songs, artists, packs, Wild, Lead, Beat…" value="${esc(pickerQuery)}"></div>
+      <div class="cpp-grid" id="cpp-grid"></div>`;
+    document.body.appendChild(pickerLayer);
+    pickerLayer.querySelector('#cpp-close').onclick = closePicker;
+    pickerLayer.querySelector('#cpp-q').oninput = ev => { pickerQuery = ev.target.value; drawList(); };
+
+    if (!pickerCards) {
+      drawList();
+      fetch('/api/cards').then(r => r.json()).then(d => { pickerCards = Array.isArray(d) ? d : []; drawList(); }).catch(() => {});
+    } else {
+      drawList();
+    }
+  }
+
   function open(card) {
     if (!card) return;
     curCard = Object.assign({}, card);
@@ -408,7 +491,7 @@
     layer.querySelector('#cp-close').onclick = close;
     layer.querySelector('#cp-dl').onclick = downloadPng;
     const nfcBtn = layer.querySelector('#cp-nfc');
-    if (nfcBtn) nfcBtn.onclick = () => { close(); window.OMPhoneNfc?.openForCard?.(curCard); };
+    if (nfcBtn) nfcBtn.onclick = () => { close(); closePicker(); window.OMPhoneNfc?.openForCard?.(curCard); };
     layer.querySelectorAll('[data-cp-side]').forEach(b => {
       b.onclick = () => { opts.side = b.dataset.cpSide; renderPreview(); };
     });
@@ -417,5 +500,5 @@
     renderPreview();
   }
 
-  window.OMCardPrinter = { open, close, isOpen: () => !!layer };
+  window.OMCardPrinter = { open, close, openPicker, closePicker, isOpen: () => !!(layer || pickerLayer) };
 })();
