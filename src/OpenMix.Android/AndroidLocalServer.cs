@@ -106,6 +106,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private string _pcPeerName = "Windows PC";
     private DateTime _pcLastSeenUtc = DateTime.MinValue;
     private bool _lastPcConnectedState;
+    private static readonly HttpClient _pcProxyHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
     public bool PcConnected => !string.IsNullOrEmpty(_pcPeerUrl) && (DateTime.UtcNow - _pcLastSeenUtc).TotalSeconds < 16;
 
     // Settings state
@@ -1496,6 +1497,41 @@ internal sealed class AndroidLocalServer : IDisposable
         if (method == "GET" && r == "discord/status")
         {
             await WriteJsonAsync(ctx, _discordSdk.GetStatus());
+            return;
+        }
+
+        // ---- PC Remote Transparent Proxy (forwards /api/pcremote/... -> OpenMix PC with zero CORS issues!) ----
+        if (r.StartsWith("pcremote/", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!PcConnected || string.IsNullOrEmpty(_pcPeerUrl))
+            {
+                await WriteJsonAsync(ctx, new { error = "OpenMix PC is offline." }, 503);
+                return;
+            }
+            var targetPath = r["pcremote/".Length..];
+            var qs = ctx.Request.Url?.Query ?? "";
+            var targetUrl = _pcPeerUrl.TrimEnd('/') + "/" + targetPath.TrimStart('/') + qs;
+            try
+            {
+                using var reqMsg = new HttpRequestMessage(method == "POST" ? HttpMethod.Post : HttpMethod.Get, targetUrl);
+                if (method == "POST")
+                {
+                    using var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                    var body = await sr.ReadToEndAsync();
+                    reqMsg.Content = new StringContent(string.IsNullOrEmpty(body) ? "{}" : body, Encoding.UTF8, "application/json");
+                }
+                using var resp = await _pcProxyHttp.SendAsync(reqMsg, ct);
+                var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+                ctx.Response.StatusCode = (int)resp.StatusCode;
+                ctx.Response.ContentType = resp.Content.Headers.ContentType?.ToString() ?? "application/json";
+                ctx.Response.ContentLength64 = bytes.Length;
+                await ctx.Response.OutputStream.WriteAsync(bytes, ct);
+                ctx.Response.Close();
+            }
+            catch (Exception ex)
+            {
+                await WriteJsonAsync(ctx, new { error = "PC proxy failed: " + ex.Message }, 502);
+            }
             return;
         }
 
