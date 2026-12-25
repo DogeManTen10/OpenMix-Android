@@ -1578,6 +1578,26 @@ Console.WriteLine();
 string? discordActivityOverride = null;
 string? mobileRelayDetails = null, mobileRelayState = null;
 DateTime mobileRelayUntilUtc = DateTime.MinValue;
+var pcDiscordArtCache = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+using var pcArtHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3.5) };
+async Task<string> ResolvePcDiscordArtAsync(Card? card)
+{
+    if (card == null || string.IsNullOrWhiteSpace(card.Name)) return OpenMix.Host.DiscordRpcService.OpenMixIconUrl;
+    if (pcDiscordArtCache.TryGetValue(card.Cid, out var cached)) return cached;
+    string res = OpenMix.Host.DiscordRpcService.OpenMixIconUrl;
+    try
+    {
+        string term = Uri.EscapeDataString($"{card.Artist} {card.Name}".Trim());
+        var json = await pcArtHttp.GetStringAsync($"https://itunes.apple.com/search?term={term}&entity=song&limit=1");
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.TryGetProperty("results", out var arr) && arr.GetArrayLength() > 0 &&
+            arr[0].TryGetProperty("artworkUrl100", out var au) && au.GetString() is { Length: > 0 } u)
+            res = u.Replace("100x100bb", "600x600bb", StringComparison.OrdinalIgnoreCase);
+    }
+    catch { }
+    pcDiscordArtCache[card.Cid] = res;
+    return res;
+}
 void PushDiscordPresence()
 {
     if (DateTime.UtcNow < mobileRelayUntilUtc && !string.IsNullOrEmpty(mobileRelayDetails))
@@ -1590,6 +1610,7 @@ void PushDiscordPresence()
     string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
     string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
     var activeCards = Enumerable.Range(0, 5).Select(i => table.Top(i)).Where(c => c != null).Cast<Card>().ToList();
+    var recentCard = lastPlayedCard != null && activeCards.Any(c => c.Cid == lastPlayedCard.Cid) ? lastPlayedCard : activeCards.FirstOrDefault();
     string modeLabel = !string.IsNullOrEmpty(discordActivityOverride) ? discordActivityOverride
         : m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
     string details = activeCards.Count > 0
@@ -1602,7 +1623,12 @@ void PushDiscordPresence()
         2 => $"{activeCards[0].Name} × {activeCards[1].Name}",
         _ => $"{activeCards[0].Name} × {activeCards[1].Name} (+{activeCards.Count - 2} stems)",
     };
-    discordRpc.UpdatePresence(details, stateTxt);
+    _ = Task.Run(async () =>
+    {
+        string img = await ResolvePcDiscordArtAsync(recentCard);
+        string imgTxt = recentCard != null ? $"{recentCard.Artist} — {recentCard.Name}" : "OpenMix PC";
+        discordRpc.UpdatePresence(details, stateTxt, img, imgTxt);
+    });
 }
 _ = Task.Run(async () =>
 {

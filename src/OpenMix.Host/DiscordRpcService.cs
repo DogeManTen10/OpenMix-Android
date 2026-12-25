@@ -11,6 +11,7 @@ namespace OpenMix.Host;
 /// </summary>
 sealed class DiscordRpcService : IDisposable
 {
+    public const string OpenMixIconUrl = "https://raw.githubusercontent.com/DogeManTen10/OpenMix-Android/main/docs/assets/icon-default.png";
     readonly object _lock = new();
     NamedPipeClientStream? _pipe;
     bool _enabled = true;
@@ -19,6 +20,8 @@ sealed class DiscordRpcService : IDisposable
     string _statusText = "Set Discord App ID to connect";
     string _lastDetails = "";
     string _lastState = "";
+    string _lastLargeImage = OpenMixIconUrl;
+    string _lastLargeText = "OpenMix PC · DropMix Tabletop";
     string _lastSentHash = "";
     long _startUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
     bool _disposed;
@@ -83,15 +86,17 @@ sealed class DiscordRpcService : IDisposable
         catch { return false; }
     }
 
-    public void UpdatePresence(string details, string state)
+    public void UpdatePresence(string details, string state, string? largeImageUrl = null, string? largeText = null)
     {
         lock (_lock)
         {
             if (_disposed) return;
             _lastDetails = details;
             _lastState = state;
+            _lastLargeImage = string.IsNullOrWhiteSpace(largeImageUrl) ? OpenMixIconUrl : largeImageUrl.Trim();
+            _lastLargeText = string.IsNullOrWhiteSpace(largeText) ? "OpenMix PC · DropMix Tabletop" : largeText.Trim();
             if (!_enabled || string.IsNullOrEmpty(_clientId)) return;
-            string h = details + "|" + state;
+            string h = $"{details}|{state}|{_lastLargeImage}|{_lastLargeText}";
             if (_connected && h == _lastSentHash) return;
         }
         _ = Task.Run(() => TryConnectAndPush());
@@ -108,7 +113,11 @@ sealed class DiscordRpcService : IDisposable
             }
             try
             {
-                string hash = _lastDetails + "|" + _lastState;
+                string hash = $"{_lastDetails}|{_lastState}|{_lastLargeImage}|{_lastLargeText}";
+                bool hasTrackArt = !string.Equals(_lastLargeImage, OpenMixIconUrl, StringComparison.Ordinal);
+                object assetsObj = hasTrackArt
+                    ? new { large_image = _lastLargeImage, large_text = _lastLargeText, small_image = OpenMixIconUrl, small_text = "OpenMix" }
+                    : new { large_image = _lastLargeImage, large_text = _lastLargeText };
                 var payload = new
                 {
                     cmd = "SET_ACTIVITY",
@@ -120,11 +129,7 @@ sealed class DiscordRpcService : IDisposable
                             details = string.IsNullOrWhiteSpace(_lastDetails) ? "Mixing on OpenMix PC" : _lastDetails,
                             state = string.IsNullOrWhiteSpace(_lastState) ? "Ready on the decks" : _lastState,
                             timestamps = new { start = _startUnix },
-                            assets = new
-                            {
-                                large_image = "openmix_logo",
-                                large_text = "OpenMix PC · DropMix Tabletop",
-                            }
+                            assets = assetsObj,
                         }
                     },
                     nonce = Guid.NewGuid().ToString("N"),

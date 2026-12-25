@@ -14,6 +14,7 @@ namespace OpenMix.Android;
 public sealed class DiscordSocialAndroidRpc : IDisposable
 {
     public const string DefaultApplicationId = "1585841639275102230";
+    public const string OpenMixIconUrl = "https://raw.githubusercontent.com/DogeManTen10/OpenMix-Android/main/docs/assets/icon-default.png";
     private const string Tag = "OpenMixDiscordSdk";
     private const string Lib = "discord_partner_sdk";
 
@@ -171,7 +172,7 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
         }, ct);
     }
 
-    public void UpdatePresence(string details, string state)
+    public void UpdatePresence(string details, string state, string? largeImageUrl = null, string? largeText = null)
     {
         lock (_lock)
         {
@@ -181,7 +182,9 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
             if (!_enabled) return;
             if (!EnsureInitializedLocked()) return;
 
-            string hash = $"{_appId}|{details}|{state}";
+            string img = string.IsNullOrWhiteSpace(largeImageUrl) ? OpenMixIconUrl : largeImageUrl.Trim();
+            string imgTxt = string.IsNullOrWhiteSpace(largeText) ? "OpenMix Mobile · DropMix Tabletop" : largeText.Trim();
+            string hash = $"{_appId}|{details}|{state}|{img}|{imgTxt}";
             if (hash == _lastHash && _connected) return;
             _lastHash = hash;
 
@@ -192,6 +195,11 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
             try
             {
                 Discord_Activity_Init(ref act);
+                // SetName takes Discord_String BY VALUE; SetApplicationId takes uint64_t*
+                var sName = AllocUtf8("OpenMix", allocs);
+                Discord_Activity_SetName(ref act, sName);
+                ulong aid = _appId;
+                Discord_Activity_SetApplicationId(ref act, ref aid);
                 Discord_Activity_SetType(ref act, DiscordActivityTypes.Playing);
                 Discord_Activity_SetSupportedPlatforms(ref act,
                     DiscordActivityGamePlatforms.Desktop | DiscordActivityGamePlatforms.IOS | DiscordActivityGamePlatforms.Android);
@@ -203,10 +211,17 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
                 Discord_Activity_SetState(ref act, ref sState);
 
                 Discord_ActivityAssets_Init(ref assets);
-                var sImg = AllocUtf8("openmix_logo", allocs);
-                var sTxt = AllocUtf8("OpenMix Mobile · DropMix Tabletop", allocs);
+                var sImg = AllocUtf8(img, allocs);
+                var sTxt = AllocUtf8(imgTxt, allocs);
                 Discord_ActivityAssets_SetLargeImage(ref assets, ref sImg);
                 Discord_ActivityAssets_SetLargeText(ref assets, ref sTxt);
+                if (!string.Equals(img, OpenMixIconUrl, StringComparison.Ordinal))
+                {
+                    var sSmImg = AllocUtf8(OpenMixIconUrl, allocs);
+                    var sSmTxt = AllocUtf8("OpenMix", allocs);
+                    Discord_ActivityAssets_SetSmallImage(ref assets, ref sSmImg);
+                    Discord_ActivityAssets_SetSmallText(ref assets, ref sSmTxt);
+                }
                 Discord_Activity_SetAssets(ref act, ref assets);
 
                 Discord_ActivityTimestamps_Init(ref ts);
@@ -428,6 +443,12 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
     private static extern void Discord_Activity_Drop(ref DiscordActivity self);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Discord_Activity_SetName(ref DiscordActivity self, DiscordString value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Discord_Activity_SetApplicationId(ref DiscordActivity self, ref ulong value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void Discord_Activity_SetType(ref DiscordActivity self, DiscordActivityTypes value);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
@@ -456,6 +477,12 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void Discord_ActivityAssets_SetLargeText(ref DiscordActivityAssets self, ref DiscordString value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Discord_ActivityAssets_SetSmallImage(ref DiscordActivityAssets self, ref DiscordString value);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern void Discord_ActivityAssets_SetSmallText(ref DiscordActivityAssets self, ref DiscordString value);
 
     [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
     private static extern void Discord_ActivityTimestamps_Init(ref DiscordActivityTimestamps self);

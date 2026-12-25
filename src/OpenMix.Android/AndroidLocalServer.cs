@@ -135,6 +135,8 @@ internal sealed class AndroidLocalServer : IDisposable
     private bool _discordRpc = true;
     private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
     private readonly DiscordSocialAndroidRpc _discordSdk = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _discordArtCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Net.Http.HttpClient _artLookupHttp = new() { Timeout = TimeSpan.FromSeconds(3.5) };
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -269,6 +271,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 _padOrder[pad] = Interlocked.Increment(ref _padSeq);
                 _lastPlayedCard = c;
             }
+            if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
         };
     }
 
@@ -3121,25 +3124,66 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
     private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
     private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-    private (string Details, string State) BuildMobileDiscordPresence()
+    private (string Details, string State, Card? RecentCard) BuildMobileDiscordPresence()
     {
         var m = _table.Mode;
         var master = _director?.Master ?? (Tempo: _mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
         string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
         string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
-        var activeCards = Enumerable.Range(0, 5).Select(i => _table.Top(i)).Where(c => c != null).Cast<Card>().ToList();
+        var ordered = Enumerable.Range(0, 5)
+            .Select(i => (Card: _table.Top(i), Seq: _padOrder[i]))
+            .Where(x => x.Card != null)
+            .OrderByDescending(x => x.Seq)
+            .ToList();
+        var activeCards = ordered.Select(x => x.Card!).ToList();
+        var recentCard = activeCards.FirstOrDefault() ?? _lastPlayedCard;
         string modeLabel = m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
         string details = activeCards.Count > 0
-            ? $"{modeLabel} (Mobile) · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}"
-            : $"{modeLabel} · OpenMix Mobile";
+            ? $"{modeLabel} · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}"
+            : $"{modeLabel} · OpenMix";
         string stateTxt = activeCards.Count switch
         {
-            0 => "Ready on OpenMix Android",
+            0 => "Ready on OpenMix",
             1 => $"{activeCards[0].Artist} — {activeCards[0].Name}",
             2 => $"{activeCards[0].Name} × {activeCards[1].Name}",
             _ => $"{activeCards[0].Name} × {activeCards[1].Name} (+{activeCards.Count - 2} stems)",
         };
-        return (details, stateTxt);
+        return (details, stateTxt, recentCard);
+    }
+
+    private async Task<string> ResolvePublicCardArtUrlAsync(Card? card, CancellationToken ct)
+    {
+        if (card == null || string.IsNullOrWhiteSpace(card.Name))
+            return DiscordSocialAndroidRpc.OpenMixIconUrl;
+        if (_discordArtCache.TryGetValue(card.Cid, out var cached))
+            return cached;
+        string result = DiscordSocialAndroidRpc.OpenMixIconUrl;
+        try
+        {
+            string term = Uri.EscapeDataString($"{card.Artist} {card.Name}".Trim());
+            using var resp = await _artLookupHttp.GetAsync($"https://itunes.apple.com/search?term={term}&entity=song&limit=1", ct);
+            if (resp.IsSuccessStatusCode)
+            {
+                var json = await resp.Content.ReadAsStringAsync(ct);
+                using var doc = JsonDocument.Parse(json);
+                if (doc.RootElement.TryGetProperty("results", out var arr) && arr.GetArrayLength() > 0)
+                {
+                    if (arr[0].TryGetProperty("artworkUrl100", out var au) && au.GetString() is { Length: > 0 } u)
+                        result = u.Replace("100x100bb", "600x600bb", StringComparison.OrdinalIgnoreCase);
+                }
+            }
+        }
+        catch { }
+        _discordArtCache[card.Cid] = result;
+        return result;
+    }
+
+    private async Task PushMobileDiscordPresenceAsync(CancellationToken ct)
+    {
+        var (det, stxt, recent) = BuildMobileDiscordPresence();
+        string artUrl = await ResolvePublicCardArtUrlAsync(recent, ct);
+        string artTxt = recent != null ? $"{recent.Artist} — {recent.Name}" : "OpenMix";
+        _discordSdk.UpdatePresence(det, stxt, artUrl, artTxt);
     }
 
     private async Task DiscordSocialLoopAsync(CancellationToken ct)
@@ -3149,11 +3193,7 @@ internal sealed class AndroidLocalServer : IDisposable
         {
             try
             {
-                if (_discordRpc)
-                {
-                    var (det, stxt) = BuildMobileDiscordPresence();
-                    _discordSdk.UpdatePresence(det, stxt);
-                }
+                if (_discordRpc) await PushMobileDiscordPresenceAsync(ct);
                 await Task.Delay(3500, ct);
             }
             catch (System.OperationCanceledException) { break; }
