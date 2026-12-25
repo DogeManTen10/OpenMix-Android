@@ -4015,15 +4015,18 @@
     };
     const openCardZoom = (cards, startIdx, deckObj) => {
       let idx = startIdx, zoomSeq = 0, lastSlideDir = 0, immersive = false;
+      let tapTimer = null, lastArtTapAt = 0;
+      const clearTapTimer = () => { if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; } lastArtTapAt = 0; };
       let z = document.getElementById('dk-zoom');
       if (!z) { z = document.createElement('div'); z.id = 'dk-zoom'; document.body.appendChild(z); }
       const setImmersive = on => {
         immersive = !!(on && document.body.classList.contains('fold-tall'));
         z.classList.toggle('dz-immersive', immersive);
       };
-      const closeZoom = () => { zoomSeq++; setImmersive(false); z.remove(); syncDeckPlayingUi(); };
+      const closeZoom = () => { clearTapTimer(); zoomSeq++; setImmersive(false); z.remove(); syncDeckPlayingUi(); };
       const stepZoom = dir => {
         if (!cards || cards.length < 2) return;
+        clearTapTimer();
         lastSlideDir = dir;
         idx = (idx + dir + cards.length) % cards.length;
         stopDeckPreview();
@@ -4203,19 +4206,41 @@
             return;
           }
           if (!didDrag && ev.type === 'pointerup') {
-            // Unfolded immersive mode: tapping anywhere while UI is hidden brings all UI back!
+            // Unfolded immersive mode: single tap anywhere brings all UI back immediately!
             if (z.classList.contains('dz-immersive')) {
+              clearTapTimer();
               haptic('tap');
               setImmersive(false);
               return;
             }
-            const onArt = downOnArt || document.body.classList.contains('fold-tall');
+            const isUnfolded = document.body.classList.contains('fold-tall');
+            const onArt = downOnArt || isUnfolded;
             if (onArt) {
-              const wasPlaying = !!dkAudio && dkAudioCid === c.cid && !dkAudioPart;
-              haptic('tap');
-              toggleDeckPreview(c, artEl);
-              if (!wasPlaying && c.type !== 'Fx' && document.body.classList.contains('fold-tall')) {
-                setImmersive(true);
+              if (isUnfolded) {
+                // Double-tap while unfolded: pure silent full-screen card art view (hides UI without playing audio)
+                const now = performance.now();
+                if (tapTimer && (now - lastArtTapAt) < 280) {
+                  clearTapTimer();
+                  if (dkAudio) stopDeckPreview();
+                  haptic('double');
+                  setImmersive(true);
+                } else {
+                  clearTapTimer();
+                  lastArtTapAt = now;
+                  tapTimer = setTimeout(() => {
+                    tapTimer = null; lastArtTapAt = 0;
+                    if (mySeq !== zoomSeq) return;
+                    const wasPlaying = !!dkAudio && dkAudioCid === c.cid && !dkAudioPart;
+                    haptic('tap');
+                    toggleDeckPreview(c, artEl);
+                    if (!wasPlaying && c.type !== 'Fx' && document.body.classList.contains('fold-tall')) {
+                      setImmersive(true);
+                    }
+                  }, 250);
+                }
+              } else {
+                haptic('tap');
+                toggleDeckPreview(c, artEl);
               }
             } else if (downOnBg) {
               closeZoom();
@@ -4231,6 +4256,7 @@
         z.querySelectorAll('.dz-stem').forEach(btn => {
           btn.onclick = ev => {
             ev.stopPropagation();
+            clearTapTimer();
             const part = btn.dataset.part;
             const wasSameStem = !!dkAudio && dkAudioCid === c.cid && dkAudioPart === part;
             haptic('tap');
