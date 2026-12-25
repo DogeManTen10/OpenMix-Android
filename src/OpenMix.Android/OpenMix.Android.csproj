@@ -11,6 +11,7 @@
     <Compile Include="..\OpenMix.Host\BoardBattery.cs" Link="Host\BoardBattery.cs" />
     <Compile Include="..\OpenMix.Host\CardCollection.cs" Link="Host\CardCollection.cs" />
     <Compile Include="..\OpenMix.Host\ClaimState.cs" Link="Host\ClaimState.cs" />
+    <Compile Include="..\OpenMix.Host\DiscordArtResolver.cs" Link="Host\DiscordArtResolver.cs" />
     <Compile Include="..\OpenMix.Host\MixStore.cs" Link="Host\MixStore.cs" />
     <Compile Include="..\OpenMix.Host\OpenMixTexts.cs" Link="Host\OpenMixTexts.cs" />
     <Compile Include="..\OpenMix.Host\VuMeters.cs" Link="Host\VuMeters.cs" />

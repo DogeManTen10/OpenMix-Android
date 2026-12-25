@@ -3476,32 +3476,8 @@ internal sealed class AndroidLocalServer : IDisposable
         return (details, stateTxt, recentCard);
     }
 
-    private async Task<string> ResolvePublicCardArtUrlAsync(Card? card, CancellationToken ct)
-    {
-        if (card == null || string.IsNullOrWhiteSpace(card.Name))
-            return DiscordSocialAndroidRpc.OpenMixIconUrl;
-        if (_discordArtCache.TryGetValue(card.Cid, out var cached))
-            return cached;
-        string result = DiscordSocialAndroidRpc.OpenMixIconUrl;
-        try
-        {
-            string term = Uri.EscapeDataString($"{card.Artist} {card.Name}".Trim());
-            using var resp = await _artLookupHttp.GetAsync($"https://itunes.apple.com/search?term={term}&entity=song&limit=1", ct);
-            if (resp.IsSuccessStatusCode)
-            {
-                var json = await resp.Content.ReadAsStringAsync(ct);
-                using var doc = JsonDocument.Parse(json);
-                if (doc.RootElement.TryGetProperty("results", out var arr) && arr.GetArrayLength() > 0)
-                {
-                    if (arr[0].TryGetProperty("artworkUrl100", out var au) && au.GetString() is { Length: > 0 } u)
-                        result = u.Replace("100x100bb", "600x600bb", StringComparison.OrdinalIgnoreCase);
-                }
-            }
-        }
-        catch { }
-        _discordArtCache[card.Cid] = result;
-        return result;
-    }
+    private Task<string> ResolvePublicCardArtUrlAsync(Card? card, CancellationToken ct) =>
+        OpenMix.Host.DiscordArtResolver.ResolveAsync(card, _artLookupHttp, DiscordSocialAndroidRpc.OpenMixIconUrl, ct);
 
     private async Task PushMobileDiscordPresenceAsync(CancellationToken ct)
     {

@@ -1625,26 +1625,9 @@ Console.WriteLine();
 string? discordActivityOverride = null;
 string? mobileRelayDetails = null, mobileRelayState = null;
 DateTime mobileRelayUntilUtc = DateTime.MinValue;
-var pcDiscordArtCache = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-using var pcArtHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(3.5) };
-async Task<string> ResolvePcDiscordArtAsync(Card? card)
-{
-    if (card == null || string.IsNullOrWhiteSpace(card.Name)) return OpenMix.Host.DiscordRpcService.OpenMixIconUrl;
-    if (pcDiscordArtCache.TryGetValue(card.Cid, out var cached)) return cached;
-    string res = OpenMix.Host.DiscordRpcService.OpenMixIconUrl;
-    try
-    {
-        string term = Uri.EscapeDataString($"{card.Artist} {card.Name}".Trim());
-        var json = await pcArtHttp.GetStringAsync($"https://itunes.apple.com/search?term={term}&entity=song&limit=1");
-        using var doc = JsonDocument.Parse(json);
-        if (doc.RootElement.TryGetProperty("results", out var arr) && arr.GetArrayLength() > 0 &&
-            arr[0].TryGetProperty("artworkUrl100", out var au) && au.GetString() is { Length: > 0 } u)
-            res = u.Replace("100x100bb", "600x600bb", StringComparison.OrdinalIgnoreCase);
-    }
-    catch { }
-    pcDiscordArtCache[card.Cid] = res;
-    return res;
-}
+using var pcArtHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+Task<string> ResolvePcDiscordArtAsync(Card? card) =>
+    OpenMix.Host.DiscordArtResolver.ResolveAsync(card, pcArtHttp, OpenMix.Host.DiscordRpcService.OpenMixIconUrl);
 void PushDiscordPresence()
 {
     if (DateTime.UtcNow < mobileRelayUntilUtc && !string.IsNullOrEmpty(mobileRelayDetails))
