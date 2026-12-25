@@ -3893,6 +3893,9 @@
       body.fold-tall #dk-zoom .dz-row{font-size:13px}
       /* Unfolded Immersive Mode: hide all UI overlays while audio plays until tapped again */
       body.fold-tall #dk-zoom.dz-immersive .dz-info,
+      body.fold-tall #dk-zoom.dz-immersive .dz-stems-wrap,
+      body.fold-tall #dk-zoom.dz-immersive .dz-stems,
+      body.fold-tall #dk-zoom.dz-immersive .dz-stem,
       body.fold-tall #dk-zoom.dz-immersive .dz-play,
       body.fold-tall #dk-zoom.dz-immersive .dz-x,
       body.fold-tall #dk-zoom.dz-immersive .dz-ai,
@@ -4208,7 +4211,7 @@
             }
             const onArt = downOnArt || document.body.classList.contains('fold-tall');
             if (onArt) {
-              const wasPlaying = !!dkAudio && dkAudioCid === c.cid;
+              const wasPlaying = !!dkAudio && dkAudioCid === c.cid && !dkAudioPart;
               haptic('tap');
               toggleDeckPreview(c, artEl);
               if (!wasPlaying && c.type !== 'Fx' && document.body.classList.contains('fold-tall')) {
@@ -4228,8 +4231,13 @@
         z.querySelectorAll('.dz-stem').forEach(btn => {
           btn.onclick = ev => {
             ev.stopPropagation();
+            const part = btn.dataset.part;
+            const wasSameStem = !!dkAudio && dkAudioCid === c.cid && dkAudioPart === part;
             haptic('tap');
-            toggleDeckPreview(c, artEl, btn.dataset.part);
+            toggleDeckPreview(c, artEl, part);
+            if (!wasSameStem && document.body.classList.contains('fold-tall')) {
+              setImmersive(true);
+            }
           };
         });
         // Instant background pre-warm of all 4 Wild stems so tapping any stem starts immediately!
