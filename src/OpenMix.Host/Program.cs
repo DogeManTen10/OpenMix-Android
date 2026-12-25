@@ -1574,10 +1574,17 @@ if (opt.NoWindow) Console.WriteLine($"Table (host controls): {HostGuard.WindowUr
 Console.WriteLine("If phones can't reach it, allow OpenMix through Windows Firewall (Private networks).");
 Console.WriteLine();
 
-// ---- Discord Rich Presence (PC Native Windows IPC) ----
+// ---- Discord Rich Presence (PC Native Windows IPC + Mobile Wi-Fi Relay) ----
 string? discordActivityOverride = null;
+string? mobileRelayDetails = null, mobileRelayState = null;
+DateTime mobileRelayUntilUtc = DateTime.MinValue;
 void PushDiscordPresence()
 {
+    if (DateTime.UtcNow < mobileRelayUntilUtc && !string.IsNullOrEmpty(mobileRelayDetails))
+    {
+        discordRpc.UpdatePresence(mobileRelayDetails, mobileRelayState ?? "Mixing on OpenMix Mobile");
+        return;
+    }
     var m = table.Mode;
     var master = director?.Master ?? (Tempo: mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
     string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
@@ -1609,6 +1616,21 @@ app.MapGet("/api/discord/status", () => discordRpc.GetStatus());
 app.MapPost("/api/discord/activity", (DiscordActivityRequest req) =>
 {
     discordActivityOverride = string.IsNullOrWhiteSpace(req.Label) ? null : req.Label.Trim();
+    PushDiscordPresence();
+    return Results.Ok(discordRpc.GetStatus());
+});
+app.MapPost("/api/discord/relay", (DiscordRelayRequest req) =>
+{
+    if (req.Active && !string.IsNullOrWhiteSpace(req.Details))
+    {
+        mobileRelayDetails = req.Details.Trim();
+        mobileRelayState = (req.State ?? "").Trim();
+        mobileRelayUntilUtc = DateTime.UtcNow.AddSeconds(16);
+    }
+    else
+    {
+        mobileRelayUntilUtc = DateTime.MinValue;
+    }
     PushDiscordPresence();
     return Results.Ok(discordRpc.GetStatus());
 });
@@ -2042,6 +2064,7 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null,
     bool? DiscordRpc = null, string? DiscordClientId = null);
 record DiscordActivityRequest(string? Label);
+record DiscordRelayRequest(bool Active, string? Details, string? State);
 record PauseRequest(bool On);
 record LightsRequest(double? Offset);
 record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);

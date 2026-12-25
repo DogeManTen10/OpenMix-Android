@@ -2154,7 +2154,7 @@
   }
   function visibleModes() {
     if (isClassicDropMixMode()) return MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id));
-    if (settingsCache && settingsCache.dropBeatMode)
+    if (settingsCache && settingsCache.isDesktop && settingsCache.dropBeatMode)
       return [...MODE_LIST, { id: 'dropbeat', icon: 'sys_overdrive', label: 'DROPBEAT', count: '1' }];
     return MODE_LIST;
   }
@@ -2428,25 +2428,34 @@
     el.id = 'drpc-layer';
     el.style.cssText = 'position:fixed;inset:0;z-index:9620;background:rgba(4,6,14,.86);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
     const st = settingsCache || {};
+    const isPc = !!st.isDesktop;
     el.innerHTML = `<div style="width:min(560px,94vw);background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE</b>
+        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE${isPc ? '' : ' (MOBILE)'}</b>
         <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
       </div>
       <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12.5px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
-      <div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Shows your live OpenMix mode, BPM, musical key, and active songs on your Discord profile! Create a free app named <b>OpenMix</b> at <b>discord.com/developers/applications</b> and paste its <b>Application ID</b> below:</div>
-      <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
-        <input id="drpc-id" type="text" value="${esc(st.discordClientId || '')}" placeholder="e.g. 1234567890123456789" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
-      </label>
-      <div style="display:flex;gap:10px">
+      ${isPc
+        ? `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Shows your live OpenMix mode, BPM, musical key, and active songs on your Discord profile! Create a free app named <b>OpenMix</b> at <b>discord.com/developers/applications</b> and paste its <b>Application ID</b> below:</div>
+           <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
+             <input id="drpc-id" type="text" value="${esc(st.discordClientId || '')}" placeholder="e.g. 1234567890123456789" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
+           </label>`
+        : `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Automatically discovers <b>OpenMix PC</b> on your Wi-Fi and relays your live mobile mix (BPM, key &amp; songs) straight to your Discord Rich Presence! Leave PC Host blank for auto-discovery, or enter your PC IP manually:</div>
+           <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">OPENMIX PC HOST (BLANK = AUTO-DISCOVER)
+             <input id="drpc-host" type="text" value="${esc(st.discordPcHost || '')}" placeholder="Auto-discover (e.g. 192.168.1.50:5080)" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
+           </label>`}
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:12px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#39FF9E'};background:${st.discordRpc === false ? '#171b2c' : 'rgba(57,255,158,.15)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED ✓'}</button>
         <button id="drpc-save" style="flex:1;padding:11px 14px;border-radius:12px;border:0;background:#5865F2;color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE &amp; CONNECT</button>
+        ${isPc ? '' : `<button id="drpc-copy" style="width:100%;padding:10px 14px;border-radius:12px;border:1.5px solid rgba(255,255,255,.24);background:#171c30;color:#d8e2ff;font:900 11.5px/1 inherit;letter-spacing:.12em;cursor:pointer">📋 COPY LIVE STATUS FOR DISCORD</button>`}
       </div>
     </div>`;
     document.body.appendChild(el);
+    let lastStatus = null;
     const refresh = async () => {
       try {
         const d = await fetch('/api/discord/status').then(r => r.json());
+        lastStatus = d;
         const box = el.querySelector('#drpc-stat');
         if (box) box.innerHTML = `Status: <b style="color:${d.connected ? '#39FF9E' : '#FFD166'}">${esc(d.status || '')}</b>` +
           (d.details ? `<br><span style="color:#9aa5c4">Activity: ${esc(d.details)} — ${esc(d.state || '')}</span>` : '');
@@ -2456,10 +2465,12 @@
     el.querySelector('#drpc-x').onclick = () => el.remove();
     el.onclick = e => { if (e.target === el) el.remove(); };
     let enabled = st.discordRpc !== false;
+    const buildPayload = en => isPc
+      ? { discordRpc: en, discordClientId: el.querySelector('#drpc-id').value.trim() }
+      : { discordRpc: en, discordPcHost: el.querySelector('#drpc-host').value.trim() };
     el.querySelector('#drpc-tog').onclick = async () => {
       enabled = !enabled;
-      const cid = el.querySelector('#drpc-id').value.trim();
-      const d = await post('/api/settings', { discordRpc: enabled, discordClientId: cid }).then(r => r.json());
+      const d = await post('/api/settings', buildPayload(enabled)).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
       el.querySelector('#drpc-tog').textContent = enabled ? 'RPC ENABLED ✓' : 'ENABLE RPC';
@@ -2468,12 +2479,16 @@
     };
     el.querySelector('#drpc-save').onclick = async () => {
       enabled = true;
-      const cid = el.querySelector('#drpc-id').value.trim();
-      const d = await post('/api/settings', { discordRpc: true, discordClientId: cid }).then(r => r.json());
+      const d = await post('/api/settings', buildPayload(true)).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
       showToast('DISCORD RPC UPDATED');
-      setTimeout(refresh, 650);
+      setTimeout(refresh, 750);
+    };
+    const cpBtn = el.querySelector('#drpc-copy');
+    if (cpBtn) cpBtn.onclick = () => {
+      const txt = lastStatus ? `🎵 ${lastStatus.details} — ${lastStatus.state}` : '🎵 Mixing on OpenMix Mobile';
+      navigator.clipboard?.writeText(txt).then(() => showToast('COPIED DISCORD STATUS!')).catch(() => showToast(txt));
     };
   }
   function openClassicModeModal() {
@@ -2825,7 +2840,7 @@
           <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : ''}
           <div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>
         </div>
         <div class="st-col">
@@ -2836,8 +2851,8 @@
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           ${st.isDesktop ? `<div class="st-row link" data-a="st-aistem">AI STEM CREATOR<div class="rt">${st.aiCardCount ? `${st.aiCardCount} CARDS ` : 'RTX GPU '}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>
-          <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
+          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
+          <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
         <div class="st-foot">
