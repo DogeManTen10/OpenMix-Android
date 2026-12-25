@@ -2431,31 +2431,25 @@
     const isPc = !!st.isDesktop;
     el.innerHTML = `<div style="width:min(560px,94vw);background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE${isPc ? '' : ' (MOBILE)'}</b>
+        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE</b>
         <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
       </div>
       <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12.5px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
-      ${isPc
-        ? `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Shows your live OpenMix mode, BPM, musical key, and active songs on your Discord profile! Create a free app named <b>OpenMix</b> at <b>discord.com/developers/applications</b> and paste its <b>Application ID</b> below:</div>
-           <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
-             <input id="drpc-id" type="text" value="${esc(st.discordClientId || '')}" placeholder="e.g. 1234567890123456789" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
-           </label>`
-        : `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Publishes an official local <b>Android MediaSession</b> (song title, artist, BPM/key &amp; card art) so <b>Pano Scrobbler</b> pushes your mix straight to Discord on your phone — plus automatically relays to <b>OpenMix PC</b> on Wi-Fi if running!</div>
-           <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">OPENMIX PC HOST (BLANK = AUTO-DISCOVER)
-             <input id="drpc-host" type="text" value="${esc(st.discordPcHost || '')}" placeholder="Auto-discover (e.g. 192.168.1.50:5080)" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
-           </label>`}
-      <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">${isPc
+        ? 'Connects natively to your desktop <b>Discord</b> app to show your live OpenMix mode, BPM, musical key, and active songs on your profile!'
+        : 'Connects directly on-device to your official <b>Discord Android</b> app via the Discord Social SDK (no PC or login required)! Make sure "Share my activity" is enabled in Discord settings.'}</div>
+      <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
+        <input id="drpc-id" type="text" value="${esc(st.discordClientId || '1585841639275102230')}" placeholder="1585841639275102230" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
+      </label>
+      <div style="display:flex;gap:10px">
         <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:12px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#39FF9E'};background:${st.discordRpc === false ? '#171b2c' : 'rgba(57,255,158,.15)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED ✓'}</button>
         <button id="drpc-save" style="flex:1;padding:11px 14px;border-radius:12px;border:0;background:#5865F2;color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE &amp; CONNECT</button>
-        ${isPc ? '' : `<button id="drpc-copy" style="width:100%;padding:10px 14px;border-radius:12px;border:1.5px solid rgba(255,255,255,.24);background:#171c30;color:#d8e2ff;font:900 11.5px/1 inherit;letter-spacing:.12em;cursor:pointer">📋 COPY LIVE STATUS FOR DISCORD</button>`}
       </div>
     </div>`;
     document.body.appendChild(el);
-    let lastStatus = null;
     const refresh = async () => {
       try {
         const d = await fetch('/api/discord/status').then(r => r.json());
-        lastStatus = d;
         const box = el.querySelector('#drpc-stat');
         if (box) box.innerHTML = `Status: <b style="color:${d.connected ? '#39FF9E' : '#FFD166'}">${esc(d.status || '')}</b>` +
           (d.details ? `<br><span style="color:#9aa5c4">Activity: ${esc(d.details)} — ${esc(d.state || '')}</span>` : '');
@@ -2465,30 +2459,24 @@
     el.querySelector('#drpc-x').onclick = () => el.remove();
     el.onclick = e => { if (e.target === el) el.remove(); };
     let enabled = st.discordRpc !== false;
-    const buildPayload = en => isPc
-      ? { discordRpc: en, discordClientId: el.querySelector('#drpc-id').value.trim() }
-      : { discordRpc: en, discordPcHost: el.querySelector('#drpc-host').value.trim() };
     el.querySelector('#drpc-tog').onclick = async () => {
       enabled = !enabled;
-      const d = await post('/api/settings', buildPayload(enabled)).then(r => r.json());
+      const cid = el.querySelector('#drpc-id').value.trim();
+      const d = await post('/api/settings', { discordRpc: enabled, discordClientId: cid }).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
       el.querySelector('#drpc-tog').textContent = enabled ? 'RPC ENABLED ✓' : 'ENABLE RPC';
       el.querySelector('#drpc-tog').style.borderColor = enabled ? '#39FF9E' : 'rgba(255,255,255,.28)';
-      setTimeout(refresh, 500);
+      setTimeout(refresh, 600);
     };
     el.querySelector('#drpc-save').onclick = async () => {
       enabled = true;
-      const d = await post('/api/settings', buildPayload(true)).then(r => r.json());
+      const cid = el.querySelector('#drpc-id').value.trim();
+      const d = await post('/api/settings', { discordRpc: true, discordClientId: cid }).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
       showToast('DISCORD RPC UPDATED');
       setTimeout(refresh, 750);
-    };
-    const cpBtn = el.querySelector('#drpc-copy');
-    if (cpBtn) cpBtn.onclick = () => {
-      const txt = lastStatus ? `🎵 ${lastStatus.details} — ${lastStatus.state}` : '🎵 Mixing on OpenMix Mobile';
-      navigator.clipboard?.writeText(txt).then(() => showToast('COPIED DISCORD STATUS!')).catch(() => showToast(txt));
     };
   }
   function openClassicModeModal() {

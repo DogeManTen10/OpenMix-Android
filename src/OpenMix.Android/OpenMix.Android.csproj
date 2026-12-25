@@ -16,6 +16,12 @@
     <Compile Include="..\OpenMix.Host\VuMeters.cs" Link="Host\VuMeters.cs" />
     <Compile Include="..\OpenMix.Host\Walkthrough.cs" Link="Host\Walkthrough.cs" />
   </ItemGroup>
+  <ItemGroup Condition="Exists('..\..\third_party\discord_social_sdk\aar_unpacked\libs\discord_partner_sdk.jar')">
+    <AndroidLibrary Include="..\..\third_party\discord_social_sdk\aar_unpacked\libs\discord_partner_sdk.jar" Bind="false" />
+    <AndroidLibrary Include="..\..\third_party\discord_social_sdk\aar_unpacked\libs\libwebrtc.jar" Bind="false" />
+    <AndroidNativeLibrary Include="..\..\third_party\discord_social_sdk\aar_unpacked\jni\arm64-v8a\libdiscord_partner_sdk.so" Abi="arm64-v8a" />
+    <AndroidNativeLibrary Include="..\..\third_party\discord_social_sdk\aar_unpacked\jni\armeabi-v7a\libdiscord_partner_sdk.so" Abi="armeabi-v7a" />
+  </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net9.0-android</TargetFramework>
     <SupportedOSPlatformVersion>21</SupportedOSPlatformVersion>

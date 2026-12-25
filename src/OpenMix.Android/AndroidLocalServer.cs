@@ -133,13 +133,8 @@ internal sealed class AndroidLocalServer : IDisposable
     private bool _vinylCrate3D = false;
     private string _controllerRumble = "light";
     private bool _discordRpc = true;
-    private string _discordPcHost = "";
-    private string? _discoveredPcRelay;
-    private DateTime _lastPcDiscoverUtc = DateTime.MinValue;
-    private bool _discordRelayConnected;
-    private string _discordRelayStatus = "MediaSession active (Pano Scrobbler ready)";
-    private static readonly System.Net.Http.HttpClient _relayHttp = new() { Timeout = TimeSpan.FromSeconds(2.5) };
-    private readonly OpenMixMediaSession _mediaSession;
+    private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
+    private readonly DiscordSocialAndroidRpc _discordSdk = new();
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -267,12 +262,6 @@ internal sealed class AndroidLocalServer : IDisposable
         LoadSettings();
         LoadModePrefs();
 
-        _mediaSession = new OpenMixMediaSession(
-            _context,
-            onPlay: () => { _table.Paused = false; ApplySettings(); _table.Touch(); UpdateMediaSession(); },
-            onPause: () => { _table.Paused = true; ApplySettings(); _table.Touch(); UpdateMediaSession(); },
-            onNext: () => { _director?.RandomTransition(); _table.Touch(); });
-
         _table.PadChanged += (pad, c) =>
         {
             if (c != null && pad is >= 0 and < 5)
@@ -280,7 +269,6 @@ internal sealed class AndroidLocalServer : IDisposable
                 _padOrder[pad] = Interlocked.Increment(ref _padSeq);
                 _lastPlayedCard = c;
             }
-            UpdateMediaSession();
         };
     }
 
@@ -313,7 +301,7 @@ internal sealed class AndroidLocalServer : IDisposable
         }
 
         var ct = _cts.Token;
-        _ = Task.Run(async () => await DiscordRelayLoopAsync(ct), ct);
+        _ = Task.Run(async () => await DiscordSocialLoopAsync(ct), ct);
 
         _ = Task.Run(async () =>
         {
@@ -441,7 +429,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("vinylCrate3D", out var v3dv)) _vinylCrate3D = v3dv.GetBoolean();
                 if (r.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) _controllerRumble = crs.ToLowerInvariant();
                 if (r.TryGetProperty("discordRpc", out var drpv)) _discordRpc = drpv.GetBoolean();
-                if (r.TryGetProperty("discordPcHost", out var dph) && dph.GetString() is string dphs) _discordPcHost = dphs.Trim();
+                if (r.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) _discordClientId = dcs.Trim();
             }
         }
         catch { }
@@ -553,53 +541,6 @@ internal sealed class AndroidLocalServer : IDisposable
             _director.SfxGain = muteForTv ? 0.0 : (0.6 * _fxVol * _fxVol);
             _director.CrowdGain = (muteForTv || muteForPause) ? 0.0 : (_crowdVol * _crowdVol);
         }
-        UpdateMediaSession();
-    }
-
-    private void UpdateMediaSession()
-    {
-        if (_mediaSession == null) return;
-        var activeCards = Enumerable.Range(0, 5)
-            .Select(i => (Pad: i, Card: _table.Top(i), Seq: _padOrder[i]))
-            .Where(x => x.Card != null)
-            .OrderByDescending(x => x.Seq)
-            .ToList();
-        if (activeCards.Count == 0)
-        {
-            _mediaSession.Update(_discordRpc, playing: false, paused: false, "", "", "", null);
-            return;
-        }
-        var lead = activeCards[0].Card!;
-        var master = _director?.Master ?? (Tempo: _mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
-        string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
-        string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
-        string title = activeCards.Count switch
-        {
-            1 => lead.Name,
-            2 => $"{lead.Name} × {activeCards[1].Card!.Name}",
-            _ => $"{lead.Name} × {activeCards[1].Card!.Name} (+{activeCards.Count - 2})",
-        };
-        string artist = activeCards.Count == 1
-            ? lead.Artist
-            : string.Join(" × ", activeCards.Select(x => x.Card!.Artist).Where(a => !string.IsNullOrWhiteSpace(a)).Distinct().Take(2));
-        if (string.IsNullOrWhiteSpace(artist)) artist = "OpenMix";
-        string album = $"OpenMix · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}";
-        string? artPath = null;
-        if (!string.IsNullOrEmpty(lead.ImageName))
-        {
-            string safe = IOPath.GetFileNameWithoutExtension(lead.ImageName);
-            foreach (var dir in new[] { _thumbDir, _pngDir })
-            {
-                if (!Directory.Exists(dir)) continue;
-                foreach (var ext in new[] { ".jpg", ".png", ".webp" })
-                {
-                    var p = IOPath.Combine(dir, safe + ext);
-                    if (File.Exists(p)) { artPath = p; break; }
-                }
-                if (artPath != null) break;
-            }
-        }
-        _mediaSession.Update(_discordRpc, playing: !_table.Paused, paused: _table.Paused, title, artist, album, artPath);
     }
 
     private void SaveSettings()
@@ -630,7 +571,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 vinylCrate3D = _vinylCrate3D,
                 controllerRumble = _controllerRumble,
                 discordRpc = _discordRpc,
-                discordPcHost = _discordPcHost,
+                discordClientId = _discordClientId,
             }));
         }
         catch { }
@@ -713,8 +654,8 @@ internal sealed class AndroidLocalServer : IDisposable
         vinylCrate3D = _vinylCrate3D,
         controllerRumble = _controllerRumble,
         discordRpc = _discordRpc,
-        discordPcHost = _discordPcHost,
-        discordConnected = _discordRelayConnected,
+        discordClientId = _discordClientId,
+        discordConnected = _discordSdk.Connected,
         isDesktop = false,
         tvAudioOutput = _tvAudioOutput,
         tvCompanionConnected = TvCompanionConnected,
@@ -1039,18 +980,11 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (req.VinylCrate3D is bool vc3) _vinylCrate3D = vc3;
                 if (req.ControllerRumble is { Length: > 0 } cr)
                     _controllerRumble = cr.Trim().ToLowerInvariant() is "off" or "light" or "strong" ? cr.Trim().ToLowerInvariant() : "light";
-                if (req.DiscordRpc is bool drp)
-                {
-                    _discordRpc = drp;
-                    if (!_discordRpc) { _discordRelayConnected = false; _discordRelayStatus = "Disabled"; }
-                    UpdateMediaSession();
-                }
-                if (req.DiscordPcHost is string dph)
-                {
-                    _discordPcHost = dph.Trim();
-                    _discoveredPcRelay = null;
-                    _lastPcDiscoverUtc = DateTime.MinValue;
-                }
+                if (req.DiscordRpc is bool drp) _discordRpc = drp;
+                if (req.DiscordClientId is string dci)
+                    _discordClientId = string.IsNullOrWhiteSpace(dci) ? DiscordSocialAndroidRpc.DefaultApplicationId : dci.Trim();
+                if (req.DiscordRpc is not null || req.DiscordClientId is not null)
+                    _discordSdk.Configure(_discordRpc, _discordClientId);
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -1480,24 +1414,10 @@ internal sealed class AndroidLocalServer : IDisposable
             return;
         }
 
-        // ---- Mobile Discord Rich Presence (Android MediaSession for Pano Scrobbler + Optional PC Wi-Fi Relay) ----
+        // ---- Mobile Discord Rich Presence (Native On-Device Discord Social SDK v1.11) ----
         if (method == "GET" && r == "discord/status")
         {
-            var (det, stxt) = BuildMobileDiscordPresence();
-            await WriteJsonAsync(ctx, new
-            {
-                enabled = _discordRpc,
-                connected = _discordRelayConnected || _mediaSession.IsPublishing,
-                mediaSessionActive = _mediaSession.IsPublishing,
-                pcHost = _discordPcHost,
-                discoveredPc = _discoveredPcRelay,
-                status = !_discordRpc ? "Disabled"
-                    : _discordRelayConnected ? _discordRelayStatus
-                    : _mediaSession.IsPublishing ? "Local Android MediaSession LIVE (Pano Scrobbler & Lock Screen)"
-                    : "Local MediaSession Ready — drop a card to broadcast!",
-                details = det,
-                state = stxt,
-            });
+            await WriteJsonAsync(ctx, _discordSdk.GetStatus());
             return;
         }
 
@@ -3184,7 +3104,7 @@ internal sealed class AndroidLocalServer : IDisposable
     {
         _cts?.Cancel();
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
-        try { _mediaSession.Dispose(); } catch { }
+        try { _discordSdk.Dispose(); } catch { }
         try { _recorder.Stop(); } catch { }
         try { _udpDiscovery?.Close(); _udpDiscovery?.Dispose(); } catch { }
         try { _server?.Stop(); } catch { }
@@ -3222,94 +3142,26 @@ internal sealed class AndroidLocalServer : IDisposable
         return (details, stateTxt);
     }
 
-    private async Task<string?> DiscoverWindowsPcRelayAsync(CancellationToken ct)
+    private async Task DiscordSocialLoopAsync(CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(_discordPcHost))
-        {
-            string h = _discordPcHost.Trim().Replace("http://", "").Replace("https://", "").TrimEnd('/');
-            return h.Contains(':') ? h : h + ":5080";
-        }
-        if (_discoveredPcRelay != null && (DateTime.UtcNow - _lastPcDiscoverUtc).TotalSeconds < 30)
-            return _discoveredPcRelay;
-        _lastPcDiscoverUtc = DateTime.UtcNow;
-        try
-        {
-            using var udp = new UdpClient();
-            udp.EnableBroadcast = true;
-            var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
-            await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
-            var deadline = DateTime.UtcNow.AddMilliseconds(900);
-            while (DateTime.UtcNow < deadline && !ct.IsCancellationRequested)
-            {
-                var wait = udp.ReceiveAsync();
-                var done = await Task.WhenAny(wait, Task.Delay(250, ct));
-                if (done != wait) continue;
-                var res = wait.Result;
-                var txt = Encoding.UTF8.GetString(res.Buffer);
-                if (!txt.Contains("Windows PC", StringComparison.OrdinalIgnoreCase)) continue;
-                using var doc = JsonDocument.Parse(txt);
-                var root = doc.RootElement;
-                int port = root.TryGetProperty("port", out var pv) ? pv.GetInt32() : 5080;
-                string ip = res.RemoteEndPoint.Address.ToString();
-                _discoveredPcRelay = $"{ip}:{port}";
-                return _discoveredPcRelay;
-            }
-        }
-        catch { }
-        return _discoveredPcRelay;
-    }
-
-    private async Task DiscordRelayLoopAsync(CancellationToken ct)
-    {
+        try { _discordSdk.Configure(_discordRpc, _discordClientId); } catch { }
         while (!ct.IsCancellationRequested)
         {
             try
             {
-                await Task.Delay(4000, ct);
-                if (!_discordRpc)
+                if (_discordRpc)
                 {
-                    _discordRelayConnected = false;
-                    _discordRelayStatus = "Disabled";
-                    continue;
+                    var (det, stxt) = BuildMobileDiscordPresence();
+                    _discordSdk.UpdatePresence(det, stxt);
                 }
-                UpdateMediaSession();
-                var target = await DiscoverWindowsPcRelayAsync(ct);
-                if (string.IsNullOrEmpty(target))
-                {
-                    _discordRelayConnected = false;
-                    _discordRelayStatus = "OpenMix PC not found on Wi-Fi (or enter PC IP)";
-                    continue;
-                }
-                var (det, stxt) = BuildMobileDiscordPresence();
-                var payload = JsonSerializer.Serialize(new { active = true, details = det, state = stxt });
-                using var content = new System.Net.Http.StringContent(payload, Encoding.UTF8, "application/json");
-                using var resp = await _relayHttp.PostAsync($"http://{target}/api/discord/relay", content, ct);
-                if (resp.IsSuccessStatusCode)
-                {
-                    var body = await resp.Content.ReadAsStringAsync(ct);
-                    using var doc = JsonDocument.Parse(body);
-                    bool pcConn = doc.RootElement.TryGetProperty("connected", out var cv) && cv.GetBoolean();
-                    string pcStat = doc.RootElement.TryGetProperty("status", out var sv) ? sv.GetString() ?? "" : "";
-                    _discordRelayConnected = pcConn;
-                    _discordRelayStatus = pcConn ? $"Live via OpenMix PC ({target})" : $"PC reached ({target}) — {pcStat}";
-                }
-                else
-                {
-                    _discordRelayConnected = false;
-                    _discordRelayStatus = $"Relay HTTP {(int)resp.StatusCode} ({target})";
-                }
+                await Task.Delay(3500, ct);
             }
             catch (System.OperationCanceledException) { break; }
-            catch
-            {
-                _discordRelayConnected = false;
-                _discoveredPcRelay = null;
-                _discordRelayStatus = "Waiting for OpenMix PC on Wi-Fi…";
-            }
+            catch { try { await Task.Delay(4000, ct); } catch { break; } }
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordPcHost = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);

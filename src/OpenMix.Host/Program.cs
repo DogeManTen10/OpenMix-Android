@@ -523,7 +523,7 @@ bool dropBeatMode = false;
 bool vinylCrate3D = false;
 string controllerRumble = "strong";
 bool discordRpcEnabled = true;
-string discordClientId = "";
+string discordClientId = "1585841639275102230";
 var pcAppIcons = new (string Id, string Name)[]
 {
     ("default",        "Classic Dark"),
@@ -593,7 +593,7 @@ try
         if (sr.TryGetProperty("vinylCrate3D", out var v3dv)) vinylCrate3D = v3dv.GetBoolean();
         if (sr.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) controllerRumble = crs.ToLowerInvariant();
         if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
-        if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is string dcs) discordClientId = dcs.Trim();
+        if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
     }
 }
 catch { }

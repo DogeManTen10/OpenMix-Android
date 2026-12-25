@@ -171,6 +171,7 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);
+        DiscordSocialAndroidRpc.SetActivity(this);
         Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
         ApplyImmersiveUi();
 

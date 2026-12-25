@@ -11,6 +11,10 @@ src/OpenMix.VR.Unity/
 .vs/
 *.idsig
 
+# Proprietary third-party SDKs (download locally from Discord Developer Portal)
+third_party/
+src/OpenMix.Android/Libs/discord_partner_sdk/
+
 # NEVER commit copyrighted game content, audio, art packs, or compiled APKs
 /data/
 /assets_raw/
