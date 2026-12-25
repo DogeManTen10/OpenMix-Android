@@ -2975,13 +2975,23 @@
       `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} ${arr}</div></div>`,
     ].filter(Boolean);
 
-    const perCol = document.body.classList.contains('fold-tall') ? 5 : 6;
+    // Dynamically fit as many rows per column as fit on screen without scrolling, then overflow cleanly to next page!
+    const isTall = document.body.classList.contains('fold-tall');
+    let perCol = 7;
+    if (isTall) {
+      const padY = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pad-y')) || 0;
+      const availH = (1080 + 2 * Math.max(0, padY)) - 136 - 24 - 175;
+      perCol = Math.max(6, Math.floor(availH / 106));
+    } else {
+      perCol = 7;
+    }
     const perPage = perCol * 2;
     const totalPages = Math.max(1, Math.ceil(allRows.length / perPage));
     settingsPage = Math.max(0, Math.min(totalPages - 1, settingsPage));
     const slice = allRows.slice(settingsPage * perPage, (settingsPage + 1) * perPage);
-    const leftRows = slice.slice(0, perCol);
-    const rightRows = slice.slice(perCol, perPage);
+    const half = Math.min(perCol, Math.ceil(slice.length / 2));
+    const leftRows = slice.slice(0, half);
+    const rightRows = slice.slice(half, perPage);
 
     const pagerHtml = totalPages > 1 ? `<div class="st-pager">
         <button class="st-pg-btn${settingsPage <= 0 ? ' dis' : ''}" data-a="st-page" data-p="${settingsPage - 1}">◀ PREV</button>

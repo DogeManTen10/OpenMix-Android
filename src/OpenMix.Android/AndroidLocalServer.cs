@@ -2839,6 +2839,7 @@ internal sealed class AndroidLocalServer : IDisposable
             key = c.Key.ToString(),
             mode = c.Mode.ToString(),
             icon = c.Icon,
+            instruments = c.Instruments,
         };
 
         var uids = await ReadBoardUidsAsync(ct);

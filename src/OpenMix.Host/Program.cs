@@ -2143,6 +2143,7 @@ async Task<object> BuildRemapsViewAsync()
     {
         cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
         image = c.ImageName, bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(), icon = c.Icon,
+        instruments = c.Instruments,
     };
 
     var uids = await ReadBoardUids();

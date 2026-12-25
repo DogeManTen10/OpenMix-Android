@@ -142,14 +142,15 @@ body.fold-tall .st-list {
   overflow: hidden;
 }
 body.fold-tall .st-col {
-  justify-content: space-evenly;
+  justify-content: flex-start;
+  gap: 6px;
 }
 body.fold-tall .st-row {
-  min-height: 114px;
-  font-size: 40px;
+  min-height: 100px;
+  font-size: 38px;
 }
 body.fold-tall .st-row .rt {
-  font-size: 34px;
+  font-size: 33px;
 }
 body.fold-tall .mx-list {
   top: calc(140px - var(--pad-y, 0px));
