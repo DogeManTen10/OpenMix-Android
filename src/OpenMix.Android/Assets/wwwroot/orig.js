@@ -2440,7 +2440,7 @@
            <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
              <input id="drpc-id" type="text" value="${esc(st.discordClientId || '')}" placeholder="e.g. 1234567890123456789" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
            </label>`
-        : `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Automatically discovers <b>OpenMix PC</b> on your Wi-Fi and relays your live mobile mix (BPM, key &amp; songs) straight to your Discord Rich Presence! Leave PC Host blank for auto-discovery, or enter your PC IP manually:</div>
+        : `<div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Publishes an official local <b>Android MediaSession</b> (song title, artist, BPM/key &amp; card art) so <b>Pano Scrobbler</b> pushes your mix straight to Discord on your phone — plus automatically relays to <b>OpenMix PC</b> on Wi-Fi if running!</div>
            <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">OPENMIX PC HOST (BLANK = AUTO-DISCOVER)
              <input id="drpc-host" type="text" value="${esc(st.discordPcHost || '')}" placeholder="Auto-discover (e.g. 192.168.1.50:5080)" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
            </label>`}

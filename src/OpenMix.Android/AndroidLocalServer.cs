@@ -137,8 +137,9 @@ internal sealed class AndroidLocalServer : IDisposable
     private string? _discoveredPcRelay;
     private DateTime _lastPcDiscoverUtc = DateTime.MinValue;
     private bool _discordRelayConnected;
-    private string _discordRelayStatus = "Searching for OpenMix PC on Wi-Fi…";
+    private string _discordRelayStatus = "MediaSession active (Pano Scrobbler ready)";
     private static readonly System.Net.Http.HttpClient _relayHttp = new() { Timeout = TimeSpan.FromSeconds(2.5) };
+    private readonly OpenMixMediaSession _mediaSession;
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -266,6 +267,12 @@ internal sealed class AndroidLocalServer : IDisposable
         LoadSettings();
         LoadModePrefs();
 
+        _mediaSession = new OpenMixMediaSession(
+            _context,
+            onPlay: () => { _table.Paused = false; ApplySettings(); _table.Touch(); UpdateMediaSession(); },
+            onPause: () => { _table.Paused = true; ApplySettings(); _table.Touch(); UpdateMediaSession(); },
+            onNext: () => { _director?.RandomTransition(); _table.Touch(); });
+
         _table.PadChanged += (pad, c) =>
         {
             if (c != null && pad is >= 0 and < 5)
@@ -273,6 +280,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 _padOrder[pad] = Interlocked.Increment(ref _padSeq);
                 _lastPlayedCard = c;
             }
+            UpdateMediaSession();
         };
     }
 
@@ -545,6 +553,53 @@ internal sealed class AndroidLocalServer : IDisposable
             _director.SfxGain = muteForTv ? 0.0 : (0.6 * _fxVol * _fxVol);
             _director.CrowdGain = (muteForTv || muteForPause) ? 0.0 : (_crowdVol * _crowdVol);
         }
+        UpdateMediaSession();
+    }
+
+    private void UpdateMediaSession()
+    {
+        if (_mediaSession == null) return;
+        var activeCards = Enumerable.Range(0, 5)
+            .Select(i => (Pad: i, Card: _table.Top(i), Seq: _padOrder[i]))
+            .Where(x => x.Card != null)
+            .OrderByDescending(x => x.Seq)
+            .ToList();
+        if (activeCards.Count == 0)
+        {
+            _mediaSession.Update(_discordRpc, playing: false, paused: false, "", "", "", null);
+            return;
+        }
+        var lead = activeCards[0].Card!;
+        var master = _director?.Master ?? (Tempo: _mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
+        string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
+        string title = activeCards.Count switch
+        {
+            1 => lead.Name,
+            2 => $"{lead.Name} × {activeCards[1].Card!.Name}",
+            _ => $"{lead.Name} × {activeCards[1].Card!.Name} (+{activeCards.Count - 2})",
+        };
+        string artist = activeCards.Count == 1
+            ? lead.Artist
+            : string.Join(" × ", activeCards.Select(x => x.Card!.Artist).Where(a => !string.IsNullOrWhiteSpace(a)).Distinct().Take(2));
+        if (string.IsNullOrWhiteSpace(artist)) artist = "OpenMix";
+        string album = $"OpenMix · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}";
+        string? artPath = null;
+        if (!string.IsNullOrEmpty(lead.ImageName))
+        {
+            string safe = IOPath.GetFileNameWithoutExtension(lead.ImageName);
+            foreach (var dir in new[] { _thumbDir, _pngDir })
+            {
+                if (!Directory.Exists(dir)) continue;
+                foreach (var ext in new[] { ".jpg", ".png", ".webp" })
+                {
+                    var p = IOPath.Combine(dir, safe + ext);
+                    if (File.Exists(p)) { artPath = p; break; }
+                }
+                if (artPath != null) break;
+            }
+        }
+        _mediaSession.Update(_discordRpc, playing: !_table.Paused, paused: _table.Paused, title, artist, album, artPath);
     }
 
     private void SaveSettings()
@@ -988,6 +1043,7 @@ internal sealed class AndroidLocalServer : IDisposable
                 {
                     _discordRpc = drp;
                     if (!_discordRpc) { _discordRelayConnected = false; _discordRelayStatus = "Disabled"; }
+                    UpdateMediaSession();
                 }
                 if (req.DiscordPcHost is string dph)
                 {
@@ -1424,17 +1480,21 @@ internal sealed class AndroidLocalServer : IDisposable
             return;
         }
 
-        // ---- Mobile Discord Rich Presence (Auto-Relay via OpenMix PC + Copyable Status) ----
+        // ---- Mobile Discord Rich Presence (Android MediaSession for Pano Scrobbler + Optional PC Wi-Fi Relay) ----
         if (method == "GET" && r == "discord/status")
         {
             var (det, stxt) = BuildMobileDiscordPresence();
             await WriteJsonAsync(ctx, new
             {
                 enabled = _discordRpc,
-                connected = _discordRelayConnected,
+                connected = _discordRelayConnected || _mediaSession.IsPublishing,
+                mediaSessionActive = _mediaSession.IsPublishing,
                 pcHost = _discordPcHost,
                 discoveredPc = _discoveredPcRelay,
-                status = _discordRpc ? _discordRelayStatus : "Disabled",
+                status = !_discordRpc ? "Disabled"
+                    : _discordRelayConnected ? _discordRelayStatus
+                    : _mediaSession.IsPublishing ? "Local Android MediaSession LIVE (Pano Scrobbler & Lock Screen)"
+                    : "Local MediaSession Ready — drop a card to broadcast!",
                 details = det,
                 state = stxt,
             });
@@ -3124,6 +3184,7 @@ internal sealed class AndroidLocalServer : IDisposable
     {
         _cts?.Cancel();
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
+        try { _mediaSession.Dispose(); } catch { }
         try { _recorder.Stop(); } catch { }
         try { _udpDiscovery?.Close(); _udpDiscovery?.Dispose(); } catch { }
         try { _server?.Stop(); } catch { }
@@ -3211,6 +3272,7 @@ internal sealed class AndroidLocalServer : IDisposable
                     _discordRelayStatus = "Disabled";
                     continue;
                 }
+                UpdateMediaSession();
                 var target = await DiscoverWindowsPcRelayAsync(ct);
                 if (string.IsNullOrEmpty(target))
                 {
