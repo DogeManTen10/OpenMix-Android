@@ -3929,6 +3929,15 @@
       #dk-zoom .dz-stem.playing .st-l,#dk-zoom .dz-stem.playing .st-i{color:#08090e}
       #dk-zoom .dz-stem.playing .st-ic{display:none}
       #dk-zoom .dz-stem.playing .st-eq{display:inline-flex}
+      /* Wild Transition Stinger Bar — spans neatly across the bottom of the 4-channel stem console */
+      #dk-zoom .dz-stem.dz-trans{grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between;padding:9px 13px;border-color:rgba(255,255,255,.24);background:linear-gradient(110deg,rgba(28,24,46,.94),rgba(14,16,28,.96))}
+      #dk-zoom .dz-stem.dz-trans::before{height:3px;background:linear-gradient(90deg,#FFF100,#EB0C6D,#00BFF3,#50B048);box-shadow:0 0 14px rgba(0,191,243,.55)}
+      #dk-zoom .dz-stem.dz-trans .st-tr-l{display:flex;align-items:center;gap:8px;min-width:0}
+      #dk-zoom .dz-stem.dz-trans .st-l{background:linear-gradient(90deg,#FFF100,#FF4FA3,#00E5FF,#50E380);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:11px;letter-spacing:.15em}
+      #dk-zoom .dz-stem.dz-trans .st-i{font-size:11.5px;color:#b8c2df;font-weight:700}
+      #dk-zoom .dz-stem.dz-trans .st-ic{background:rgba(255,255,255,.12);color:#fff;width:22px;height:22px;font-size:10px}
+      #dk-zoom .dz-stem.dz-trans.playing{background:linear-gradient(95deg,#FFF100,#EB0C6D,#00BFF3,#50B048);border-color:#fff;box-shadow:0 8px 28px rgba(235,12,109,.55),0 0 0 1px #fff}
+      #dk-zoom .dz-stem.dz-trans.playing .st-l,#dk-zoom .dz-stem.dz-trans.playing .st-i{background:none;-webkit-background-clip:initial;background-clip:initial;color:#08090e}
       /* Folded Full-Screen Mode: hide Tap Art to Play and 2K HD pills for a clean card view */
       body:not(.fold-tall) #dk-zoom .dz-play,
       body:not(.fold-tall) #dk-zoom .dz-ai{display:none!important}
@@ -3995,13 +4004,17 @@
       if (!pauseOpen && !dkPausedBoard) { dkPausedBoard = true; post('/api/pause', { on: true }); }
       const url = '/api/cards/preview?cid=' + encodeURIComponent(c.cid) + (wantPart ? '&part=' + encodeURIComponent(wantPart) : '');
       const aud = new Audio(url);
-      aud.loop = true;
+      aud.loop = wantPart !== 'transition';
       dkAudio = aud; dkAudioCid = c.cid; dkAudioPart = wantPart;
       syncDeckPlayingUi();
       aud.onplaying = () => {
         if (dkAudio !== aud) return;
         if (artEl) artEl.classList.remove('loading');
         syncDeckPlayingUi();
+      };
+      aud.onended = () => {
+        if (dkAudio !== aud) return;
+        if (wantPart === 'transition') stopDeckPreview();
       };
       aud.onerror = () => {
         if (dkAudio !== aud) return;
@@ -4076,10 +4089,11 @@
                   { part: 'beat', label: 'BEAT', col: '#00BFF3', inst: ins[1] || 'Drums' },
                   { part: 'bass', label: 'BASS', col: '#50B048', inst: ins[0] || 'Bass' },
                 ];
+                const trAct = isPlay && dkAudioPart === 'transition';
                 return `<div class="dz-stems-wrap"><div class="dz-stems-hd"><span>ISOLATED STEMS · TAP TO SOLO</span></div><div class="dz-stems" id="dz-stems">${stems.map(st => {
                   const act = isPlay && dkAudioPart === st.part;
                   return `<button type="button" class="dz-stem${act ? ' playing' : ''}" data-cid="${esc(c.cid)}" data-part="${st.part}" style="--sc:${st.col}"><div class="st-top"><span class="st-l">${st.label}</span><span class="st-ic">▶</span><span class="st-eq"><i></i><i></i><i></i><i></i></span></div><span class="st-i">${esc(st.inst)}</span></button>`;
-                }).join('')}</div></div>`;
+                }).join('')}<button type="button" class="dz-stem dz-trans${trAct ? ' playing' : ''}" data-cid="${esc(c.cid)}" data-part="transition" style="--sc:#00BFF3"><div class="st-tr-l"><span class="st-l">⚡ WILD TRANSITION</span><span class="st-i">· Play Stinger</span></div><span class="st-ic">▶</span><span class="st-eq"><i></i><i></i><i></i><i></i></span></button></div></div>`;
               })() : ''}
               ${c.illustrator ? `<div class="dz-sm">ILLUSTRATOR: ${esc(c.illustrator)}</div>` : ''}
               <div class="dz-sm">${idx + 1} / ${cards.length} · SWIPE LEFT / RIGHT TO BROWSE</div>

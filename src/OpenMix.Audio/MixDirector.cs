@@ -248,6 +248,42 @@ public sealed class MixDirector
         L($"mix: {wild.Name} (Wild) transition -> {toBpm:0} BPM, {(toKey is int k ? KeyName(k) + (toMinor == true ? " minor" : " major") : "")} in {endBeat / 4:0.#} bars (stutters={stutters.Count}, peak={stingerPeak:F2}, dir={trDesc})");
     }
 
+    /// <summary>Render a Wild card's transition stinger at its native tempo for Collection preview.</summary>
+    public float[]? RenderWildTransitionPreview(Card wild)
+    {
+        double bpm = wild.Tempo > 0 ? wild.Tempo : 120;
+        if (!string.IsNullOrEmpty(wild.CustomTransitionPath) && File.Exists(wild.CustomTransitionPath))
+        {
+            try
+            {
+                var (stinger, _, _) = _mix.RenderCustomTransitionFile(wild.CustomTransitionPath, bpm, bpm);
+                if (stinger is { Length: > 0 }) return stinger;
+            }
+            catch { }
+        }
+        string? tdir = FindTransitionDir(wild);
+        if (tdir != null)
+        {
+            try
+            {
+                var (data, _, _, _) = _mix.RenderTransitionStinger(tdir, bpm, bpm, null, 0);
+                if (data is { Length: > 0 }) return data;
+            }
+            catch { }
+        }
+        if (GameTables.FreestyleStingers.Count > 0)
+        {
+            try
+            {
+                var st = GameTables.FreestyleStingers[0];
+                var (data, _, _, _) = _mix.RenderTransitionStinger(Path.Combine(_audioDir, "_obb", st.Dir), bpm, bpm, st.Variant, 0);
+                if (data is { Length: > 0 }) return data;
+            }
+            catch { }
+        }
+        return null;
+    }
+
     /// <summary>Render a transition midisong following the BPM ramp from the current mix tempo to
     /// <paramref name="toBpm"/> and read its transition_end / stutter_* markers.</summary>
     (float[]? data, double endBeat, List<(double, double)> stutters) LoadStinger(string dir, string? variant, int transpose, double toBpm)

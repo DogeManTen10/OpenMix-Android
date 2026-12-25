@@ -1786,7 +1786,7 @@ internal sealed class AndroidLocalServer : IDisposable
 
     private void PrewarmCardStemsInBackground(Card card)
     {
-        var parts = card.Type == CardType.Wild ? new string?[] { "lead", "loop", "beat", "bass" } : new string?[] { null };
+        var parts = card.Type == CardType.Wild ? new string?[] { "lead", "loop", "beat", "bass", "transition" } : new string?[] { null };
         var cacheDir = IOPath.Combine(_root, "cache", "previews");
         Directory.CreateDirectory(cacheDir);
         string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
@@ -1804,12 +1804,72 @@ internal sealed class AndroidLocalServer : IDisposable
         }
     }
 
+    private static bool WriteFloatStereoWav(float[] samples, int rate, string cachePath)
+    {
+        if (samples == null || samples.Length < 2) return false;
+        int totalFrames = samples.Length / 2;
+        int dataBytes = totalFrames * 4;
+        var header = new byte[44];
+        Encoding.ASCII.GetBytes("RIFF").CopyTo(header, 0);
+        BitConverter.GetBytes(36 + dataBytes).CopyTo(header, 4);
+        Encoding.ASCII.GetBytes("WAVEfmt ").CopyTo(header, 8);
+        BitConverter.GetBytes(16).CopyTo(header, 16);
+        BitConverter.GetBytes((short)1).CopyTo(header, 20);
+        BitConverter.GetBytes((short)2).CopyTo(header, 22);
+        BitConverter.GetBytes(rate).CopyTo(header, 24);
+        BitConverter.GetBytes(rate * 4).CopyTo(header, 28);
+        BitConverter.GetBytes((short)4).CopyTo(header, 32);
+        BitConverter.GetBytes((short)16).CopyTo(header, 34);
+        Encoding.ASCII.GetBytes("data").CopyTo(header, 36);
+        BitConverter.GetBytes(dataBytes).CopyTo(header, 40);
+
+        string tmp = cachePath + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+        float peak = 0f;
+        try
+        {
+            using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 32768, false))
+            {
+                fs.Write(header, 0, header.Length);
+                var bbuf = new byte[Math.Min(totalFrames, 8192) * 4];
+                int framePos = 0;
+                while (framePos < totalFrames)
+                {
+                    int frames = Math.Min(8192, totalFrames - framePos);
+                    for (int f = 0; f < frames; f++)
+                    {
+                        float l = samples[(framePos + f) * 2];
+                        float r = samples[(framePos + f) * 2 + 1];
+                        if (Math.Abs(l) > peak) peak = Math.Abs(l);
+                        if (Math.Abs(r) > peak) peak = Math.Abs(r);
+                        short sl = (short)Math.Clamp((int)(l * 32767f), -32768, 32767);
+                        short sr = (short)Math.Clamp((int)(r * 32767f), -32768, 32767);
+                        int bi = f * 4;
+                        bbuf[bi] = (byte)(sl & 0xFF); bbuf[bi + 1] = (byte)((sl >> 8) & 0xFF);
+                        bbuf[bi + 2] = (byte)(sr & 0xFF); bbuf[bi + 3] = (byte)((sr >> 8) & 0xFF);
+                    }
+                    fs.Write(bbuf, 0, frames * 4);
+                    framePos += frames;
+                }
+            }
+            if (peak >= 0.001f) { File.Move(tmp, cachePath, overwrite: true); return true; }
+            try { File.Delete(tmp); } catch { }
+            return false;
+        }
+        catch { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } return false; }
+    }
+
     private void RenderPreviewToFile(Card card, string? wildPart, string cachePath)
     {
         if (File.Exists(cachePath)) return;
         const int rate = 24000;
         var mix = new MixEngine(rate);
         var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
+        if (card.Type == CardType.Wild && wildPart == "transition")
+        {
+            var stinger = dir.RenderWildTransitionPreview(card);
+            if (stinger != null) WriteFloatStereoWav(stinger, rate, cachePath);
+            return;
+        }
         double bpm = card.Tempo > 0 ? card.Tempo : 120;
         dir.SetTempo(bpm);
         if (card.Key != MusicKey.None) dir.SetKey((int)card.Key, card.Mode == MusicMode.Minor);
@@ -1903,7 +1963,7 @@ internal sealed class AndroidLocalServer : IDisposable
         _lastPlayedCard = card;
 
         string? rawPart = ctx.Request.QueryString["part"]?.Trim().ToLowerInvariant();
-        string? wildPart = (card.Type == CardType.Wild && rawPart is "lead" or "loop" or "beat" or "bass") ? rawPart : null;
+        string? wildPart = (card.Type == CardType.Wild && rawPart is "lead" or "loop" or "beat" or "bass" or "transition") ? rawPart : null;
 
         try
         {
@@ -1917,6 +1977,26 @@ internal sealed class AndroidLocalServer : IDisposable
             {
                 ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
                 await WriteFileAsync(ctx, cachePath, "audio/wav");
+                return;
+            }
+
+            if (card.Type == CardType.Wild && wildPart == "transition")
+            {
+                bool ok = await Task.Run(() =>
+                {
+                    const int trRate = 24000;
+                    var trMix = new MixEngine(trRate);
+                    var trDir = new MixDirector(trMix, _audioDir) { PinMaster = true };
+                    var stinger = trDir.RenderWildTransitionPreview(card);
+                    return stinger != null && WriteFloatStereoWav(stinger, trRate, cachePath);
+                }, ct);
+                if (ok && File.Exists(cachePath))
+                {
+                    ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+                    await WriteFileAsync(ctx, cachePath, "audio/wav");
+                    return;
+                }
+                await WriteStatusAsync(ctx, 404);
                 return;
             }
 
