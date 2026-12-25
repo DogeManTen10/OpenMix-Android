@@ -5721,6 +5721,10 @@
       #pcr-sheet{position:absolute;inset:0;z-index:20;background:rgba(4,6,14,.94);display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));gap:8px}
       .pcr-sh-hd{display:flex;align-items:center;gap:8px;flex:none}
       .pcr-sh-hd input{flex:1;min-width:0;padding:9px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.24);background:#0c0f1b;color:#fff;font:700 13px/1.2 inherit;outline:none}
+      .pcr-sh-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;flex:none}
+      .pcr-sh-sl{border:1.5px solid color-mix(in srgb,var(--sc,#fff) 45%,transparent);background:rgba(16,19,34,.9);color:#dbe6ff;border-radius:11px;padding:7px 4px;font:900 10px/1.15 inherit;letter-spacing:.07em;text-align:center;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pcr-sh-sl.on{background:color-mix(in srgb,var(--sc,#fff) 24%,#14182a);border-color:var(--sc,#fff);color:#fff;box-shadow:0 0 14px -2px var(--sc,#fff)}
+      .pcr-sh-sl small{display:block;font-size:8.5px;font-weight:700;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pcr-sh-ty{display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none;padding:2px 0}
       .pcr-sh-ty::-webkit-scrollbar{display:none}
       .pcr-sh-ty span{padding:7px 12px;border-radius:999px;border:1.5px solid var(--tc,rgba(255,255,255,.24));background:#101322;color:#dbe4f8;font:900 10.5px/1 inherit;letter-spacing:.1em;white-space:nowrap;cursor:pointer}
@@ -5786,6 +5790,7 @@
           <b>${esc(String(pcName || 'WINDOWS PC').toUpperCase())} DJ DECK</b>
           <small id="pcr-sub">CONNECTING TO PC…</small>
         </div>
+        <button class="pcr-btn cyan" id="pcr-cards">🃏 CARDS</button>
         <button class="pcr-btn" id="pcr-rec">● REC</button>
         <button class="pcr-btn cyan" id="pcr-sync">⇄ SYNC</button>
         <button class="pcr-btn" id="pcr-close">EXIT</button>
@@ -5882,19 +5887,30 @@
     };
 
     const openCardPicker = slotIdx => {
-      pcRemotePickSlot = slotIdx;
+      pcRemotePickSlot = slotIdx >= 0 && slotIdx < 5 ? slotIdx : 0;
       el.querySelector('#pcr-sheet')?.remove();
       const sh = document.createElement('div');
       sh.id = 'pcr-sheet';
       sh.innerHTML = `
         <div class="pcr-sh-hd">
-          <b style="font-size:12px;letter-spacing:.12em;color:#7defff;white-space:nowrap">SLOT ${slotIdx + 1}</b>
           <input id="pcr-q" type="search" placeholder="Search 440 songs, artists, packs…" value="${esc(pcRemotePickSearch)}">
-          <button class="pcr-btn" id="pcr-sh-x">CLOSE</button>
+          <button class="pcr-btn cyan" id="pcr-sh-x">DONE</button>
         </div>
+        <div class="pcr-sh-slots" id="pcr-slots"></div>
         <div class="pcr-sh-ty" id="pcr-ty">${DC_TYPES.map(([t, col, lbl]) => `<span class="${pcRemotePickType === t ? 'on' : ''}" data-pty="${t}" style="--tc:${col}">${lbl}</span>`).join('')}</div>
         <div class="pcr-sh-grid" id="pcr-grid"></div>`;
       el.appendChild(sh);
+
+      const drawSlotBar = () => {
+        const sb = sh.querySelector('#pcr-slots'); if (!sb) return;
+        const pcSlots = (pcRemoteState && pcRemoteState.slots) || [];
+        sb.innerHTML = [0, 1, 2, 3, 4].map(i => {
+          const s = pcSlots[i];
+          const nm = (s && s.occupied && s.name) ? s.name : 'Empty';
+          return `<div class="pcr-sh-sl${pcRemotePickSlot === i ? ' on' : ''}" data-psl="${i}" style="--sc:${SLOT_COLS[i]}">SLOT ${i + 1} · ${SLOT_NAMES[i]}<small>${esc(nm)}</small></div>`;
+        }).join('');
+      };
+
       const drawGrid = () => {
         const gEl = sh.querySelector('#pcr-grid'); if (!gEl) return;
         const cat = dcCatalog || [];
@@ -5909,9 +5925,16 @@
           <div class="b"></div>
           <div class="m"><b>${esc(c.name)}</b><span>${esc(c.artist)}</span></div></div>`).join('');
       };
+      drawSlotBar();
       drawGrid();
       sh.querySelector('#pcr-sh-x').onclick = () => { pcRemotePickSlot = -1; sh.remove(); };
       sh.querySelector('#pcr-q').oninput = ev => { pcRemotePickSearch = ev.target.value; drawGrid(); };
+      sh.querySelector('#pcr-slots').onclick = ev => {
+        const s = ev.target.closest('[data-psl]'); if (!s) return;
+        pcRemotePickSlot = Number(s.dataset.psl);
+        haptic('tap');
+        drawSlotBar();
+      };
       sh.querySelector('#pcr-ty').onclick = ev => {
         const t = ev.target.closest('[data-pty]'); if (!t) return;
         pcRemotePickType = t.dataset.pty;
@@ -5920,11 +5943,12 @@
       };
       sh.querySelector('#pcr-grid').onclick = ev => {
         const card = ev.target.closest('[data-cid]'); if (!card) return;
+        const tgtSlot = pcRemotePickSlot;
         haptic('heavy');
-        pcrAction('playcard', { slot: slotIdx, cid: card.dataset.cid }).then(() => { pollPcStatus(); });
-        showToast(`DROPPED ON PC SLOT ${slotIdx + 1}`);
-        pcRemotePickSlot = -1;
-        sh.remove();
+        pcrAction('playcard', { slot: tgtSlot, cid: card.dataset.cid }).then(() => { pollPcStatus(); setTimeout(drawSlotBar, 220); });
+        showToast(`DROPPED ON PC SLOT ${tgtSlot + 1}`);
+        pcRemotePickSlot = (tgtSlot + 1) % 5;
+        drawSlotBar();
       };
     };
 
@@ -6021,6 +6045,12 @@
 
     // Master Deck & Header buttons
     el.querySelector('#pcr-close').onclick = closePcRemoteModal;
+    el.querySelector('#pcr-cards').onclick = () => {
+      haptic('tap');
+      const pcSlots = (pcRemoteState && pcRemoteState.slots) || [];
+      const firstEmpty = pcSlots.findIndex(s => !s || !s.occupied);
+      openCardPicker(firstEmpty >= 0 ? firstEmpty : 0);
+    };
     el.querySelector('#pcr-dm').onclick = () => { haptic('heavy'); pcrAction('dropmix').then(() => pollPcStatus()); showToast('⚡ PC DROPMIX!'); };
     el.querySelector('#pcr-rst').onclick = () => { haptic('tap'); pcrAction('resetvols').then(() => pollPcStatus()); showToast('PC VOLUMES · 0 dB'); };
     el.querySelector('#pcr-rand').onclick = () => {
