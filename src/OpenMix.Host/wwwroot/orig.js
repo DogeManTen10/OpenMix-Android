@@ -365,13 +365,13 @@
     .o-slot .vol.vol-dual .vh .ln { left: -4px; right: -4px; background: var(--vc); box-shadow: 0 0 16px 3px var(--vc); }
     .o-slot .vol.vol-dual .vh .vlbl { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 12px; border-radius: 99px; background: #000c; border: 2px solid var(--vc); color: #fff; font: 800 22px/1 var(--o-avenir); letter-spacing: .1em; white-space: nowrap; }
     .o-slot.dragv { cursor: ns-resize; touch-action: none; }
-    .f-info { position: absolute; left: 300px; top: 190px; width: 1320px; display: flex; gap: 60px; padding: 50px; box-sizing: border-box; background: #1c1c1c; border: 4px solid #fff; border-radius: 10px; cursor: pointer; }
-    .f-info .art { width: 520px; height: 520px; object-fit: cover; border-radius: 12px; }
-    .f-info .tx { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-    .f-info b { font-size: 64px; font-weight: 800; letter-spacing: .06em; line-height: 1.12; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 40px; letter-spacing: .1em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-    .f-info .row { display: flex; align-items: center; gap: 16px; font-size: 36px; letter-spacing: .12em; } .f-info .row img { height: 60px; }
-    .f-info .row i { width: 60px; height: 60px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .f-info .fxr { font-size: 34px; text-transform: uppercase; } .f-info .sm { font-size: 24px; color: #888; }
+    .f-info { position: absolute; left: 460px; top: 185px; width: 1000px; max-height: 730px; overflow: hidden; display: flex; align-items: flex-start; gap: 36px; padding: 34px 38px; box-sizing: border-box; background: #181920; border: 3px solid #ffffffcc; border-radius: 18px; box-shadow: 0 24px 70px #000c; cursor: pointer; }
+    .f-info .art { width: 350px; height: 350px; flex: none; object-fit: cover; border-radius: 14px; box-shadow: 0 12px 32px #000a; }
+    .f-info .tx { display: flex; flex-direction: column; gap: 13px; min-width: 0; flex: 1; }
+    .f-info b { font-size: 42px; font-weight: 800; letter-spacing: .05em; line-height: 1.1; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 27px; letter-spacing: .09em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
+    .f-info .row { display: flex; align-items: center; gap: 12px; font-size: 25px; letter-spacing: .1em; } .f-info .row img { height: 40px; }
+    .f-info .row i { width: 40px; height: 40px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .f-info .fxr { font-size: 24px; text-transform: uppercase; } .f-info .sm { font-size: 19px; color: #8c92a4; }
   </style>`);
 
   let tickerCard = null, lastTops = null, volDrag = null, fInfo = null, studioDrag = null;
@@ -435,7 +435,7 @@
         ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
         <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
         ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
-        ${(fi.genres || []).length || fi.year ? `<div class="row sm" style="font-size:28px;color:#bbb">${(fi.genres || []).map(g => esc(g).toUpperCase()).join(' · ')}${fi.year ? ` · ${esc(fi.year)}` : ''}</div>` : ''}
+        ${(fi.genres || []).length || fi.year ? `<div class="row sm" style="font-size:21px;color:#bbb">${(fi.genres || []).map(g => esc(g).toUpperCase()).join(' · ')}${fi.year ? ` · ${esc(fi.year)}` : ''}</div>` : ''}
         ${(() => { const p = [fi.print, fi.num].filter(Boolean).join(' '); const art = fi.illustrator ? `ART: ${fi.illustrator.toUpperCase()}` : ''; const line = [p, art].filter(Boolean).join(' · '); return line ? `<div class="row sm">${esc(line)}</div>` : ''; })()}
         <div class="fi-acts">
           <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>

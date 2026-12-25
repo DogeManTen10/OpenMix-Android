@@ -38,6 +38,8 @@
   let dotDragging = false;
   let dotDragTarget = null;
   let lastCtx = '';
+  let lastCursorEl = null;
+  let cursorGlideUntil = 0;
 
   // Hold-to-repeat state for Digital Cards (supports BOTH Left Stick AND D-Pad!)
   let cardHoldDir = '';      // 'u' | 'd' | 'l' | 'r' | ''
@@ -167,6 +169,9 @@
                     border-color 110ms ease, background 110ms ease, opacity 120ms ease;
         box-sizing: border-box;
       }
+      #om-gp-cursor.locked {
+        transition: border-color 110ms ease, background 110ms ease, opacity 120ms ease !important;
+      }
       #om-gp-cursor.wild-mode {
         border-color: #FFFFFF;
         box-shadow: 0 0 0 2px #fff, -8px 0 26px 4px #FFF100, 8px 0 26px 4px #00BFF3, 0 -8px 26px 4px #EB0C6D, 0 8px 26px 4px #50B048;
@@ -264,7 +269,7 @@
     }
     const pause = document.querySelector('.o-pause, .pz-wrap, #o-pause');
     if (pause && isVisible(pause)) return pause;
-    const fi = document.querySelector('.fi-card, .fi-ov, #f-info .fi-box');
+    const fi = document.querySelector('.f-info, #f-info .pz, .fi-card, .fi-ov, #f-info .fi-box');
     if (fi && isVisible(fi)) return fi;
     return null;
   }
@@ -670,8 +675,17 @@
     }
     if (!targetEl || !isVisible(targetEl, true)) {
       cur.style.opacity = '0';
+      lastCursorEl = null;
       return;
     }
+    const now = performance.now();
+    if (targetEl !== lastCursorEl) {
+      lastCursorEl = targetEl;
+      cursorGlideUntil = now + 115; // smooth 70ms glide when moving to a new slot/card
+    }
+    // Instant 0ms lock once arrived so the highlight box bounces 1:1 with the card's music hop!
+    cur.classList.toggle('locked', now >= cursorGlideUntil);
+
     const r = targetEl.getBoundingClientRect();
     const pad = 5;
     const left = Math.max(2, r.left - pad);
@@ -791,7 +805,10 @@
         const lbl = (performance.now() < volBadgeUntil && volBadgeText)
           ? volBadgeText
           : `SLOT ${slot + 1} · ${gl.a} CARDS`;
-        positionBoxCursor(slots[slot], lbl, colorForSlot(slot));
+        // Track the bouncing .art box when a card is loaded so the highlight hops 1:1 with the music!
+        const artBox = slots[slot].querySelector('.art');
+        const trackEl = (artBox && isVisible(artBox, true)) ? artBox : slots[slot];
+        positionBoxCursor(trackEl, lbl, colorForSlot(slot));
         return;
       }
     }
