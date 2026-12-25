@@ -158,23 +158,19 @@
       /* Gamemode Highlight Box (Freestyle Slots, Freestyle Top Bar & Digital Cards) */
       #om-gp-cursor {
         position: fixed; z-index: 9690; pointer-events: none;
-        border: 3.5px solid var(--gpc, #00E5FF);
+        border: 4px solid var(--gpc, #00E5FF);
         border-radius: 16px;
-        background: rgba(0, 229, 255, 0.07);
+        background: var(--gpc-bg, rgba(0, 229, 255, 0.08));
         animation: om-gp-pulse 1.15s ease-in-out infinite;
         transition: left 70ms cubic-bezier(.22,1,.36,1), top 70ms cubic-bezier(.22,1,.36,1),
                     width 70ms cubic-bezier(.22,1,.36,1), height 70ms cubic-bezier(.22,1,.36,1),
-                    opacity 120ms ease;
+                    border-color 110ms ease, background 110ms ease, opacity 120ms ease;
         box-sizing: border-box;
       }
-      #om-gp-cursor.card-mode {
-        --gpc: #FFF100;
-        --gpc-in: rgba(255, 241, 0, 0.28);
-        background: rgba(255, 241, 0, 0.07);
-      }
-      #om-gp-cursor.ps-mode:not(.card-mode) {
-        --gpc: #38C6FF;
-        --gpc-in: rgba(56, 198, 255, 0.32);
+      #om-gp-cursor.wild-mode {
+        border-color: #FFFFFF;
+        box-shadow: 0 0 0 2px #fff, -8px 0 26px 4px #FFF100, 8px 0 26px 4px #00BFF3, 0 -8px 26px 4px #EB0C6D, 0 8px 26px 4px #50B048;
+        animation: none;
       }
       #om-gp-cursor .tag {
         position: absolute; left: 50%; top: -28px; transform: translateX(-50%);
@@ -273,14 +269,42 @@
     return null;
   }
 
-  function isVisible(el) {
+  function isVisible(el, allowNoPointer) {
     if (!el || !el.isConnected) return false;
     const r = el.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return false;
     if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) return false;
     const cs = getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.08 || cs.pointerEvents === 'none') return false;
+    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.08) return false;
+    if (!allowNoPointer && cs.pointerEvents === 'none') return false;
     return true;
+  }
+
+  const CARD_TYPE_COLORS = {
+    Lead: '#FFF100',
+    Loop: '#EB0C6D',
+    Beat: '#00BFF3',
+    Bass: '#50B048',
+    Fx:   '#C64BFF',
+    Wild: 'WILD',
+  };
+  const EMPTY_SLOT_COLORS = ['#FFF100', '#EB0C6D', '#00BFF3', '#2996FF', '#50B048'];
+
+  function colorForSlot(k) {
+    const st = window.OMState && window.OMState();
+    const c = st && st.pads && st.pads[k] && st.pads[k].top;
+    if (c && c.type && CARD_TYPE_COLORS[c.type]) return CARD_TYPE_COLORS[c.type];
+    return EMPTY_SLOT_COLORS[k] || '#00E5FF';
+  }
+
+  function colorForCardEl(cardEl) {
+    if (!cardEl) return '#FFF100';
+    const bar = cardEl.querySelector('.bar');
+    const bg = bar ? (bar.style.background || bar.style.backgroundColor || getComputedStyle(bar).backgroundColor) : '';
+    if (bg && (bg.includes('gradient') || bg === 'rgb(255, 255, 255)' || bg.toLowerCase() === '#fff' || bg.toLowerCase() === '#ffffff'))
+      return 'WILD';
+    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+    return '#FFF100';
   }
 
   function getFreestyleSlots() {
@@ -340,19 +364,22 @@
 
   // Returns navigable targets in Freestyle when Studio is OPEN:
   // normal cards = 1 target (full slot), Wild cards in 2-color slots = 2 separate half-slider targets (.vh[data-vp="0"] & [data-vp="1"])!
+  // NOTE: .vol has pointer-events:none in CSS so we pass allowNoPointer=true to isVisible()!
   function getStudioTargets() {
     const slots = getFreestyleSlots();
     const out = [];
     slots.forEach((slotEl, k) => {
-      const halves = [...slotEl.querySelectorAll('.vol.vol-dual .vh[data-vp]')].filter(isVisible);
+      const halves = [...slotEl.querySelectorAll('.vol.vol-dual .vh[data-vp]')].filter(el => isVisible(el, true));
       if (halves.length === 2) {
         halves.forEach((vh, idx) => {
           const p = Number(vh.dataset.vp ?? idx);
           const lbl = (vh.querySelector('.vlbl')?.textContent || (p === 0 ? 'LEFT' : 'RIGHT')).trim().toUpperCase();
-          out.push({ slot: k, part: p, el: vh, label: `SLOT ${k + 1} · ${lbl}` });
+          const col = (vh.style.getPropertyValue('--vc') || '').trim()
+            || (lbl === 'LEAD' ? '#FFF100' : lbl === 'LOOP' ? '#EB0C6D' : lbl === 'BEAT' ? '#00BFF3' : lbl === 'BASS' ? '#50B048' : '#FFFFFF');
+          out.push({ slot: k, part: p, el: vh, label: `SLOT ${k + 1} · ${lbl}`, color: col });
         });
       } else {
-        out.push({ slot: k, part: null, el: slotEl, label: `SLOT ${k + 1}` });
+        out.push({ slot: k, part: null, el: slotEl, label: `SLOT ${k + 1}`, color: colorForSlot(k) });
       }
     });
     return out;
@@ -443,7 +470,7 @@
     const items = getFreestyleTopBarItems();
     if (!items.length) return false;
     freestyleZone = 'topbar';
-    if (fromSlotEl && isVisible(fromSlotEl)) {
+    if (fromSlotEl && isVisible(fromSlotEl, true)) {
       const sr = fromSlotEl.getBoundingClientRect();
       const sx = sr.left + sr.width / 2;
       let bestI = 0, bestD = Infinity;
@@ -632,7 +659,7 @@
     if (cur) cur.style.opacity = '0';
   }
 
-  function positionBoxCursor(targetEl, label, isCard) {
+  function positionBoxCursor(targetEl, label, color) {
     ensureStyle();
     let cur = document.getElementById('om-gp-cursor');
     if (!cur) {
@@ -641,12 +668,12 @@
       cur.innerHTML = '<div class="tag"></div>';
       document.body.appendChild(cur);
     }
-    if (!targetEl || !isVisible(targetEl)) {
+    if (!targetEl || !isVisible(targetEl, true)) {
       cur.style.opacity = '0';
       return;
     }
     const r = targetEl.getBoundingClientRect();
-    const pad = isCard ? 4 : 6;
+    const pad = 5;
     const left = Math.max(2, r.left - pad);
     const top = Math.max(2, r.top - pad);
     const w = Math.min(window.innerWidth - 4, r.width + pad * 2);
@@ -657,8 +684,13 @@
     cur.style.width = w + 'px';
     cur.style.height = h + 'px';
     cur.style.opacity = '1';
-    cur.classList.toggle('card-mode', !!isCard);
-    cur.classList.toggle('ps-mode', kind === 'ps');
+
+    const isWild = color === 'WILD';
+    cur.classList.toggle('wild-mode', isWild);
+    const accent = isWild ? '#FFFFFF' : (color || (kind === 'ps' ? '#38C6FF' : '#00E5FF'));
+    cur.style.setProperty('--gpc', accent);
+    cur.style.setProperty('--gpc-in', `color-mix(in srgb, ${accent} 32%, transparent)`);
+    cur.style.setProperty('--gpc-bg', `color-mix(in srgb, ${accent} 10%, transparent)`);
     cur.classList.toggle('tag-bottom', top < 34);
 
     const tag = cur.querySelector('.tag');
@@ -703,7 +735,7 @@
       if (!cards.length) { hideBoxCursor(); return; }
       gridIdx = Math.max(0, Math.min(cards.length - 1, gridIdx));
       cards.forEach((c, i) => c.classList.toggle('gp-card-focus', i === gridIdx));
-      positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, true);
+      positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, colorForCardEl(cards[gridIdx]));
       return;
     }
 
@@ -719,7 +751,8 @@
         if (items.length) {
           topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
           const it = items[topBarIdx];
-          positionBoxCursor(it, `${topBarLabel(it)} · ${gl.a}`, false);
+          const topCol = it.classList.contains('f-rec-on') || it.classList.contains('f-rec-pill') ? '#FF2D55' : (kind === 'ps' ? '#38C6FF' : '#00E5FF');
+          positionBoxCursor(it, `${topBarLabel(it)} · ${gl.a}`, topCol);
           return;
         }
         freestyleZone = 'slots';
@@ -731,7 +764,7 @@
         if (items.length) {
           studioBarIdx = Math.max(0, Math.min(items.length - 1, studioBarIdx));
           const it = items[studioBarIdx];
-          positionBoxCursor(it, `${studioBarLabel(it)} · ${gl.a}`, false);
+          positionBoxCursor(it, `${studioBarLabel(it)} · ${gl.a}`, kind === 'ps' ? '#38C6FF' : '#00E5FF');
           return;
         }
         freestyleZone = 'slots';
@@ -747,7 +780,7 @@
           const lbl = (performance.now() < volBadgeUntil && volBadgeText)
             ? volBadgeText
             : `${tgt.label} · ${pct}% · ${gl.lt}▼ ${gl.rt}▲`;
-          positionBoxCursor(tgt.el, lbl, false);
+          positionBoxCursor(tgt.el, lbl, tgt.color);
           return;
         }
       }
@@ -758,7 +791,7 @@
         const lbl = (performance.now() < volBadgeUntil && volBadgeText)
           ? volBadgeText
           : `SLOT ${slot + 1} · ${gl.a} CARDS`;
-        positionBoxCursor(slots[slot], lbl, false);
+        positionBoxCursor(slots[slot], lbl, colorForSlot(slot));
         return;
       }
     }
