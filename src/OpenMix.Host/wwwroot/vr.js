@@ -29,8 +29,11 @@ let smoothVu = [0, 0, 0, 0, 0];
 let beatNow = 0;
 let xrSession = null;
 
-// ---- Renderer, Scene, Camera ----
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+// ---- Renderer, Scene, Camera (create WebGL2 with xrCompatible:true from frame 0 to prevent Chrome SteamVR hang!) ----
+const canvasEl = document.createElement('canvas');
+const glCtx = canvasEl.getContext('webgl2', { xrCompatible: true, antialias: true, alpha: false, powerPreference: 'high-performance' })
+           || canvasEl.getContext('webgl', { xrCompatible: true, antialias: true, alpha: false, powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: canvasEl, context: glCtx || undefined, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.xr.enabled = true;
@@ -823,13 +826,20 @@ es.addEventListener('state', ev => {
     if (smartOnly) refreshCrateMeshes();
   } catch {}
 });
-setInterval(async () => {
-  try {
-    const d = await fetch('/api/wear/vu').then(r => r.json());
-    if (d && Array.isArray(d.levels)) vuLevels = d.levels;
-    if (d && typeof d.beat === 'number') beatNow = d.beat;
-  } catch {}
-}, 32);
+let vuPaused = false;
+async function pollVuLoop() {
+  while (true) {
+    if (!vuPaused) {
+      try {
+        const d = await fetch('/api/wear/vu').then(r => r.json());
+        if (d && Array.isArray(d.levels)) vuLevels = d.levels;
+        if (d && typeof d.beat === 'number') beatNow = d.beat;
+      } catch {}
+    }
+    await new Promise(r => setTimeout(r, 40));
+  }
+}
+pollVuLoop();
 
 // =========================================================================
 // WEBXR LAUNCH & DESKTOP HUD BUTTONS
@@ -860,12 +870,10 @@ async function initXrButton() {
       return;
     }
     enterBtn.disabled = true;
-    xrNote.textContent = 'Starting SteamVR / OpenXR session…';
+    vuPaused = true;
+    renderer.setAnimationLoop(null);
+    xrNote.textContent = 'Connecting to SteamVR / PSVR2… (keep headset awake)';
     try {
-      const gl = renderer.getContext();
-      if (gl && typeof gl.makeXRCompatible === 'function') {
-        await gl.makeXRCompatible();
-      }
       let sess = null;
       try {
         renderer.xr.setReferenceSpaceType('local-floor');
@@ -886,12 +894,16 @@ async function initXrButton() {
         postApi('/api/discord/activity', { label: '' }).catch(() => {});
       });
       await renderer.xr.setSession(sess);
+      renderer.setAnimationLoop(onFrame);
+      vuPaused = false;
       document.body.classList.add('in-xr');
       enterBtn.disabled = false;
       enterBtn.textContent = '✕ EXIT VR SESSION';
-      xrNote.textContent = '🥽 LIVE IN VR HEADSET! Put on your PSVR2 — desktop preview pauses while streaming 90/120 Hz to headset.';
+      xrNote.textContent = '🥽 LIVE IN VR HEADSET! Put on your PSVR2 — streaming directly to headset.';
       postApi('/api/discord/activity', { label: vrMode === 'saber' ? 'OpenMix VR · DropBeat Saber' : 'OpenMix VR · Freestyle' }).catch(() => {});
     } catch (e) {
+      vuPaused = false;
+      renderer.setAnimationLoop(onFrame);
       enterBtn.disabled = false;
       xrNote.textContent = 'VR start failed: ' + (e && e.message ? e.message : String(e));
       console.error('WebXR start failed:', e);
@@ -915,7 +927,7 @@ function distPointToSeg(p, a, b) {
   return p.distanceTo(tmpV2.copy(a).addScaledVector(ab, t));
 }
 
-renderer.setAnimationLoop((nowMs, xrFrame) => {
+function onFrame(nowMs, xrFrame) {
   try {
   const safeNow = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : performance.now();
   const rawDt = (safeNow - lastTime) * 0.001;
@@ -1192,7 +1204,8 @@ renderer.setAnimationLoop((nowMs, xrFrame) => {
   } catch (err) {
     console.error('OpenMix VR frame error:', err);
   }
-});
+}
+renderer.setAnimationLoop(onFrame);
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
