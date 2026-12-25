@@ -2855,6 +2855,7 @@
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           ${(!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           ${st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : ''}
           <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
@@ -3885,6 +3886,20 @@
           settingsCache = d;
           if (next !== 'off') window.OMGamepad?.pulse?.(next === 'strong' ? 0.75 : 0.35, 90);
           showToast('CONTROLLER RUMBLE: ' + next.toUpperCase());
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-lightbar') {
+        const order = ['sync', 'music', 'slot', 'off'];
+        const labels = { sync: 'SYNC (SLOT + BEAT)', music: 'MUSIC REACTIVE', slot: 'SLOT COLOR ONLY', off: 'OFF' };
+        const cur = String((settingsCache && settingsCache.controllerLightbar) || 'sync').toLowerCase();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        if (settingsCache) settingsCache.controllerLightbar = next;
+        haptic('medium');
+        post('/api/settings', { controllerLightbar: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          if (next !== 'off') window.OMGamepad?.pulse?.(0.28, 45, 0.4);
+          showToast('DUALSENSE LIGHTBAR: ' + (labels[next] || next.toUpperCase()));
           window.OrigUI.render(lastState);
         });
       }

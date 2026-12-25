@@ -26,16 +26,36 @@ internal sealed class WindowsGamepadService : IDisposable
     private readonly float[] _axes = new float[4];
     private long _seq;
 
-    // Native rumble state
+    // Native rumble + DualSense / DS4 lightbar & player LED state
     private byte _rumbleStrong;
     private byte _rumbleWeak;
     private long _rumbleUntilMs;
-    private bool _rumbleDirty;
+    private byte _reactiveStrong;
+    private byte _reactiveWeak;
+    private long _reactiveUntilMs;
+    private long _riserStartMs;
+    private int _riserDurationMs;
+    private float _riserIntensity = 1f;
+
+    private byte _ledR = 0;
+    private byte _ledG = 185;
+    private byte _ledB = 255;
+    private byte _playerLeds = 0x04; // center LED on idle
+    private bool _ledInitPending;
+    private bool _outputDirty;
+    private long _lastOutputSentMs;
+    private byte _btOutputSeq;
+    private byte _lastSentStrong, _lastSentWeak, _lastSentR, _lastSentG, _lastSentB, _lastSentPlayerLeds;
+
     private bool _isDualSense;
     private bool _isBluetooth;
     private int _xinputUser = -1;
     private SafeFileHandle? _hidHandle;
     private int _hidOutLen;
+
+    public bool IsConnected { get { lock (_lock) return _connected; } }
+    public bool IsSony { get { lock (_lock) return _connected && _kind == "ps"; } }
+    public bool IsDualSense { get { lock (_lock) return _connected && _isDualSense; } }
 
     public WindowsGamepadService()
     {
@@ -52,6 +72,7 @@ internal sealed class WindowsGamepadService : IDisposable
                 connected = _connected,
                 kind = _kind,
                 name = _name,
+                isDualSense = _isDualSense,
                 buttons = (bool[])_buttons.Clone(),
                 triggers = (float[])_triggers.Clone(),
                 axes = (float[])_axes.Clone(),
@@ -65,15 +86,79 @@ internal sealed class WindowsGamepadService : IDisposable
         lock (_lock)
         {
             if (!_connected) return;
-            _rumbleStrong = (byte)Math.Clamp((int)MathF.Round(strong * 255f), 0, 255);
-            _rumbleWeak = (byte)Math.Clamp((int)MathF.Round(weak * 255f), 0, 255);
-            _rumbleUntilMs = Environment.TickCount64 + Math.Clamp(durationMs, 25, 350);
-            _rumbleDirty = true;
+            byte s = (byte)Math.Clamp((int)MathF.Round(strong * 255f), 0, 255);
+            byte w = (byte)Math.Clamp((int)MathF.Round(weak * 255f), 0, 255);
+            long until = Environment.TickCount64 + Math.Clamp(durationMs, 20, 400);
+            // Keep whichever impulse is stronger if overlapping
+            if (until > _rumbleUntilMs || s >= _rumbleStrong) _rumbleStrong = Math.Max(s, _rumbleUntilMs > Environment.TickCount64 ? _rumbleStrong : (byte)0);
+            else _rumbleStrong = s;
+            if (until > _rumbleUntilMs || w >= _rumbleWeak) _rumbleWeak = Math.Max(w, _rumbleUntilMs > Environment.TickCount64 ? _rumbleWeak : (byte)0);
+            else _rumbleWeak = w;
+            _rumbleUntilMs = Math.Max(_rumbleUntilMs, until);
+            _outputDirty = true;
+        }
+    }
+
+    /// <summary>Sets short-lived continuous audio/FX reactive rumble (auto-decays if not refreshed).</summary>
+    public void SetReactiveRumble(float strong, float weak, int holdMs = 130)
+    {
+        lock (_lock)
+        {
+            if (!_connected) return;
+            byte s = (byte)Math.Clamp((int)MathF.Round(strong * 255f), 0, 255);
+            byte w = (byte)Math.Clamp((int)MathF.Round(weak * 255f), 0, 255);
+            _reactiveStrong = s;
+            _reactiveWeak = w;
+            _reactiveUntilMs = (s > 0 || w > 0) ? Environment.TickCount64 + Math.Clamp(holdMs, 40, 300) : 0;
+            _outputDirty = true;
+        }
+    }
+
+    /// <summary>Triggers a rising DropMix transition swell that slams into a heavy bass drop thump.</summary>
+    public void TriggerDropMixRiser(int durationMs = 1150, float intensity = 1f)
+    {
+        lock (_lock)
+        {
+            if (!_connected || intensity <= 0.01f) return;
+            _riserStartMs = Environment.TickCount64;
+            _riserDurationMs = Math.Clamp(durationMs, 400, 2200);
+            _riserIntensity = Math.Clamp(intensity, 0.1f, 1f);
+            _outputDirty = true;
+        }
+    }
+
+    /// <summary>Sets DualSense / DualShock 4 RGB lightbar and DualSense 5-LED slot strip (bits 0..4 = slots 1..5).</summary>
+    public void SetLightbar(byte r, byte g, byte b, byte playerLedsMask = 0x04)
+    {
+        lock (_lock)
+        {
+            if (!_connected) return;
+            byte pMask = (byte)(playerLedsMask & 0x1F);
+            if (_ledR == r && _ledG == g && _ledB == b && _playerLeds == pMask) return;
+            _ledR = r;
+            _ledG = g;
+            _ledB = b;
+            _playerLeds = pMask;
+            _outputDirty = true;
         }
     }
 
     public void Dispose()
     {
+        // Best-effort zero rumble & calm lightbar before closing handle
+        try
+        {
+            lock (_lock)
+            {
+                _rumbleStrong = 0; _rumbleWeak = 0; _rumbleUntilMs = 0;
+                _reactiveStrong = 0; _reactiveWeak = 0; _reactiveUntilMs = 0;
+                _riserStartMs = 0;
+                _ledR = 0; _ledG = 90; _ledB = 180; _playerLeds = 0x04;
+                _outputDirty = true;
+            }
+            TickOutput(forceImmediate: true);
+        }
+        catch { }
         _cts.Cancel();
         try { _hidHandle?.Dispose(); } catch { }
         try { _thread.Join(400); } catch { }
@@ -96,7 +181,7 @@ internal sealed class WindowsGamepadService : IDisposable
                     if (ReadHidReport(h, hidBuf, out int read))
                     {
                         if (read >= 10) ParseSonyReport(hidBuf, read);
-                        TickRumble();
+                        TickOutput();
                         Thread.Sleep(4);
                         continue;
                     }
@@ -114,7 +199,7 @@ internal sealed class WindowsGamepadService : IDisposable
                 {
                     if (PollXInput(_xinputUser))
                     {
-                        TickRumble();
+                        TickOutput();
                         Thread.Sleep(10);
                         continue;
                     }
@@ -269,6 +354,10 @@ internal sealed class WindowsGamepadService : IDisposable
                         _connected = true;
                         _kind = "ps";
                         _name = label + (isBt ? " (BT)" : " (USB)");
+                        _ledInitPending = true;
+                        _outputDirty = true;
+                        _btOutputSeq = 0;
+                        _lastOutputSentMs = 0;
                         _seq++;
                     }
                     Console.WriteLine($"gamepad: connected native HID -> {label} ({(isBt ? "Bluetooth" : "USB")}, in={inLen}, out={outLen})");
@@ -296,7 +385,7 @@ internal sealed class WindowsGamepadService : IDisposable
         int err = Marshal.GetLastWin32Error();
         if (err != ERROR_IO_PENDING) return false;
 
-        if (!ev.WaitOne(120))
+        if (!ev.WaitOne(25))
         {
             CancelIoEx(handle, ref ov);
             // Timeout waiting for next report (pad idle over BT) — still connected!
@@ -454,11 +543,13 @@ internal sealed class WindowsGamepadService : IDisposable
         return true;
     }
 
-    private void TickRumble()
+    private void TickOutput(bool forceImmediate = false)
     {
-        byte strong, weak;
+        byte strong, weak, r, g, b, pLeds;
         bool send = false;
+        bool initLeds = false;
         long now = Environment.TickCount64;
+
         lock (_lock)
         {
             if (_rumbleUntilMs > 0 && now >= _rumbleUntilMs)
@@ -466,15 +557,75 @@ internal sealed class WindowsGamepadService : IDisposable
                 _rumbleUntilMs = 0;
                 _rumbleStrong = 0;
                 _rumbleWeak = 0;
-                _rumbleDirty = true;
+                _outputDirty = true;
             }
-            if (_rumbleDirty)
+            if (_reactiveUntilMs > 0 && now >= _reactiveUntilMs)
             {
-                _rumbleDirty = false;
-                send = true;
+                _reactiveUntilMs = 0;
+                _reactiveStrong = 0;
+                _reactiveWeak = 0;
+                _outputDirty = true;
             }
-            strong = _rumbleStrong;
-            weak = _rumbleWeak;
+
+            // Optional DropMix riser -> bass drop haptic envelope
+            byte envStrong = 0, envWeak = 0;
+            if (_riserStartMs > 0)
+            {
+                long elapsed = now - _riserStartMs;
+                int dur = Math.Max(400, _riserDurationMs);
+                int dropEnd = dur + 220;
+                if (elapsed < dur)
+                {
+                    float t = Math.Clamp((float)elapsed / dur, 0f, 1f);
+                    // Rising crisp buzz + gradual low rumble swell
+                    envWeak = (byte)Math.Clamp((int)MathF.Round((0.15f + 0.75f * t * t) * _riserIntensity * 255f), 0, 255);
+                    envStrong = (byte)Math.Clamp((int)MathF.Round((0.06f + 0.35f * t * t) * _riserIntensity * 255f), 0, 255);
+                    _outputDirty = true;
+                }
+                else if (elapsed < dropEnd)
+                {
+                    // Big bass drop slam!
+                    float decay = 1f - Math.Clamp((float)(elapsed - dur) / 220f, 0f, 1f);
+                    envStrong = (byte)Math.Clamp((int)MathF.Round((0.45f + 0.55f * decay) * _riserIntensity * 255f), 0, 255);
+                    envWeak = (byte)Math.Clamp((int)MathF.Round(0.45f * decay * _riserIntensity * 255f), 0, 255);
+                    _outputDirty = true;
+                }
+                else
+                {
+                    _riserStartMs = 0;
+                    _outputDirty = true;
+                }
+            }
+
+            strong = Math.Max(Math.Max(_rumbleStrong, _reactiveStrong), envStrong);
+            weak = Math.Max(Math.Max(_rumbleWeak, _reactiveWeak), envWeak);
+            r = _ledR;
+            g = _ledG;
+            b = _ledB;
+            pLeds = _playerLeds;
+
+            bool rumbleChanged = strong != _lastSentStrong || weak != _lastSentWeak;
+            bool ledChanged = r != _lastSentR || g != _lastSentG || b != _lastSentB || pLeds != _lastSentPlayerLeds;
+
+            // Rate-limit pure LED animations (~33Hz on BT, ~50Hz on USB) so Bluetooth never chokes; flush rumble immediately!
+            int minLedGap = _isBluetooth ? 30 : 18;
+            if (forceImmediate || _ledInitPending || rumbleChanged || (ledChanged && (now - _lastOutputSentMs >= minLedGap)))
+            {
+                if (_outputDirty || _ledInitPending || rumbleChanged || ledChanged)
+                {
+                    send = true;
+                    initLeds = _ledInitPending;
+                    _ledInitPending = false;
+                    _outputDirty = false;
+                    _lastOutputSentMs = now;
+                    _lastSentStrong = strong;
+                    _lastSentWeak = weak;
+                    _lastSentR = r;
+                    _lastSentG = g;
+                    _lastSentB = b;
+                    _lastSentPlayerLeds = pLeds;
+                }
+            }
         }
         if (!send) return;
 
@@ -489,40 +640,112 @@ internal sealed class WindowsGamepadService : IDisposable
             return;
         }
 
-        if (_hidHandle is { IsInvalid: false, IsClosed: false } h && _isDualSense)
+        if (_hidHandle is { IsInvalid: false, IsClosed: false } h)
         {
             try
             {
-                if (!_isBluetooth)
+                if (_isDualSense)
                 {
-                    // DualSense USB Output Report 0x02 (48 bytes)
-                    var rep = new byte[Math.Max(48, _hidOutLen)];
-                    rep[0] = 0x02;
-                    rep[1] = 0x03; // Enable rumble emulation + motor flags
-                    rep[2] = 0x00;
-                    rep[3] = weak;   // Right (high-freq) motor
-                    rep[4] = strong; // Left (low-freq) motor
-                    WriteHidReport(h, rep);
+                    SendDualSenseOutput(h, strong, weak, r, g, b, pLeds, initLeds);
                 }
-                else if (_hidOutLen >= 78)
+                else
                 {
-                    // DualSense Bluetooth Enhanced Output Report 0x31 (78 bytes with CRC32)
-                    var rep = new byte[78];
-                    rep[0] = 0x31;
-                    rep[1] = 0x02; // HID flag
-                    rep[2] = 0x03; // Valid flag 0: rumble
-                    rep[3] = 0x00;
-                    rep[4] = weak;
-                    rep[5] = strong;
-                    uint crc = ComputeDualSenseBtCrc32(rep, 74);
-                    rep[74] = (byte)(crc & 0xFF);
-                    rep[75] = (byte)((crc >> 8) & 0xFF);
-                    rep[76] = (byte)((crc >> 16) & 0xFF);
-                    rep[77] = (byte)((crc >> 24) & 0xFF);
-                    WriteHidReport(h, rep);
+                    SendDualShock4Output(h, strong, weak, r, g, b);
                 }
             }
             catch { }
+        }
+    }
+
+    private void SendDualSenseOutput(SafeFileHandle h, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds)
+    {
+        // Linux hid-playstation.c struct dualsense_output_report_common (47 bytes):
+        //   c+0:  valid_flag0 (0x01 compatible vibration | 0x02 haptics select)
+        //   c+1:  valid_flag1 (0x04 lightbar control | 0x10 player LEDs control)
+        //   c+2:  motor_right (weak/high-freq)
+        //   c+3:  motor_left  (strong/low-freq)
+        //   c+38: valid_flag2 (0x02 lightbar setup control enable)
+        //   c+41: lightbar_setup (0x02 = release firmware blue fade -> immediate RGB)
+        //   c+42: led_brightness (0x00 = High)
+        //   c+43: player_leds (bits 0..4 = 5 white LEDs, bit 5 = 0x20 immediate no-fade)
+        //   c+44: lightbar_red
+        //   c+45: lightbar_green
+        //   c+46: lightbar_blue
+        if (!_isBluetooth)
+        {
+            var rep = new byte[Math.Max(48, _hidOutLen)];
+            rep[0] = 0x02;
+            FillDualSenseCommon(rep, 1, strong, weak, r, g, b, playerLeds, initLeds);
+            WriteHidReport(h, rep);
+        }
+        else if (_hidOutLen >= 78)
+        {
+            // DualSense Bluetooth Enhanced Output Report 0x31 (78 bytes):
+            //   [0] = 0x31, [1] = seq_tag ((seq << 4) | 0x00), [2] = 0x10 (DS_OUTPUT_TAG), [3..49] = common, [74..77] = CRC32
+            var rep = new byte[78];
+            rep[0] = 0x31;
+            rep[1] = (byte)((_btOutputSeq++ & 0x0F) << 4);
+            rep[2] = 0x10;
+            FillDualSenseCommon(rep, 3, strong, weak, r, g, b, playerLeds, initLeds);
+            uint crc = ComputeDualSenseBtCrc32(rep, 74);
+            rep[74] = (byte)(crc & 0xFF);
+            rep[75] = (byte)((crc >> 8) & 0xFF);
+            rep[76] = (byte)((crc >> 16) & 0xFF);
+            rep[77] = (byte)((crc >> 24) & 0xFF);
+            WriteHidReport(h, rep);
+        }
+    }
+
+    private static void FillDualSenseCommon(byte[] rep, int c, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds)
+    {
+        rep[c + 0] = 0x03;  // rumble emulation + motor flags
+        rep[c + 1] = 0x14;  // 0x04 Lightbar control | 0x10 Player LEDs control
+        rep[c + 2] = weak;  // Right (high-freq) motor
+        rep[c + 3] = strong; // Left (low-freq) motor
+        if (initLeds)
+        {
+            rep[c + 38] = 0x02; // DS_OUTPUT_VALID_FLAG2_LIGHTBAR_SETUP_CONTROL_ENABLE
+            rep[c + 41] = 0x02; // DS_OUTPUT_LIGHTBAR_SETUP_LIGHT_OUT (cancel PS5 boot blue fade)
+        }
+        rep[c + 42] = 0x00; // High LED brightness
+        rep[c + 43] = (byte)((playerLeds & 0x1F) | 0x20); // 5 slot LEDs + instant switch
+        rep[c + 44] = r;
+        rep[c + 45] = g;
+        rep[c + 46] = b;
+    }
+
+    private void SendDualShock4Output(SafeFileHandle h, byte strong, byte weak, byte r, byte g, byte b)
+    {
+        if (!_isBluetooth)
+        {
+            var rep = new byte[Math.Max(32, _hidOutLen)];
+            rep[0] = 0x05;
+            rep[1] = 0x07; // rumble + lightbar flags
+            rep[4] = weak;
+            rep[5] = strong;
+            rep[6] = r;
+            rep[7] = g;
+            rep[8] = b;
+            WriteHidReport(h, rep);
+        }
+        else if (_hidOutLen >= 78)
+        {
+            var rep = new byte[78];
+            rep[0] = 0x11;
+            rep[1] = 0xC0; // HID + CRC
+            rep[2] = 0x00;
+            rep[3] = 0x07; // rumble + lightbar flags
+            rep[6] = weak;
+            rep[7] = strong;
+            rep[8] = r;
+            rep[9] = g;
+            rep[10] = b;
+            uint crc = ComputeDualSenseBtCrc32(rep, 74);
+            rep[74] = (byte)(crc & 0xFF);
+            rep[75] = (byte)((crc >> 8) & 0xFF);
+            rep[76] = (byte)((crc >> 16) & 0xFF);
+            rep[77] = (byte)((crc >> 24) & 0xFF);
+            WriteHidReport(h, rep);
         }
     }
 

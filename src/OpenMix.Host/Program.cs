@@ -527,6 +527,17 @@ string appIcon = "default";
 bool dropBeatMode = false;
 bool vinylCrate3D = false;
 string controllerRumble = "strong";
+string controllerLightbar = "sync"; // "sync" | "music" | "slot" | "off"
+long gpCardFlashUntilMs = 0;
+byte gpFlashR = 0, gpFlashG = 195, gpFlashB = 255;
+bool gpFlashWild = false;
+long gpRiserStartMs = 0, gpRiserUntilMs = 0;
+int gpFocusSlot = -1;
+string gpFocusColor = "";
+string gpFocusCtx = "";
+string gpFocusFx = "";
+float gpFocusFxDepth = 0f;
+long gpFocusUpdatedMs = 0;
 bool discordRpcEnabled = true;
 string discordClientId = "1585841639275102230";
 var pcAppIcons = new (string Id, string Name)[]
@@ -597,6 +608,7 @@ try
         if (sr.TryGetProperty("dropBeatMode", out var dbmv)) dropBeatMode = dbmv.GetBoolean();
         if (sr.TryGetProperty("vinylCrate3D", out var v3dv)) vinylCrate3D = v3dv.GetBoolean();
         if (sr.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) controllerRumble = crs.ToLowerInvariant();
+        if (sr.TryGetProperty("controllerLightbar", out var clv) && clv.GetString() is { Length: > 0 } cls) controllerLightbar = cls.ToLowerInvariant();
         if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
     }
@@ -645,7 +657,7 @@ object SettingsView() => new
     music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
-    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, remapCount = remaps.Count,
+    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
@@ -728,6 +740,12 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     if (req.DropBeatMode is bool dbm) dropBeatMode = dbm;
     if (req.VinylCrate3D is bool vc3) vinylCrate3D = vc3;
     if (req.ControllerRumble is { Length: > 0 } cr) controllerRumble = cr.Trim().ToLowerInvariant() is "off" or "light" or "strong" ? cr.Trim().ToLowerInvariant() : "strong";
+    if (req.ControllerLightbar is { Length: > 0 } cl)
+    {
+        controllerLightbar = cl.Trim().ToLowerInvariant() is "sync" or "music" or "slot" or "off" ? cl.Trim().ToLowerInvariant() : "sync";
+        if (controllerLightbar == "off") nativeGamepad.SetLightbar(0, 0, 0, 0);
+        else { gpFlashWild = true; gpCardFlashUntilMs = Environment.TickCount64 + 650; }
+    }
     if (req.DiscordRpc is bool drp) discordRpcEnabled = drp;
     if (req.DiscordClientId is string dci) discordClientId = dci.Trim();
     if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
@@ -740,7 +758,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
-            dropBeatMode, vinylCrate3D, controllerRumble, discordRpc = discordRpcEnabled, discordClientId,
+            dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, discordRpc = discordRpcEnabled, discordClientId,
         }));
     }
     catch { }
@@ -1691,11 +1709,366 @@ app.MapPost("/api/discord/relay", (DiscordRelayRequest req) =>
     return Results.Ok(discordRpc.GetStatus());
 });
 
-// ---- Native Windows PS5 DualSense / DualShock 4 / Xbox XInput Bridge ----
+// ---- Native Windows PS5 DualSense / DualShock 4 / Xbox XInput Bridge + Lightbar & Dynamic Rumble Sync ----
+static (byte R, byte G, byte B, bool IsWild) DropMixCardRgb(CardType t) => t switch
+{
+    CardType.Lead => (255, 195, 0, false),   // Calibrated DropMix Yellow for DualSense LED
+    CardType.Loop => (255, 12, 108, false),  // Electric DropMix Red/Magenta
+    CardType.Beat => (0, 190, 255, false),   // Bright DropMix Cyan-Blue
+    CardType.Bass => (42, 220, 58, false),   // Vivid DropMix Green
+    CardType.Fx   => (190, 48, 255, false),  // Neon Violet
+    CardType.Wild => (255, 255, 255, true),  // Wild 4-color prism
+    _             => (0, 175, 255, false),
+};
+
+static (byte R, byte G, byte B) WildPrismRgb(double phase)
+{
+    // Smooth 4-stop DropMix Wild prism: Yellow -> Magenta -> Cyan -> Green
+    (float R, float G, float B)[] stops =
+    {
+        (255f, 195f, 0f),
+        (255f, 12f, 108f),
+        (0f, 190f, 255f),
+        (42f, 220f, 58f),
+    };
+    double p = ((phase % 1.0) + 1.0) % 1.0 * stops.Length;
+    int i0 = (int)Math.Floor(p) % stops.Length;
+    int i1 = (i0 + 1) % stops.Length;
+    float f = (float)(p - Math.Floor(p));
+    return (
+        (byte)Math.Clamp((int)MathF.Round(stops[i0].R + (stops[i1].R - stops[i0].R) * f), 0, 255),
+        (byte)Math.Clamp((int)MathF.Round(stops[i0].G + (stops[i1].G - stops[i0].G) * f), 0, 255),
+        (byte)Math.Clamp((int)MathF.Round(stops[i0].B + (stops[i1].B - stops[i0].B) * f), 0, 255)
+    );
+}
+
+static bool TryParseCssColor(string? s, out byte r, out byte g, out byte b, out bool isWild)
+{
+    r = 0; g = 185; b = 255; isWild = false;
+    if (string.IsNullOrWhiteSpace(s)) return false;
+    string t = s.Trim();
+    if (t.Equals("WILD", StringComparison.OrdinalIgnoreCase)) { isWild = true; return true; }
+    if (t.StartsWith("#") && t.Length == 7 &&
+        byte.TryParse(t.AsSpan(1, 2), System.Globalization.NumberStyles.HexNumber, null, out byte hr) &&
+        byte.TryParse(t.AsSpan(3, 2), System.Globalization.NumberStyles.HexNumber, null, out byte hg) &&
+        byte.TryParse(t.AsSpan(5, 2), System.Globalization.NumberStyles.HexNumber, null, out byte hb))
+    {
+        // Slightly warm-calibrate pure #FFF100 yellow so it looks yellow instead of lime on DualSense LED
+        if (hr >= 245 && hg >= 225 && hb <= 30) hg = 195;
+        r = hr; g = hg; b = hb;
+        return true;
+    }
+    if (t.StartsWith("rgb(", StringComparison.OrdinalIgnoreCase) && t.EndsWith(")"))
+    {
+        var parts = t[4..^1].Split(',');
+        if (parts.Length >= 3 &&
+            byte.TryParse(parts[0].Trim(), out byte rr) &&
+            byte.TryParse(parts[1].Trim(), out byte rg) &&
+            byte.TryParse(parts[2].Trim(), out byte rb))
+        {
+            if (rr >= 245 && rg >= 225 && rb <= 30) rg = 195;
+            r = rr; g = rg; b = rb;
+            return true;
+        }
+    }
+    return false;
+}
+
+float RumbleScale() => controllerRumble switch { "off" => 0f, "light" => 0.45f, _ => 1.0f };
+
+// Instant card-drop lightbar flash + tactile snap & DropMix riser haptics (works for Controller, Mouse, Physical Board & Mobile Remote!)
+table.PadChanged += (pad, c) =>
+{
+    if (!nativeGamepad.IsConnected) return;
+    long now = Environment.TickCount64;
+    if (c != null)
+    {
+        var (cr, cg, cb, wild) = DropMixCardRgb(c.Type);
+        gpFlashR = cr; gpFlashG = cg; gpFlashB = cb; gpFlashWild = wild;
+        gpCardFlashUntilMs = now + 320;
+        float sc = RumbleScale();
+        if (sc > 0f)
+        {
+            if (wild) nativeGamepad.Rumble(0.58f * sc, 0.72f * sc, 85);
+            else nativeGamepad.Rumble(0.42f * sc, 0.56f * sc, 58);
+        }
+    }
+};
+table.Music += cmd =>
+{
+    if (!nativeGamepad.IsConnected) return;
+    float sc = RumbleScale();
+    if (cmd is "freestyle_button" or "party_round")
+    {
+        long now = Environment.TickCount64;
+        gpRiserStartMs = now;
+        gpRiserUntilMs = now + 1350;
+        if (sc > 0f) nativeGamepad.TriggerDropMixRiser(1100, sc);
+    }
+    else if (cmd == "card_removed" && sc > 0f)
+    {
+        nativeGamepad.Rumble(0.14f * sc, 0.24f * sc, 34);
+    }
+};
+
+// Real-time ~40Hz DualSense Lightbar + 5-Slot Player LEDs + Beat-Locked Dynamic Rumble Sync loop
+_ = Task.Run(async () =>
+{
+    int lastBeatIdx = -1;
+    float prevBass = 0f;
+    long lastTransientMs = 0;
+    float smoothR = 0f, smoothG = 185f, smoothB = 255f;
+
+    while (!boardCts.IsCancellationRequested)
+    {
+        if (!nativeGamepad.IsConnected)
+        {
+            lastBeatIdx = -1;
+            prevBass = 0f;
+            await Task.Delay(220, boardCts.Token).ContinueWith(_ => { });
+            continue;
+        }
+
+        try
+        {
+            long now = Environment.TickCount64;
+            float[] lv = vu?.NowLevels() ?? new float[5];
+            bool playing = mix != null && !mix.IsEmpty && !table.Paused;
+            double bpm = mix?.PlayBpm ?? 120.0;
+            double heardBeat = playing ? Math.Max(0, mix!.BeatPosition - mix.OutputLatency * bpm / 60.0) : -1;
+            double beatFrac = heardBeat >= 0 ? (heardBeat - Math.Floor(heardBeat)) : 0;
+            int beatIdx = heardBeat >= 0 ? (int)Math.Floor(heardBeat) : -1;
+            float beatPulse = heardBeat >= 0 ? MathF.Pow(1f - (float)beatFrac, 2.3f) : 0f;
+
+            float bassEnergy = Math.Max(lv[3], lv[4]);
+            float totalEnergy = 0f;
+            for (int i = 0; i < 5; i++) if (lv[i] > totalEnergy) totalEnergy = lv[i];
+
+            // ---- 1) Beat-Locked Dynamic Rumble Sync ----
+            float rScale = RumbleScale();
+            if (rScale > 0f)
+            {
+                bool fxHeld = !string.IsNullOrEmpty(gpFocusFx) && (now - gpFocusUpdatedMs) < 1500;
+                if (fxHeld)
+                {
+                    float d = Math.Clamp(gpFocusFxDepth, 0.25f, 1f);
+                    nativeGamepad.SetReactiveRumble((0.18f + 0.30f * d) * rScale, (0.34f + 0.48f * d) * rScale, 120);
+                }
+                else if (playing && totalEnergy > 0.14f)
+                {
+                    if (beatIdx >= 0 && beatIdx != lastBeatIdx)
+                    {
+                        lastBeatIdx = beatIdx;
+                        bool downbeat = (beatIdx % 4) == 0;
+                        if (downbeat)
+                        {
+                            float s = Math.Clamp(0.28f + bassEnergy * 0.56f + totalEnergy * 0.14f, 0.24f, 0.92f) * rScale;
+                            float w = Math.Clamp(0.12f + totalEnergy * 0.24f, 0.10f, 0.42f) * rScale;
+                            nativeGamepad.Rumble(s, w, 74);
+                            lastTransientMs = now;
+                        }
+                        else if (bassEnergy > 0.24f || totalEnergy > 0.45f)
+                        {
+                            float s = Math.Clamp(0.18f + bassEnergy * 0.42f, 0.16f, 0.68f) * rScale;
+                            float w = 0.08f * rScale;
+                            nativeGamepad.Rumble(s, w, 46);
+                            lastTransientMs = now;
+                        }
+                    }
+                    else
+                    {
+                        // Syncopated kick transient between quarter notes
+                        float rise = bassEnergy - prevBass;
+                        if (rise > 0.17f && bassEnergy > 0.34f && (now - lastTransientMs) > 155)
+                        {
+                            lastTransientMs = now;
+                            float s = Math.Clamp(0.24f + bassEnergy * 0.46f, 0.22f, 0.78f) * rScale;
+                            nativeGamepad.Rumble(s, 0.12f * rScale, 52);
+                        }
+                    }
+                }
+                else
+                {
+                    lastBeatIdx = -1;
+                }
+            }
+            prevBass = bassEnergy * 0.68f + prevBass * 0.32f;
+
+            // ---- 2) DualSense / DS4 RGB Lightbar + 5-Slot Player LED Strip ----
+            if (nativeGamepad.IsSony)
+            {
+                if (controllerLightbar == "off")
+                {
+                    nativeGamepad.SetLightbar(0, 0, 0, 0);
+                }
+                else
+                {
+                    // 5 white LEDs beneath DualSense touchpad mirror the 5 DropMix board slots!
+                    byte slotMask = 0;
+                    for (int i = 0; i < 5; i++)
+                        if (table.Top(i) != null) slotMask |= (byte)(1 << i);
+
+                    bool hasRecentFocus = (now - gpFocusUpdatedMs) < 4000;
+                    int fSlot = hasRecentFocus ? gpFocusSlot : -1;
+                    if (now < gpRiserUntilMs)
+                    {
+                        // Riser sweep animation across all 5 player LEDs
+                        int step = (int)((now - gpRiserStartMs) / 70) % 5;
+                        slotMask = (byte)((1 << step) | (slotMask & 0x1F));
+                    }
+                    else if (fSlot is >= 0 and < 5 && gpFocusCtx is "freestyle" or "cards")
+                    {
+                        // Pulse the focused slot LED so you see your active slot right on the pad
+                        bool blinkOn = ((now / 260) % 2) == 0;
+                        if (blinkOn) slotMask |= (byte)(1 << fSlot);
+                        else if (table.Top(fSlot) != null) slotMask &= (byte)~(1 << fSlot);
+                    }
+                    else if (slotMask == 0)
+                    {
+                        slotMask = 0x04; // calm center LED when board is empty
+                    }
+
+                    float tr = 0f, tg = 175f, tb = 255f;
+                    bool snapImmediate = false;
+
+                    if (now < gpRiserUntilMs)
+                    {
+                        // DropMix riser -> accelerating 4-color prism culminating in white-hot drop flash!
+                        long elapsed = now - gpRiserStartMs;
+                        if (elapsed >= 1060)
+                        {
+                            float fade = 1f - Math.Clamp((elapsed - 1060) / 290f, 0f, 1f);
+                            tr = 255f; tg = 255f * (0.85f + 0.15f * fade); tb = 255f;
+                        }
+                        else
+                        {
+                            double speed = 1.4 + (elapsed / 1060.0) * 4.5;
+                            var (pr, pg, pb) = WildPrismRgb((elapsed / 1000.0) * speed);
+                            float bright = 0.72f + 0.28f * MathF.Sin(elapsed * 0.032f);
+                            tr = pr * bright; tg = pg * bright; tb = pb * bright;
+                        }
+                        snapImmediate = true;
+                    }
+                    else if (now < gpCardFlashUntilMs)
+                    {
+                        // Card dropped onto board -> crisp vibrant color flash!
+                        if (gpFlashWild)
+                        {
+                            var (pr, pg, pb) = WildPrismRgb((now % 800) / 800.0);
+                            tr = pr; tg = pg; tb = pb;
+                        }
+                        else
+                        {
+                            tr = gpFlashR; tg = gpFlashG; tb = gpFlashB;
+                        }
+                        snapImmediate = true;
+                    }
+                    else if (!string.IsNullOrEmpty(gpFocusFx) && (now - gpFocusUpdatedMs) < 1500)
+                    {
+                        // L2 / R2 FX Pad active -> electric strobe
+                        float osc = 0.55f + 0.45f * MathF.Abs(MathF.Sin(now * 0.022f));
+                        (float fr, float fg, float fb) = gpFocusFx switch
+                        {
+                            "filter" => (0f, 230f, 255f),
+                            "crush"  => (255f, 28f, 118f),
+                            _        => (198f, 65f, 255f),
+                        };
+                        tr = fr * osc; tg = fg * osc; tb = fb * osc;
+                        snapImmediate = true;
+                    }
+                    else
+                    {
+                        bool useFocus = controllerLightbar == "slot" ||
+                                        (controllerLightbar == "sync" && hasRecentFocus && gpFocusCtx is "freestyle" or "cards" && !string.IsNullOrEmpty(gpFocusColor));
+
+                        if (useFocus && TryParseCssColor(gpFocusColor, out byte fr, out byte fg, out byte fb, out bool fWild))
+                        {
+                            if (fWild)
+                            {
+                                var (pr, pg, pb) = WildPrismRgb((now % 3200) / 3200.0);
+                                tr = pr; tg = pg; tb = pb;
+                            }
+                            else
+                            {
+                                tr = fr; tg = fg; tb = fb;
+                            }
+                            // In SYNC mode, pulse the focused card color with the beat! In SLOT mode, keep it steady & vivid.
+                            if (controllerLightbar == "sync" && playing)
+                            {
+                                float gain = 0.42f + 0.58f * Math.Clamp(beatPulse * 0.85f + totalEnergy * 0.35f, 0f, 1f);
+                                tr *= gain; tg *= gain; tb *= gain;
+                            }
+                        }
+                        else if (playing)
+                        {
+                            // Music-reactive blend weighted by active slots' live VU energy (with dominant card cycling on bars!)
+                            float sumW = 0f, wr = 0f, wg = 0f, wb = 0f;
+                            int activeCount = 0;
+                            for (int i = 0; i < 5; i++)
+                            {
+                                var card = table.Top(i);
+                                if (card == null) continue;
+                                activeCount++;
+                                var (cr, cg, cb, cWild) = DropMixCardRgb(card.Type);
+                                if (cWild) (cr, cg, cb) = WildPrismRgb(((now % 3600) / 3600.0) + i * 0.2);
+                                // Favor the loudest stem right now so the lightbar shifts with vocals, beat, bass, etc.
+                                float w = 0.08f + lv[i] * lv[i] * 4.0f;
+                                if (beatIdx >= 0 && ((beatIdx / 4) % 5) == i) w += 0.45f;
+                                wr += cr * w; wg += cg * w; wb += cb * w; sumW += w;
+                            }
+                            if (sumW > 0.001f && activeCount > 0)
+                            {
+                                float gain = 0.36f + 0.64f * Math.Clamp(beatPulse * 0.78f + totalEnergy * 0.45f, 0.12f, 1f);
+                                tr = (wr / sumW) * gain;
+                                tg = (wg / sumW) * gain;
+                                tb = (wb / sumW) * gain;
+                            }
+                            else
+                            {
+                                float breath = 0.42f + 0.48f * beatPulse;
+                                tr = 0f; tg = 185f * breath; tb = 255f * breath;
+                            }
+                        }
+                        else
+                        {
+                            // Calm idle breathing OpenMix Cyan
+                            float breath = 0.38f + 0.28f * (0.5f + 0.5f * MathF.Sin(now * 0.0022f));
+                            tr = 0f; tg = 165f * breath; tb = 255f * breath;
+                        }
+                    }
+
+                    float alpha = snapImmediate ? 0.78f : 0.36f;
+                    smoothR += (tr - smoothR) * alpha;
+                    smoothG += (tg - smoothG) * alpha;
+                    smoothB += (tb - smoothB) * alpha;
+                    nativeGamepad.SetLightbar(
+                        (byte)Math.Clamp((int)MathF.Round(smoothR), 0, 255),
+                        (byte)Math.Clamp((int)MathF.Round(smoothG), 0, 255),
+                        (byte)Math.Clamp((int)MathF.Round(smoothB), 0, 255),
+                        slotMask);
+                }
+            }
+        }
+        catch { }
+
+        await Task.Delay(25, boardCts.Token).ContinueWith(_ => { });
+    }
+});
+
 app.MapGet("/api/gamepad/state", () => nativeGamepad.GetState());
 app.MapPost("/api/gamepad/rumble", (GamepadRumbleRequest req) =>
 {
     nativeGamepad.Rumble(req.Strong, req.Weak, req.DurationMs <= 0 ? 70 : req.DurationMs);
+    return Results.Ok(new { ok = true });
+});
+app.MapPost("/api/gamepad/focus", (GamepadFocusRequest req) =>
+{
+    gpFocusSlot = req.Slot;
+    gpFocusColor = req.Color ?? "";
+    gpFocusCtx = req.Context ?? "";
+    gpFocusFx = req.Fx ?? "";
+    gpFocusFxDepth = req.FxDepth;
+    gpFocusUpdatedMs = Environment.TickCount64;
     return Results.Ok(new { ok = true });
 });
 
@@ -2460,7 +2833,7 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? DigitalCards = null, string? BgColor = null, bool? BgUseM3 = null, double? CardBoxScale = null,
     int? CardBoxHeight = null, double? VocalBoostDb = null, double? BassBoostDb = null,
     bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
-    bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null,
+    bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, string? ControllerLightbar = null,
     bool? DiscordRpc = null, string? DiscordClientId = null);
 record DiscordActivityRequest(string? Label);
 record DiscordRelayRequest(bool Active, string? Details, string? State);
@@ -2714,6 +3087,7 @@ static class WinFullScreen
 }
 
 sealed record GamepadRumbleRequest(float Strong = 0.5f, float Weak = 0.35f, int DurationMs = 70);
+sealed record GamepadFocusRequest(int Slot = -1, string? Color = null, string? Context = null, string? Fx = null, float FxDepth = 0f);
 sealed record RemapSetRequest(
     string? Uid = null,
     string? OriginalCid = null,

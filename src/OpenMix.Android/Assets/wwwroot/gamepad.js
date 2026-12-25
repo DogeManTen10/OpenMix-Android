@@ -48,6 +48,9 @@
 
   let helpOpen = false;
   let lastFx = '';
+  let lastFxDepth = 0;
+  let lastFocusSig = '';
+  let lastFocusPostAt = 0;
   let lastVolSent = 0;
   let lastRStickAt = 0;
   let lastNavAt = 0;
@@ -721,6 +724,23 @@
     hideDot();
   }
 
+  function syncNativeFocus(ctx, fSlot, fColor, fFx, fFxDepth) {
+    if (activeGpIdx !== -2) return;
+    const now = performance.now();
+    const depthQ = Math.round((fFxDepth || 0) * 10) / 10;
+    const sig = `${ctx}|${fSlot}|${fColor || ''}|${fFx || ''}|${depthQ}`;
+    if (sig === lastFocusSig && now - lastFocusPostAt < 2400) return;
+    lastFocusSig = sig;
+    lastFocusPostAt = now;
+    postJson('/api/gamepad/focus', {
+      slot: typeof fSlot === 'number' ? fSlot : -1,
+      color: fColor || '',
+      context: ctx || '',
+      fx: fFx || '',
+      fxDepth: depthQ,
+    }).catch(() => {});
+  }
+
   function syncVisuals() {
     if (activeGpIdx === -1) { clearAllVisuals(); return; }
     const ctx = getContext();
@@ -728,6 +748,7 @@
 
     if (ctx === 'saber' || ctx === 'ss' || ctx === 'vinyl' || ctx === 'help') {
       clearAllVisuals();
+      syncNativeFocus(ctx, -1, '', '', 0);
       return;
     }
 
@@ -737,6 +758,7 @@
       document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
       hideBoxCursor();
       freestyleZone = 'slots';
+      syncNativeFocus('menu', -1, '', '', 0);
       return;
     }
 
@@ -746,10 +768,12 @@
     if (ctx === 'cards') {
       document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
       const cards = [...document.querySelectorAll('#dc-grid .dc-card')];
-      if (!cards.length) { hideBoxCursor(); return; }
+      if (!cards.length) { hideBoxCursor(); syncNativeFocus('cards', slot, colorForSlot(slot), '', 0); return; }
       gridIdx = Math.max(0, Math.min(cards.length - 1, gridIdx));
       cards.forEach((c, i) => c.classList.toggle('gp-card-focus', i === gridIdx));
-      positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, colorForCardEl(cards[gridIdx]));
+      const cardCol = colorForCardEl(cards[gridIdx]);
+      positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, cardCol);
+      syncNativeFocus('cards', slot, cardCol, '', 0);
       return;
     }
 
@@ -767,6 +791,7 @@
           const it = items[topBarIdx];
           const topCol = it.classList.contains('f-rec-on') || it.classList.contains('f-rec-pill') ? '#FF2D55' : (kind === 'ps' ? '#38C6FF' : '#00E5FF');
           positionBoxCursor(it, `${topBarLabel(it)} · ${gl.a}`, topCol);
+          syncNativeFocus('freestyle', -1, topCol, lastFx, lastFxDepth);
           return;
         }
         freestyleZone = 'slots';
@@ -778,7 +803,9 @@
         if (items.length) {
           studioBarIdx = Math.max(0, Math.min(items.length - 1, studioBarIdx));
           const it = items[studioBarIdx];
-          positionBoxCursor(it, `${studioBarLabel(it)} · ${gl.a}`, kind === 'ps' ? '#38C6FF' : '#00E5FF');
+          const barCol = kind === 'ps' ? '#38C6FF' : '#00E5FF';
+          positionBoxCursor(it, `${studioBarLabel(it)} · ${gl.a}`, barCol);
+          syncNativeFocus('freestyle', -1, barCol, lastFx, lastFxDepth);
           return;
         }
         freestyleZone = 'slots';
@@ -795,6 +822,7 @@
             ? volBadgeText
             : `${tgt.label} · ${pct}% · ${gl.lt}▼ ${gl.rt}▲`;
           positionBoxCursor(tgt.el, lbl, tgt.color);
+          syncNativeFocus('freestyle', tgt.slot, tgt.color, lastFx, lastFxDepth);
           return;
         }
       }
@@ -808,11 +836,14 @@
         // Track the bouncing .art box when a card is loaded so the highlight hops 1:1 with the music!
         const artBox = slots[slot].querySelector('.art');
         const trackEl = (artBox && isVisible(artBox, true)) ? artBox : slots[slot];
-        positionBoxCursor(trackEl, lbl, colorForSlot(slot));
+        const sCol = colorForSlot(slot);
+        positionBoxCursor(trackEl, lbl, sCol);
+        syncNativeFocus('freestyle', slot, sCol, lastFx, lastFxDepth);
         return;
       }
     }
     hideBoxCursor();
+    syncNativeFocus(ctx, -1, '', lastFx, lastFxDepth);
   }
 
   function renderHud() {
@@ -1203,6 +1234,7 @@
 
     // Live DSP FX on L2 / R2 ONLY in Freestyle when Studio is CLOSED (so Studio triggers control card volume cleanly!)
     const wantFx = (ctx !== 'freestyle' || isStudioOpen()) ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
+    lastFxDepth = wantFx ? Math.max(lt, rt) : 0;
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
@@ -1210,7 +1242,9 @@
       renderHud();
     }
 
-    if (getRumbleMode() !== 'off') {
+    // For native Windows HID/XInput (activeGpIdx === -2), the C# host runs beat-locked 40Hz rumble + DualSense lightbar sync directly.
+    // Keep JS-side VU kick rumble for browser Gamepad API fallback (activeGpIdx >= 0).
+    if (activeGpIdx >= 0 && getRumbleMode() !== 'off') {
       const vu = window.__neoAudio && window.__neoAudio.shown;
       if (vu && vu.length >= 5) {
         const kickBass = Math.max(Number(vu[3]) || 0, Number(vu[4]) || 0);
