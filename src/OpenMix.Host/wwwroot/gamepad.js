@@ -18,13 +18,18 @@
 
   // Gamemode highlight state
   let slot = 0;
+  let studioItemIdx = 0;      // index into getStudioTargets() when Studio panel is open (splits Wild cards into 2 sliders!)
+  let freestyleZone = 'slots'; // 'slots' | 'topbar' | 'studiobar'
+  let studioBarIdx = 0;
   let gridIdx = 0;
-  let freestyleTopBar = false;
   let topBarIdx = 0;
   let prevLtDown = false;
   let prevRtDown = false;
   let volBadgeText = '';
   let volBadgeUntil = 0;
+  const localVolMap = {};     // key -> { val, at } for silky 60fps trigger volume sliding
+  let lastTrigVolPostAt = 0;
+  let trigVolDirty = null;    // { slot, part, value } pending final flush on trigger release
 
   // Virtual circular mouse cursor state (used in Menus / Settings / Modals)
   let dotX = window.innerWidth * 0.5;
@@ -307,10 +312,137 @@
     return map[act] || (el.getAttribute('title') || el.textContent || 'TOP BAR').trim().toUpperCase().slice(0, 18);
   }
 
+  function isStudioOpen() {
+    if (document.body.classList.contains('studio-open')) return true;
+    const st = window.OMState && window.OMState();
+    return !!(st && st.mix && st.mix.studioOpen);
+  }
+
+  function toggleStudioPanel(forceState) {
+    const next = forceState != null ? (forceState ? 1 : 0) : (isStudioOpen() ? 0 : 1);
+    postJson('/api/studio', { action: 'open', value: next });
+    if (next) {
+      freestyleZone = 'slots';
+      // Align studioItemIdx with current slot
+      setTimeout(() => {
+        const items = getStudioTargets();
+        const found = items.findIndex(x => x.slot === slot);
+        if (found >= 0) studioItemIdx = found;
+        syncVisuals(); renderHud();
+      }, 90);
+      toast('STUDIO MIXER OPEN · L2/R2 VOLUME');
+    } else {
+      freestyleZone = 'slots';
+      toast('STUDIO MIXER CLOSED');
+    }
+    rumblePulse(0.2, 34, 0.3);
+  }
+
+  // Returns navigable targets in Freestyle when Studio is OPEN:
+  // normal cards = 1 target (full slot), Wild cards in 2-color slots = 2 separate half-slider targets (.vh[data-vp="0"] & [data-vp="1"])!
+  function getStudioTargets() {
+    const slots = getFreestyleSlots();
+    const out = [];
+    slots.forEach((slotEl, k) => {
+      const halves = [...slotEl.querySelectorAll('.vol.vol-dual .vh[data-vp]')].filter(isVisible);
+      if (halves.length === 2) {
+        halves.forEach((vh, idx) => {
+          const p = Number(vh.dataset.vp ?? idx);
+          const lbl = (vh.querySelector('.vlbl')?.textContent || (p === 0 ? 'LEFT' : 'RIGHT')).trim().toUpperCase();
+          out.push({ slot: k, part: p, el: vh, label: `SLOT ${k + 1} · ${lbl}` });
+        });
+      } else {
+        out.push({ slot: k, part: null, el: slotEl, label: `SLOT ${k + 1}` });
+      }
+    });
+    return out;
+  }
+
+  function getStudioBarItems() {
+    const raw = [...document.querySelectorAll('#f-bar [data-a]')].filter(isVisible);
+    const seen = new Set();
+    const out = [];
+    for (const el of raw) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      out.push(el);
+    }
+    out.sort((a, b) => {
+      const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      if (Math.abs(ra.top - rb.top) > 28) return ra.top - rb.top;
+      return ra.left - rb.left;
+    });
+    return out;
+  }
+
+  function studioBarLabel(el) {
+    if (!el) return 'STUDIO';
+    const act = el.dataset.a || '';
+    const map = {
+      'studio': 'CLOSE STUDIO',
+      'kmode': 'MAJOR / MINOR',
+      'f-tapbpm': 'TAP BPM',
+      'f-dropmix': 'DROPMIX',
+      'f-bpm-rst': 'RESET BPM',
+      't-': 'BPM -',
+      't+': 'BPM +',
+      'k-': 'KEY -',
+      'k+': 'KEY +',
+    };
+    return map[act] || (el.textContent || 'STUDIO').trim().toUpperCase().slice(0, 16);
+  }
+
+  function currentVolOf(k, part) {
+    const key = `${k}:${part == null ? 'a' : part}`;
+    const cached = localVolMap[key];
+    if (cached && performance.now() - cached.at < 700) return cached.val;
+    const st = window.OMState && window.OMState();
+    if (part != null && st && st.mix && Array.isArray(st.mix.partVolumes) && Array.isArray(st.mix.partVolumes[k])) {
+      const v = st.mix.partVolumes[k][part];
+      if (v != null) return Number(v);
+    }
+    if (st && st.mix && Array.isArray(st.mix.volumes) && st.mix.volumes[k] != null) return Number(st.mix.volumes[k]);
+    return 0.683;
+  }
+
+  function applySliderVisual(target, val) {
+    if (!target || !target.el) return;
+    const yp = ((1 - val) * 100).toFixed(1) + '%';
+    const box = target.part != null ? target.el : target.el.querySelector('.vol');
+    if (!box) return;
+    const ln = box.querySelector('.ln'), sh = box.querySelector('.shade'), ti = box.querySelector('.tint');
+    if (ln) ln.style.top = yp;
+    if (sh) sh.style.height = yp;
+    if (ti) ti.style.top = yp;
+  }
+
+  function adjustStudioTargetVolume(target, delta, now) {
+    if (!target) return;
+    const st = window.OMState && window.OMState();
+    const pad = st && st.pads && st.pads[target.slot];
+    if (!pad || !pad.top) return;
+    const cur = currentVolOf(target.slot, target.part);
+    const next = Math.max(0, Math.min(1, cur + delta));
+    const key = `${target.slot}:${target.part == null ? 'a' : target.part}`;
+    localVolMap[key] = { val: next, at: now };
+    applySliderVisual(target, next);
+    volBadgeText = `${target.label} · ${Math.round(next * 100)}%`;
+    volBadgeUntil = now + 1100;
+    trigVolDirty = { slot: target.slot, part: target.part, value: Math.round(next * 1000) / 1000 };
+    if (now - lastTrigVolPostAt >= 55) {
+      lastTrigVolPostAt = now;
+      const body = target.part != null
+        ? { action: 'volume', slot: target.slot, part: target.part, value: trigVolDirty.value }
+        : { action: 'volume', slot: target.slot, value: trigVolDirty.value };
+      postJson('/api/studio', body);
+      trigVolDirty = null;
+    }
+  }
+
   function enterFreestyleTopBar(fromSlotEl) {
     const items = getFreestyleTopBarItems();
     if (!items.length) return false;
-    freestyleTopBar = true;
+    freestyleZone = 'topbar';
     if (fromSlotEl && isVisible(fromSlotEl)) {
       const sr = fromSlotEl.getBoundingClientRect();
       const sx = sr.left + sr.width / 2;
@@ -324,6 +456,18 @@
     } else {
       topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
     }
+    rumblePulse(0.14, 24, 0.25);
+    syncVisuals();
+    renderHud();
+    return true;
+  }
+
+  function enterStudioBottomBar() {
+    const items = getStudioBarItems();
+    if (!items.length) return false;
+    freestyleZone = 'studiobar';
+    const kmIdx = items.findIndex(x => x.dataset.a === 'kmode');
+    studioBarIdx = kmIdx >= 0 ? kmIdx : Math.max(0, Math.min(items.length - 1, studioBarIdx));
     rumblePulse(0.14, 24, 0.25);
     syncVisuals();
     renderHud();
@@ -546,7 +690,7 @@
       document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
       document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
       hideBoxCursor();
-      freestyleTopBar = false;
+      freestyleZone = 'slots';
       return;
     }
 
@@ -566,7 +710,10 @@
     document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
 
     if (ctx === 'freestyle') {
-      if (freestyleTopBar) {
+      const studioOn = isStudioOpen();
+      if (!studioOn && freestyleZone === 'studiobar') freestyleZone = 'slots';
+
+      if (freestyleZone === 'topbar') {
         document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
         const items = getFreestyleTopBarItems();
         if (items.length) {
@@ -575,8 +722,36 @@
           positionBoxCursor(it, `${topBarLabel(it)} · ${gl.a}`, false);
           return;
         }
-        freestyleTopBar = false;
+        freestyleZone = 'slots';
       }
+
+      if (freestyleZone === 'studiobar' && studioOn) {
+        document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
+        const items = getStudioBarItems();
+        if (items.length) {
+          studioBarIdx = Math.max(0, Math.min(items.length - 1, studioBarIdx));
+          const it = items[studioBarIdx];
+          positionBoxCursor(it, `${studioBarLabel(it)} · ${gl.a}`, false);
+          return;
+        }
+        freestyleZone = 'slots';
+      }
+
+      if (studioOn) {
+        const targets = getStudioTargets();
+        if (targets.length) {
+          studioItemIdx = Math.max(0, Math.min(targets.length - 1, studioItemIdx));
+          const tgt = targets[studioItemIdx];
+          slot = tgt.slot;
+          const pct = Math.round(currentVolOf(tgt.slot, tgt.part) * 100);
+          const lbl = (performance.now() < volBadgeUntil && volBadgeText)
+            ? volBadgeText
+            : `${tgt.label} · ${pct}% · ${gl.lt}▼ ${gl.rt}▲`;
+          positionBoxCursor(tgt.el, lbl, false);
+          return;
+        }
+      }
+
       const slots = getFreestyleSlots();
       if (slots.length === 5) {
         slots.forEach((el, i) => el.classList.toggle('gp-slot-focus', i === slot));
@@ -610,16 +785,21 @@
     const fxTxt = lastFx ? ` · <span style="color:#FF5DA2">FX: ${lastFx.toUpperCase()}</span>` : '';
     hud.className = (kind === 'ps' ? 'ps' : 'xbox') + (lastFx ? ' fx-on' : '');
     let hint;
+    const studioOn = ctx === 'freestyle' && isStudioOpen();
     if (ctx === 'ss') {
       hint = `<span class="k">◀▶</span>CARD <span class="sep">·</span> <span class="k">${gl.lb}</span>MODE <span class="sep">·</span> <span class="k">${gl.b}</span>EXIT`;
     } else if (ctx === 'cards') {
       hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>DROP <span class="sep">·</span> <span class="k">${gl.lt}/${gl.rt}</span>FILTER <span class="sep">·</span> <span class="k">${gl.lb}/${gl.rb}</span>SLOT <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
     } else if (ctx === 'menu') {
       hint = `<span class="k">L-STICK</span>CURSOR <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">R-STICK</span>SCROLL <span class="sep">·</span> <span class="k">${gl.b}</span>BACK <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP`;
-    } else if (freestyleTopBar) {
+    } else if (freestyleZone === 'topbar') {
       hint = `TOP BAR <span class="sep">·</span> <span class="k">◀▶</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">▼ / ${gl.b}</span>SLOTS`;
+    } else if (freestyleZone === 'studiobar') {
+      hint = `STUDIO BAR <span class="sep">·</span> <span class="k">◀▶</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">▲</span>SLIDERS <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
+    } else if (studioOn) {
+      hint = `STUDIO <span class="sep">·</span> <span class="k">◀▶</span>SLIDER <span class="sep">·</span> <span class="k">${gl.lt}/${gl.rt}</span>VOL ▼/▲ <span class="sep">·</span> <span class="k">${gl.lb}</span>MAJ/MIN <span class="sep">·</span> <span class="k">${gl.x}</span>MUTE <span class="sep">·</span> <span class="k">▼</span>BAR <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
     } else {
-      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>CARDS <span class="sep">·</span> <span class="k">${gl.x}</span>MUTE <span class="sep">·</span> <span class="k">${gl.y}</span>CLEAR <span class="sep">·</span> <span class="k">${gl.rb}</span>DM <span class="sep">·</span> <span class="k">R3/▲</span>TOP BAR <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP${fxTxt}`;
+      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>CARDS <span class="sep">·</span> <span class="k">▼</span>STUDIO <span class="sep">·</span> <span class="k">R3/▲</span>TOP BAR <span class="sep">·</span> <span class="k">${gl.x}</span>MUTE <span class="sep">·</span> <span class="k">${gl.rb}</span>DM <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP${fxTxt}`;
     }
     if (hint !== lastPadHint) {
       lastPadHint = hint;
@@ -640,7 +820,9 @@
       <div class="grid">
         <div class="row"><b>Menus: L-Stick + ${gl.a}</b><span>Circular Mouse Dot & Click / Drag</span></div>
         <div class="row"><b>Menus: R-Stick</b><span>Scroll Lists & Settings</span></div>
-        <div class="row"><b>Freestyle: ◀▶ / ▲▼</b><span>Highlight Slots 1–5 & Live Volume</span></div>
+        <div class="row"><b>Freestyle: ▼ (or S key)</b><span>Open / Focus Studio (Major/Minor + Sliders)</span></div>
+        <div class="row"><b>Studio: ${gl.lt} / ${gl.rt}</b><span>Highlighted Card / Wild Slider Vol ▼ / ▲</span></div>
+        <div class="row"><b>Studio: ${gl.lb} (or M key)</b><span>Toggle Major / Minor Key</span></div>
         <div class="row"><b>Freestyle: R3 / ▲</b><span>Focus Freestyle Top Bar Icons</span></div>
         <div class="row"><b>Cards: Hold Stick/D-Pad</b><span>Fast Continuous Card Scrolling</span></div>
         <div class="row"><b>Cards: ${gl.lt} / ${gl.rt}</b><span>Switch Filter (ALL/SMART/WILD/…)</span></div>
@@ -691,15 +873,17 @@
     toast(`SLOT ${slot + 1} VOL · ${Math.round(next * 100)}%`);
   }
 
-  function toggleSlotMute() {
-    const st = window.OMState && window.OMState();
-    const cur = st && st.mix && Array.isArray(st.mix.volumes) ? Number(st.mix.volumes[slot]) : 0.683;
+  function toggleSlotMute(part) {
+    const cur = currentVolOf(slot, part);
     const muted = cur <= 0.02;
     const next = muted ? 0.683 : 0;
-    postJson('/api/studio', { action: 'volume', slot, value: next });
-    volBadgeText = `SLOT ${slot + 1} · ${muted ? 'UNMUTED' : 'MUTED'}`;
+    const body = part != null ? { action: 'volume', slot, part, value: next } : { action: 'volume', slot, value: next };
+    postJson('/api/studio', body);
+    const key = `${slot}:${part == null ? 'a' : part}`;
+    localVolMap[key] = { val: next, at: performance.now() };
+    volBadgeText = `SLOT ${slot + 1}${part != null ? (part === 0 ? ' L' : ' R') : ''} · ${muted ? 'UNMUTED' : 'MUTED'}`;
     volBadgeUntil = performance.now() + 1400;
-    toast(`SLOT ${slot + 1} ${muted ? 'UNMUTED' : 'MUTED'}`);
+    toast(`SLOT ${slot + 1}${part != null ? (part === 0 ? ' LEFT' : ' RIGHT') : ''} ${muted ? 'UNMUTED' : 'MUTED'}`);
   }
 
   function handleBackButton() {
@@ -713,7 +897,7 @@
     if (b === 10) { toggleHelp(); return; }
     if (b === 11) {
       if (ctx === 'freestyle') {
-        if (freestyleTopBar) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); }
+        if (freestyleZone === 'topbar') { freestyleZone = 'slots'; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); }
         else enterFreestyleTopBar(getFreestyleSlots()[slot]);
       } else toggleHelp();
       return;
@@ -781,13 +965,13 @@
     }
 
     // Freestyle Top Bar navigation
-    if (freestyleTopBar) {
+    if (freestyleZone === 'topbar') {
       const items = getFreestyleTopBarItems();
-      if (!items.length) { freestyleTopBar = false; }
+      if (!items.length) { freestyleZone = 'slots'; }
       else {
         if (b === 14) { topBarIdx = (topBarIdx + items.length - 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
         if (b === 15) { topBarIdx = (topBarIdx + 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
-        if (b === 13 || b === 1) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); return; }
+        if (b === 13 || b === 1) { freestyleZone = 'slots'; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); return; }
         if (b === 0) {
           const target = items[topBarIdx];
           if (target) { target.click(); rumblePulse(0.28, 42, 0.35); }
@@ -798,19 +982,66 @@
       }
     }
 
-    // Freestyle / Stage slot controls
+    // Freestyle Studio Bottom Bar navigation (Major/Minor, BPM, Key, TAP, MIX, Close)
+    if (freestyleZone === 'studiobar') {
+      const items = getStudioBarItems();
+      if (!items.length || !isStudioOpen()) { freestyleZone = 'slots'; }
+      else {
+        if (b === 14) { studioBarIdx = (studioBarIdx + items.length - 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
+        if (b === 15) { studioBarIdx = (studioBarIdx + 1) % items.length; rumblePulse(0.12, 22, 0.22); syncVisuals(); renderHud(); return; }
+        if (b === 12) { freestyleZone = 'slots'; rumblePulse(0.12, 22, 0.2); syncVisuals(); renderHud(); return; }
+        if (b === 1) { toggleStudioPanel(false); return; }
+        if (b === 0) {
+          const target = items[studioBarIdx];
+          if (target) { target.click(); rumblePulse(0.26, 38, 0.35); }
+          return;
+        }
+        if (b === 4) { postJson('/api/studio', { action: 'mode', value: 1 }); toast('TOGGLED MAJOR / MINOR'); return; }
+        if (b === 5) { postJson('/api/button', {}); toast('DROPMIX TRANSITION'); return; }
+        return;
+      }
+    }
+
+    // Freestyle Studio OPEN -> per-slider navigation (splits Wild cards into Left/Right sliders!), L2/R2 volume, L1 Major/Minor!
+    if (isStudioOpen()) {
+      const targets = getStudioTargets();
+      if (targets.length) {
+        studioItemIdx = Math.max(0, Math.min(targets.length - 1, studioItemIdx));
+        const cur = targets[studioItemIdx];
+        slot = cur.slot;
+        if (b === 14) { studioItemIdx = (studioItemIdx + targets.length - 1) % targets.length; slot = targets[studioItemIdx].slot; rumblePulse(0.14, 24, 0.24); syncVisuals(); renderHud(); return; }
+        if (b === 15) { studioItemIdx = (studioItemIdx + 1) % targets.length; slot = targets[studioItemIdx].slot; rumblePulse(0.14, 24, 0.24); syncVisuals(); renderHud(); return; }
+        if (b === 12) { enterFreestyleTopBar(cur.el); return; }
+        if (b === 13) { enterStudioBottomBar(); return; }
+        if (b === 1) { toggleStudioPanel(false); return; }
+        if (b === 2) { toggleSlotMute(cur.part); return; }
+        if (b === 3) { postJson('/api/digital/clear', { pad: cur.slot }); toast(`CLEARED SLOT ${cur.slot + 1}`); return; }
+        if (b === 4) { postJson('/api/studio', { action: 'mode', value: 1 }); toast('TOGGLED MAJOR / MINOR'); rumblePulse(0.2, 34, 0.3); return; }
+        if (b === 5) { postJson('/api/button', {}); toast('DROPMIX TRANSITION'); return; }
+        if (b === 0) {
+          const st = window.OMState && window.OMState();
+          const pad = st && st.pads && st.pads[cur.slot];
+          if (!pad || !pad.top) { gridIdx = 0; window.OMDigital?.openForSlot(cur.slot); renderHud(); return; }
+          // Reset highlighted card / Wild stem slider to 0 dB (68%)
+          const body = cur.part != null ? { action: 'volume', slot: cur.slot, part: cur.part, value: 0.683 } : { action: 'volume', slot: cur.slot, value: 0.683 };
+          postJson('/api/studio', body);
+          localVolMap[`${cur.slot}:${cur.part == null ? 'a' : cur.part}`] = { val: 0.683, at: performance.now() };
+          applySliderVisual(cur, 0.683);
+          toast(`${cur.label} · RESET 0 dB`);
+          rumblePulse(0.2, 34, 0.3);
+          return;
+        }
+        return;
+      }
+    }
+
+    // Freestyle / Stage slot controls (when Studio panel is CLOSED)
     if (b === 14) { slot = (slot + 4) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
     if (b === 15) { slot = (slot + 1) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
-    if (b === 12) {
-      const st = window.OMState && window.OMState();
-      const pad = st && st.pads && st.pads[slot];
-      const curVol = st && st.mix && Array.isArray(st.mix.volumes) ? Number(st.mix.volumes[slot]) : 0.683;
-      if (!pad || !pad.top || curVol >= 0.98) { enterFreestyleTopBar(getFreestyleSlots()[slot]); return; }
-      stepSlotVolume(1); return;
-    }
-    if (b === 13) { stepSlotVolume(-1); return; }
+    if (b === 12) { enterFreestyleTopBar(getFreestyleSlots()[slot]); return; }
+    if (b === 13) { toggleStudioPanel(true); return; }
     if (b === 0) { gridIdx = 0; window.OMDigital?.openForSlot(slot); rumblePulse(0.28, 42, 0.35); renderHud(); return; }
-    if (b === 2) { toggleSlotMute(); return; }
+    if (b === 2) { toggleSlotMute(null); return; }
     if (b === 3) { postJson('/api/digital/clear', { pad: slot }); toast(`CLEARED SLOT ${slot + 1}`); return; }
     if (b === 5) { postJson('/api/button', {}); toast('DROPMIX TRANSITION'); return; }
     if (b === 4) { window.OMScreensaver?.open(); renderHud(); return; }
@@ -901,8 +1132,27 @@
     prevLtDown = ltDown;
     prevRtDown = rtDown;
 
-    // Live DSP FX on L2 / R2 only in Freestyle/Stage (never in Digital Cards or Menus)
-    const wantFx = ctx !== 'freestyle' ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
+    // Studio OPEN in Freestyle: L2 (Left Trigger) = Volume DOWN, R2 (Right Trigger) = Volume UP on highlighted card / Wild half-slider!
+    const studioVolMode = ctx === 'freestyle' && isStudioOpen() && freestyleZone === 'slots';
+    if (studioVolMode && (lt > 0.12 || rt > 0.12)) {
+      const targets = getStudioTargets();
+      if (targets.length) {
+        studioItemIdx = Math.max(0, Math.min(targets.length - 1, studioItemIdx));
+        const tgt = targets[studioItemIdx];
+        const delta = (rt > 0.12 ? rt : 0) * 0.85 * dt - (lt > 0.12 ? lt : 0) * 0.85 * dt;
+        if (Math.abs(delta) > 0.0005) adjustStudioTargetVolume(tgt, delta, now);
+      }
+    } else if (trigVolDirty) {
+      // Flush final trigger volume position cleanly on release
+      const body = trigVolDirty.part != null
+        ? { action: 'volume', slot: trigVolDirty.slot, part: trigVolDirty.part, value: trigVolDirty.value }
+        : { action: 'volume', slot: trigVolDirty.slot, value: trigVolDirty.value };
+      postJson('/api/studio', body);
+      trigVolDirty = null;
+    }
+
+    // Live DSP FX on L2 / R2 ONLY in Freestyle when Studio is CLOSED (so Studio triggers control card volume cleanly!)
+    const wantFx = (ctx !== 'freestyle' || isStudioOpen()) ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
@@ -998,29 +1248,45 @@
     if (Math.abs(lx) > 0.55 && now - lastNavAt > 180) {
       lastNavAt = now;
       if (ctx === 'ss') window.OMScreensaver?.step?.(lx > 0 ? 1 : -1);
-      else if (ctx === 'freestyle' && freestyleTopBar) {
+      else if (ctx === 'freestyle' && freestyleZone === 'topbar') {
         const items = getFreestyleTopBarItems();
         if (items.length) {
           topBarIdx = (topBarIdx + (lx > 0 ? 1 : items.length - 1)) % items.length;
           rumblePulse(0.12, 22, 0.22);
         }
       }
+      else if (ctx === 'freestyle' && freestyleZone === 'studiobar') {
+        const items = getStudioBarItems();
+        if (items.length) {
+          studioBarIdx = (studioBarIdx + (lx > 0 ? 1 : items.length - 1)) % items.length;
+          rumblePulse(0.12, 22, 0.22);
+        }
+      }
+      else if (ctx === 'freestyle' && isStudioOpen()) {
+        const targets = getStudioTargets();
+        if (targets.length) {
+          studioItemIdx = (studioItemIdx + (lx > 0 ? 1 : targets.length - 1)) % targets.length;
+          slot = targets[studioItemIdx].slot;
+          rumblePulse(0.14, 24, 0.22);
+        }
+      }
       else if (ctx === 'freestyle') { slot = (slot + (lx > 0 ? 1 : 4)) % 5; rumblePulse(0.14, 24, 0.22); }
     }
-    if (Math.abs(ly) > 0.55 && now - lastNavAt > (ctx === 'freestyle' && !freestyleTopBar ? 120 : 175)) {
+    if (Math.abs(ly) > 0.55 && now - lastNavAt > 200) {
       lastNavAt = now;
-      if (ctx === 'freestyle' && freestyleTopBar) {
-        if (ly > 0.55) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); }
+      if (ctx === 'freestyle' && freestyleZone === 'topbar') {
+        if (ly > 0.55) { freestyleZone = 'slots'; rumblePulse(0.12, 22, 0.2); }
+      }
+      else if (ctx === 'freestyle' && freestyleZone === 'studiobar') {
+        if (ly < -0.55) { freestyleZone = 'slots'; rumblePulse(0.12, 22, 0.2); }
       }
       else if (ctx === 'freestyle') {
         if (ly < -0.55) {
-          const st = window.OMState && window.OMState();
-          const pad = st && st.pads && st.pads[slot];
-          const curVol = st && st.mix && Array.isArray(st.mix.volumes) ? Number(st.mix.volumes[slot]) : 0.683;
-          if (!pad || !pad.top || curVol >= 0.98) enterFreestyleTopBar(getFreestyleSlots()[slot]);
-          else stepSlotVolume(1);
-        } else {
-          stepSlotVolume(-1);
+          const fromEl = isStudioOpen() ? (getStudioTargets()[studioItemIdx]?.el) : getFreestyleSlots()[slot];
+          enterFreestyleTopBar(fromEl);
+        } else if (ly > 0.55) {
+          if (isStudioOpen()) enterStudioBottomBar();
+          else toggleStudioPanel(true);
         }
       }
     }

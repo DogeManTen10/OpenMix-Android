@@ -53,6 +53,19 @@
     if (e.key === 'F11' || (e.altKey && e.key === 'Enter' && settingsCache && settingsCache.isDesktop)) {
       e.preventDefault();
       post('/api/window/fullscreen', {}).catch(() => {});
+      return;
+    }
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (lastState && lastState.mode && lastState.mode.id === 'freestyle' && !(window.OMDigital && window.OMDigital.isOpen())) {
+      if (e.key === 's' || e.key === 'S') {
+        e.preventDefault();
+        const isOpen = !!((lastState.mix || {}).studioOpen);
+        post('/api/studio', { action: 'open', value: isOpen ? 0 : 1 }).catch(() => {});
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        post('/api/studio', { action: 'mode', value: 1 }).catch(() => {});
+      }
     }
   });
 
