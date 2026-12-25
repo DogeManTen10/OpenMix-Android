@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenMix VR — Freestyle & DropBeat Saber</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #04050c; color: #fff; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; user-select: none; }
+  #vr-hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; display: flex; flex-direction: column; justify-content: space-between; padding: 18px 22px; }
+  .top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; pointer-events: auto; }
+  .brand { font-weight: 900; font-size: 20px; letter-spacing: .18em; background: linear-gradient(90deg,#FF1744,#FFF100,#50B048,#00D4FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  .pill { padding: 9px 16px; border-radius: 999px; border: 1.5px solid rgba(255,255,255,.26); background: rgba(10,12,24,.84); color: #e8eefc; font: 800 12px/1 inherit; letter-spacing: .12em; cursor: pointer; text-transform: uppercase; transition: transform .1s, border-color .15s, background .15s; }
+  .pill:hover { border-color: #00D4FF; }
+  .pill:active { transform: scale(.94); }
+  .pill.on { border-color: #00D4FF; background: rgba(0,212,255,.2); color: #fff; box-shadow: 0 0 18px rgba(0,212,255,.4); }
+  .pill.saber.on { border-color: #FF1744; background: rgba(255,23,68,.24); box-shadow: 0 0 18px rgba(255,23,68,.45); }
+  .pill.mix { border-color: #39FF9E; color: #39FF9E; }
+  .stat { margin-left: auto; padding: 8px 14px; border-radius: 999px; background: rgba(10,12,24,.82); border: 1px solid rgba(255,255,255,.18); font: 800 12px/1 inherit; letter-spacing: .12em; color: #b9c5e2; }
+  .center-cta { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 10px; pointer-events: auto; }
+  #enter-vr { padding: 16px 34px; border-radius: 999px; border: 2px solid #00D4FF; background: linear-gradient(125deg, rgba(255,23,68,.88), rgba(0,212,255,.88)); color: #fff; font: 900 17px/1 inherit; letter-spacing: .16em; cursor: pointer; box-shadow: 0 12px 42px rgba(0,212,255,.45); text-transform: uppercase; transition: transform .12s; }
+  #enter-vr:hover { transform: scale(1.04); }
+  #enter-vr:disabled { opacity: .55; cursor: default; transform: none; }
+  #xr-note { font: 700 12px/1.4 inherit; letter-spacing: .08em; color: #9eb0d4; text-align: center; background: rgba(6,8,16,.76); padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 700 11.5px/1.3 inherit; letter-spacing: .1em; color: #8c99bc; }
+  body.in-xr #vr-hud { display: none; }
+</style>
+<script>
+  // Capture OpenMix host token from URL hash (#t=...) for authenticated API calls
+  (() => {
+    const m = /[#&]t=([0-9A-F]+)/i.exec(location.hash || '');
+    try { if (m) { sessionStorage.setItem('om-token', m[1]); history.replaceState(null, '', location.pathname + location.search); } } catch {}
+    let t = null; try { t = sessionStorage.getItem('om-token'); } catch {}
+    if (!t) return;
+    const f = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (url.startsWith('/api/') || url.startsWith(location.origin + '/api/')) {
+        init = Object.assign({}, init);
+        const h = new Headers(init.headers || {});
+        h.set('X-OpenMix-Token', t);
+        init.headers = h;
+      }
+      return f(input, init);
+    };
+  })();
+</script>
+</head>
+<body>
+<div id="vr-hud">
+  <div class="top">
+    <span class="brand">OPENMIX VR</span>
+    <button class="pill on" id="btn-free">🎧 FREESTYLE BOOTH</button>
+    <button class="pill saber" id="btn-saber">⚔️ DROPBEAT SABER</button>
+    <button class="pill mix" id="btn-mix">🎲 SMART MIX</button>
+    <button class="pill" id="btn-dm">⚡ DROPMIX</button>
+    <span class="stat" id="vr-stat">CONNECTING TO OPENMIX…</span>
+  </div>
+  <div class="center-cta">
+    <button id="enter-vr">🥽 ENTER VR (STEAMVR / PSVR2)</button>
+    <div id="xr-note">Checking WebXR / SteamVR headset…</div>
+  </div>
+  <div class="foot">
+    <span>FREESTYLE: GRAB CARDS FROM FLOATING CRATE → DROP FLAT ON 5 SLOTS · SMACK GLOWING DM BUTTON</span>
+    <span>BEAT SABER: LEFT HAND = RED SABER · RIGHT HAND = BLUE SABER · SLICE MIX-GENERATED BLOCKS!</span>
+  </div>
+</div>
+<script type="module" src="/vr.js?v=1"></script>
+</body>
+</html>

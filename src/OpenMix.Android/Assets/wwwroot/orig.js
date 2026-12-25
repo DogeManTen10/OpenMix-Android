@@ -2828,7 +2828,8 @@
           <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : ''}
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>
+          <div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           <div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>
         </div>
         <div class="st-col">
@@ -3873,6 +3874,10 @@
       }
       else if (a === 'st-discord') {
         openDiscordRpcModal();
+      }
+      else if (a === 'st-vrlaunch') {
+        showToast('🥽 OPENING OPENMIX VR IN BROWSER (STEAMVR / PSVR2)…');
+        post('/api/vr/launch', {}).catch(() => {});
       }
       else if (a === 'st-hap') {
         const next = !(settingsCache && settingsCache.haptics !== false);

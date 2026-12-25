@@ -654,6 +654,19 @@ app.MapPost("/api/window/fullscreen", () =>
         mw.Invoke(() => { try { mw.SetFullScreen(isFullScreen); } catch { } });
     return Results.Ok(new { fullscreen = isFullScreen });
 });
+app.MapPost("/api/vr/launch", () =>
+{
+    string vrUrl = HostGuard.WindowUrl($"http://127.0.0.1:{opt.Port}/vr.html");
+    try
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(vrUrl) { UseShellExecute = true });
+        return Results.Ok(new { ok = true, url = vrUrl });
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { error = ex.Message, url = vrUrl });
+    }
+});
 // Pause popup: hold mode timers & mute live mix audio while paused (or during Collection previews)
 app.MapPost("/api/pause", (PauseRequest req) => { table.Paused = req.On; ApplySettings(); table.Touch(); return Results.Ok(new { paused = table.Paused }); });
 app.MapPost("/api/settings", (SettingsRequest req) =>
