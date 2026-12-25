@@ -572,6 +572,8 @@
     open: () => launch(lastState),
     close,
     isOpen: () => open,
+    step: stepFocus,
+    cycleMode: () => { document.getElementById('ss-mode')?.click(); },
     onState,
     getTimeoutSec,
     setTimeoutSec,

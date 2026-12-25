@@ -75,6 +75,11 @@ string TeamDeck(string side)
     return id != null && voNames.TryGetValue(id, out var n) ? n : side == "Red" ? "Fever" : "Ouroboros";
 }
 MixEngine? mix = null;
+LiveRecorder liveRecorder = new();
+string? lastRecPath = null, lastRecName = null;
+double wearVolBeforeMute = 1.0;
+string activeFxName = "";
+Card? lastPlayedCard = null;
 MixPlayer? player = null;
 MixDirector? director = null;
 double[]? mixVolumesBefore = null;                  // studio levels saved while a mix plays back
@@ -85,6 +90,7 @@ if (!opt.NoAudio && GameTables.Audio == null)
 else if (!opt.NoAudio)
 {
     mix = new MixEngine(24000);
+    mix.Recorder = liveRecorder;
     try { player = new MixPlayer(mix); player.Start(); Console.WriteLine("audio: playing on default output"); }
     catch (Exception ex) { Console.WriteLine($"audio: no output device ({ex.Message}) — mix still tracked"); }
     director = new MixDirector(mix, audioDir);
@@ -471,7 +477,11 @@ void ApplyLiveFxPad(string? fx)
             _        => null,
         };
         if (p != null)
+        {
             for (int s = 0; s < 5; s++) liveFxIds.Add(mix.AddSlotEffect(s, p));
+            activeFxName = (fx ?? "").ToLowerInvariant();
+        }
+        else activeFxName = "";
     }
 }
 app.MapPost("/api/studio", (StudioRequest req) =>
@@ -1103,7 +1113,7 @@ app.MapPost("/api/leave", (TokenRequest req) =>
 // ---------- saved mixes (snapshots; docs/AUDIT.md item 17) ----------
 var mixes = new MixStore(Path.Combine(root, "data"));
 var padOrder = new long[5]; long padSeq = 0;                 // play order per slot, so playback re-adds cards in order
-table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < 5) padOrder[pad] = Interlocked.Increment(ref padSeq); };
+table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < 5) { padOrder[pad] = Interlocked.Increment(ref padSeq); lastPlayedCard = c; } };
 
 object MixSummary(string id, Snapshot m, bool isDefault) => new
 {
@@ -1543,7 +1553,261 @@ if (opt.NoWindow) Console.WriteLine($"Table (host controls): {HostGuard.WindowUr
 Console.WriteLine("If phones can't reach it, allow OpenMix through Windows Firewall (Private networks).");
 Console.WriteLine();
 
-app.Lifetime.ApplicationStopping.Register(() => { boardCts.Cancel(); player?.Dispose(); });
+// ---- Live Session Audio Recorder (Documents/OpenMix Recordings) ----
+string recFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OpenMix Recordings");
+app.MapGet("/api/record/status", () => new
+{
+    recording = liveRecorder.IsRecording,
+    seconds = Math.Round(liveRecorder.ElapsedSeconds, 1),
+    fileName = lastRecName,
+    folder = recFolder,
+});
+app.MapPost("/api/record/start", () =>
+{
+    if (mix == null) return Results.BadRequest(new { error = "Audio is off." });
+    if (liveRecorder.IsRecording) return Results.Ok(new { ok = true, recording = true, seconds = Math.Round(liveRecorder.ElapsedSeconds, 1), fileName = lastRecName });
+    Directory.CreateDirectory(recFolder);
+    string fname = $"OpenMix_Live_{DateTime.Now:yyyyMMdd_HHmmss}.wav";
+    string full = Path.Combine(recFolder, fname);
+    lastRecName = fname; lastRecPath = full;
+    liveRecorder.Start(full, mix.SampleRate);
+    Console.WriteLine($"record: started -> {full}");
+    return Results.Ok(new { ok = true, recording = true, seconds = 0.0, fileName = fname, folder = recFolder });
+});
+app.MapPost("/api/record/stop", () =>
+{
+    var res = liveRecorder.Stop();
+    if (res == null) return Results.Ok(new { ok = true, recording = false, seconds = 0.0 });
+    lastRecPath = res.Value.Path;
+    lastRecName = Path.GetFileName(res.Value.Path);
+    Console.WriteLine($"record: saved {lastRecPath} ({res.Value.Seconds:F1}s)");
+    return Results.Ok(new { ok = true, recording = false, seconds = Math.Round(res.Value.Seconds, 1), fileName = lastRecName, savedTo = lastRecPath, folder = recFolder });
+});
+app.MapPost("/api/record/open", () =>
+{
+    if (!string.IsNullOrEmpty(lastRecPath) && File.Exists(lastRecPath)) MixExport.Reveal(lastRecPath);
+    else if (Directory.Exists(recFolder)) MixExport.Reveal(recFolder);
+    return Results.Ok(new { ok = true });
+});
+
+// ---- Full Ecosystem Sync: Wear OS (Pixel Watch) & Phone DJ Remote API + UDP :5051 Auto-Discovery ----
+string PcPackNameFor(Card? c) => c == null || string.IsNullOrEmpty(c.Icon) ? "" : (decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, c.Icon, StringComparison.OrdinalIgnoreCase))?.Name ?? c.Icon);
+static string PcFormatGenres(string[]? gs) => gs == null || gs.Length == 0 ? "" : string.Join(" · ", gs.Select(g => (g.StartsWith("genre_", StringComparison.OrdinalIgnoreCase) ? g[6..] : g).Replace('_', ' ').ToUpperInvariant()));
+app.MapGet("/api/wear/vu", () => vu?.Now() ?? new { levels = new float[5], beat = 0.0 });
+app.MapGet("/api/wear/library", () => new
+{
+    mixes = mixes.All().Select(x => MixSummary(x.Id, x.S, x.Default)).ToArray(),
+    decks = DecksView(),
+});
+app.MapGet("/api/wear/status", () =>
+{
+    var m = table.Mode;
+    var master = director?.Master ?? (Tempo: mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
+    var slots = new object[5];
+    Card? newest = null; long bestOrd = -1;
+    for (int i = 0; i < 5; i++)
+    {
+        var top = table.Top(i);
+        if (top != null && padOrder[i] >= bestOrd) { bestOrd = padOrder[i]; newest = top; }
+        double vol = director?.Volume(i) ?? 0.683;
+        bool isDualWild = top?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+        string[] partLabels = i switch { 0 => new[] { "LEAD", "LOOP" }, 2 => new[] { "LOOP", "BEAT" }, 4 => new[] { "BEAT", "BASS" }, _ => Array.Empty<string>() };
+        double pv0 = isDualWild ? (director?.PartVolume(i, 0) ?? 0.683) : vol;
+        double pv1 = isDualWild ? (director?.PartVolume(i, 1) ?? 0.683) : vol;
+        bool isMuted = isDualWild ? (pv0 < 0.04 && pv1 < 0.04) : vol < 0.04;
+        slots[i] = new
+        {
+            slot = i, occupied = top != null, cid = top?.Cid ?? "", name = top?.Name ?? "", artist = top?.Artist ?? "",
+            type = top?.Type.ToString() ?? "", power = top?.Power ?? 0, image = top?.ImageName ?? "",
+            bpm = top != null ? Math.Round(top.Tempo) : 0, key = top != null ? top.Key.ToString() : "", mode = top != null ? top.Mode.ToString() : "",
+            genres = top != null ? PcFormatGenres(top.Genres) : "", year = top?.Year ?? "", illustrator = top?.Illustrator ?? "",
+            pack = PcPackNameFor(top), order = padOrder[i], muted = isMuted, vol = Math.Round(vol, 3),
+            isDualWild, partLabels, partVols = new[] { Math.Round(pv0, 3), Math.Round(pv1, 3) },
+        };
+    }
+    var recent = lastPlayedCard ?? newest;
+    object? lastCard = recent == null ? null : new
+    {
+        cid = recent.Cid, name = recent.Name, artist = recent.Artist, type = recent.Type.ToString(), power = recent.Power,
+        image = recent.ImageName, bpm = Math.Round(recent.Tempo), key = recent.Key.ToString(), mode = recent.Mode.ToString(),
+        genres = PcFormatGenres(recent.Genres), year = recent.Year ?? "", illustrator = recent.Illustrator ?? "", pack = PcPackNameFor(recent),
+    };
+    return new
+    {
+        hostName = "Windows PC",
+        mode = m.Id, modeTitle = m.Title, paused = table.Paused, recording = liveRecorder.IsRecording,
+        board = new { state = boardStatus.State, battery = boardStatus.Battery, low = boardStatus.BatteryLow, critical = boardStatus.BatteryCritical },
+        mix = new
+        {
+            tempo = Math.Round(mix?.IsTransitioning == true ? mix.PlayBpm : master.Tempo),
+            beat = mix != null && !mix.IsEmpty ? Math.Round(mix.BeatPosition, 4) : -1.0,
+            minTempo = Math.Round(director?.MinTempo ?? 70), maxTempo = Math.Round(director?.MaxTempo ?? 155),
+            key = master.Key is int mk ? MixDirector.KeyName(mk) : null, minor = master.Minor,
+            muted = musicVol < 0.02, activeFx = activeFxName,
+        },
+        settings = new
+        {
+            music = Math.Round(musicVol, 2), effects = Math.Round(fxVol, 2), crowd = Math.Round(crowdVol, 2),
+            vocalBoostDb = Math.Round(vocalBoostDb, 1), bassBoostDb = Math.Round(bassBoostDb, 1),
+            classicDropMixMode, uiStyle,
+        },
+        badges = badges.Recent(), lastCard, slots, vu = vu?.Now(),
+    };
+});
+app.MapPost("/api/wear/action", (WearActionRequest req) =>
+{
+    var act = (req.Action ?? "").ToLowerInvariant();
+    string msg = "OK";
+    switch (act)
+    {
+        case "dropmix":
+            if (table.Mode.Id == "freestyle" && director != null) director.RandomTransition();
+            else table.Button(null);
+            msg = "DROPMIX!"; break;
+        case "bpm":
+            if (director != null) { director.SetTempo(req.Value is double v ? v : director.Master.Tempo + (req.Delta ?? 0)); msg = $"{Math.Round(director.Master.Tempo)} BPM"; }
+            break;
+        case "key":
+            if (director != null) { director.StepKey((int)(req.Delta ?? 1)); msg = "KEY"; }
+            break;
+        case "mode":
+            if (director != null) { director.ToggleMode(); msg = "MODE"; }
+            break;
+        case "muteall":
+            if (musicVol >= 0.02) { wearVolBeforeMute = Math.Max(0.25, musicVol); musicVol = 0; msg = "MUTED"; }
+            else { musicVol = wearVolBeforeMute; msg = "UNMUTED"; }
+            ApplySettings(); break;
+        case "muteslot":
+            if (director != null && req.Slot is int ms and >= 0 and < 5)
+            {
+                if (req.Part is int mp and >= 0 and <= 1)
+                {
+                    bool wm = director.PartVolume(ms, mp) < 0.04;
+                    director.SetSlotPartVolume(ms, mp, wm ? 0.683 : 0.0);
+                    msg = wm ? "STEM ON" : "STEM MUTED";
+                }
+                else
+                {
+                    bool wm = director.Volume(ms) < 0.04;
+                    director.SetSlotVolume(ms, wm ? 0.683 : 0.0);
+                    msg = wm ? $"SLOT {ms + 1} ON" : $"SLOT {ms + 1} MUTED";
+                }
+            }
+            break;
+        case "slotvol":
+            if (director != null && req.Slot is int vs and >= 0 and < 5)
+            {
+                double lvl = Math.Clamp(req.Value ?? 0.683, 0.0, 1.0);
+                if (req.Part is int vp and >= 0 and <= 1) director.SetSlotPartVolume(vs, vp, lvl);
+                else director.SetSlotVolume(vs, lvl);
+            }
+            break;
+        case "soloslot":
+            if (director != null && req.Slot is int ss and >= 0 and < 5)
+            {
+                bool alreadySolo = true;
+                for (int i = 0; i < 5; i++)
+                {
+                    if (i == ss || table.Top(i) == null) continue;
+                    bool dual = table.Top(i)?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+                    bool aud = dual ? (director.PartVolume(i, 0) >= 0.04 || director.PartVolume(i, 1) >= 0.04) : director.Volume(i) >= 0.04;
+                    if (aud) { alreadySolo = false; break; }
+                }
+                for (int i = 0; i < 5; i++)
+                {
+                    double tgt = alreadySolo || i == ss ? 0.683 : 0.0;
+                    bool dual = table.Top(i)?.Type == CardType.Wild && (i == 0 || i == 2 || i == 4);
+                    if (dual) { director.SetSlotPartVolume(i, 0, tgt); director.SetSlotPartVolume(i, 1, tgt); }
+                    else director.SetSlotVolume(i, tgt);
+                }
+                msg = alreadySolo ? "ALL ON" : $"SOLO {ss + 1}";
+            }
+            break;
+        case "resetvols":
+            if (director != null)
+            {
+                for (int i = 0; i < 5; i++) { director.SetSlotVolume(i, 0.683); director.SetSlotPartVolume(i, 0, 0.683); director.SetSlotPartVolume(i, 1, 0.683); }
+                msg = "0 dB";
+            }
+            break;
+        case "fx": ApplyLiveFxPad(req.Fx); msg = string.IsNullOrEmpty(req.Fx) ? "FX OFF" : req.Fx.ToUpperInvariant(); break;
+        case "pause": table.Paused = !table.Paused; ApplySettings(); msg = table.Paused ? "PAUSED" : "PLAYING"; break;
+        case "playcard":
+            if (!string.IsNullOrEmpty(req.Cid) && db.ResolveCid(req.Cid) is { } pc)
+            {
+                int slot = req.Slot is int ps and >= 0 and < 5 ? ps : pc.Type switch { CardType.Lead => 0, CardType.Loop => 1, CardType.Beat => 3, CardType.Bass => 4, _ => 2 };
+                table.BoardCard(slot, pc, true);
+                msg = pc.Name;
+            }
+            break;
+        case "clearslot":
+            if (req.Slot is int cs and >= 0 and < 5 && table.Top(cs) is { } ctCard) { table.BoardCard(cs, ctCard, false); msg = $"CLEARED {cs + 1}"; }
+            break;
+        case "surprise":
+            {
+                var rng = Random.Shared;
+                var all = table.AllCards.Where(c => c.Type != CardType.Fx).ToList();
+                var byT = all.GroupBy(c => c.Type).ToDictionary(g => g.Key, g => g.ToList());
+                CardType[] want = { CardType.Lead, CardType.Loop, CardType.Beat, CardType.Beat, CardType.Bass };
+                for (int i = 0; i < 5; i++)
+                    if (byT.TryGetValue(want[i], out var pool) && pool.Count > 0)
+                        table.BoardCard(i, pool[rng.Next(pool.Count)], true);
+                msg = "SURPRISE MIX!";
+            }
+            break;
+        case "playmix":
+            if (!string.IsNullOrEmpty(req.Id))
+            {
+                var me = mixes.All().FirstOrDefault(x => x.Id == req.Id);
+                if (me.S != null)
+                {
+                    var entries = me.S.Slots.Select(sl => (sl.Slot, Card: db.ResolveCid(sl.CardId))).Where(x => x.Card != null).Select(x => (x.Slot, x.Card!)).ToList();
+                    if (entries.Count > 0)
+                    {
+                        if (director != null)
+                        {
+                            mixVolumesBefore ??= Enumerable.Range(0, 5).Select(director.Volume).ToArray();
+                            director.PinMaster = true;
+                            if (Enum.TryParse<MusicKey>(me.S.Key, true, out var k) && k != MusicKey.None) director.SetKey((int)k, me.S.Mode == "Minor");
+                            director.SetTempo(me.S.Tempo);
+                            for (int i = 0; i < 5; i++) { var sl = me.S.Slots.FirstOrDefault(x => x.Slot == i); director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl)); }
+                        }
+                        table.SetMode(new MixPlaybackMode(me.Id, me.S.Name, me.Default, entries, me.S.Tempo, MixUtil.KeyLabel(me.S)));
+                        msg = me.S.Name;
+                    }
+                }
+            }
+            break;
+    }
+    table.Touch();
+    return Results.Ok(new { ok = true, message = msg });
+});
+
+// UDP :5051 auto-discovery responder so Pixel Watch / Google TV / Phone find OpenMix PC automatically on LAN
+UdpClient? udpDiscovery = null;
+_ = Task.Run(async () =>
+{
+    try
+    {
+        udpDiscovery = new UdpClient(5051) { EnableBroadcast = true };
+        Console.WriteLine("sync: UDP :5051 discovery responder active (Windows PC)");
+        while (!boardCts.IsCancellationRequested)
+        {
+            var res = await udpDiscovery.ReceiveAsync(boardCts.Token);
+            var msg = System.Text.Encoding.UTF8.GetString(res.Buffer).Trim();
+            if (msg.StartsWith("OPENMIX_DISCOVER", StringComparison.OrdinalIgnoreCase))
+            {
+                var ips = LanAddresses().ToArray();
+                var ip = ips.FirstOrDefault() ?? "127.0.0.1";
+                var reply = JsonSerializer.SerializeToUtf8Bytes(new { app = "OpenMix", ip, ips, port = opt.Port, mode = table.Mode.Id, hostName = "Windows PC" });
+                await udpDiscovery.SendAsync(reply, reply.Length, res.RemoteEndPoint);
+            }
+        }
+    }
+    catch { }
+});
+
+app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -1676,6 +1940,7 @@ record LightsRequest(double? Offset);
 record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);
 record DigitalPlayRequest(string? Cid, int Pad);
 record DigitalClearRequest(int Pad);
+record WearActionRequest(string? Action, int? Slot = null, int? Part = null, double? Value = null, double? Delta = null, string? Fx = null, string? Cid = null, string? Id = null);
 record MixRequest(string? Id, string? Name);
 record BoardSimRequest(int Slot, string? Cid, int? Cti, bool Added, string? Uid = null);
 record DeckBuilderRequest(bool Open);

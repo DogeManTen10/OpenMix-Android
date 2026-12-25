@@ -96,6 +96,8 @@ internal sealed class AndroidLocalServer : IDisposable
     private readonly List<int> _liveFxIds = new();
     private readonly object _liveFxLock = new();
     private string _activeFxName = "";
+    private readonly LiveRecorder _recorder = new();
+    private string? _lastRecName;
     private double _wearVolBeforeMute = 1.0;
     private UdpClient? _udpDiscovery;
     private global::Android.Net.Wifi.WifiManager.MulticastLock? _multicastLock;
@@ -237,6 +239,7 @@ internal sealed class AndroidLocalServer : IDisposable
         _decks = decks;
         _table = table;
         _mix = mix;
+        if (_mix != null) _mix.Recorder = _recorder;
         _director = director;
         _vu = vu;
         _collection = collection;
@@ -1374,7 +1377,38 @@ internal sealed class AndroidLocalServer : IDisposable
         if (method == "POST" && r == "mixes/export")
         {
             var req = await ReadJsonAsync<MixRequest>(ctx) ?? new MixRequest(null, null);
-            await HandleExportMixAsync(ctx, req.Id ?? "");
+            await HandleExportMixAsync(ctx, req?.Id ?? "");
+            return;
+        }
+
+        // ---- Live Session Audio Recorder (Download/OpenMix) ----
+        if (method == "GET" && r == "record/status")
+        {
+            await WriteJsonAsync(ctx, new { recording = _recorder.IsRecording, seconds = Math.Round(_recorder.ElapsedSeconds, 1), fileName = _lastRecName });
+            return;
+        }
+        if (method == "POST" && r == "record/start")
+        {
+            if (_mix == null) { await WriteJsonAsync(ctx, new { error = "Audio engine is off." }, 400); return; }
+            if (_recorder.IsRecording) { await WriteJsonAsync(ctx, new { ok = true, recording = true, seconds = Math.Round(_recorder.ElapsedSeconds, 1), fileName = _lastRecName }); return; }
+            var recDir = IOPath.Combine(_root, "cache", "recordings");
+            Directory.CreateDirectory(recDir);
+            string fname = $"OpenMix_Live_{DateTime.Now:yyyyMMdd_HHmmss}.wav";
+            string tmpPath = IOPath.Combine(recDir, fname);
+            _lastRecName = fname;
+            _recorder.Start(tmpPath, _mix.SampleRate);
+            await WriteJsonAsync(ctx, new { ok = true, recording = true, seconds = 0.0, fileName = fname });
+            return;
+        }
+        if (method == "POST" && r == "record/stop")
+        {
+            var res = _recorder.Stop();
+            if (res == null) { await WriteJsonAsync(ctx, new { ok = true, recording = false, seconds = 0.0 }); return; }
+            string fname = IOPath.GetFileName(res.Value.Path);
+            string savedLoc = SaveToDownloads(res.Value.Path, fname, "audio/wav");
+            try { File.Delete(res.Value.Path); } catch { }
+            _lastRecName = fname;
+            await WriteJsonAsync(ctx, new { ok = true, recording = false, seconds = Math.Round(res.Value.Seconds, 1), fileName = fname, savedTo = savedLoc });
             return;
         }
 
@@ -3030,6 +3064,7 @@ internal sealed class AndroidLocalServer : IDisposable
     {
         _cts?.Cancel();
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
+        try { _recorder.Stop(); } catch { }
         try { _udpDiscovery?.Close(); _udpDiscovery?.Dispose(); } catch { }
         try { _server?.Stop(); } catch { }
         try { _server?.Close(); } catch { }

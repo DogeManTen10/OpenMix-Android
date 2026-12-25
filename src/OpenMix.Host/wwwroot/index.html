@@ -104,8 +104,35 @@
   .fs-back:active { transform: scale(.94); }
   .fs-search { flex: 1; min-width: 0; box-sizing: border-box; padding: 9px 14px; border-radius: 999px; border: 1.5px solid #ffffff20; background: #06060a; color: #fff; font: 600 13.5px/1.2 inherit; outline: none; }
   .fs-search:focus { border-color: #ffffff66; }
-  .fs-dm { border: 1.5px solid transparent; background: linear-gradient(#14141e,#14141e) padding-box, linear-gradient(125deg,#EB0C6D,#FFF100,#50B048,#00BFF3) border-box; color: #fff; border-radius: 999px; padding: 8px 13px; font: 900 11px/1 inherit; letter-spacing: .12em; cursor: pointer; flex: none; }
+  .fs-dm { border: 1.5px solid transparent; background: linear-gradient(#14141e,#14141e) padding-box, linear-gradient(125deg,#EB0C6D,#FFF100,#50B048,#00BFF3) border-box; color: #fff; border-radius: 999px; padding: 8px 11px; font: 900 11px/1 inherit; letter-spacing: .1em; cursor: pointer; flex: none; }
   .fs-dm:active { transform: scale(.93); }
+  .fs-pill { border: 1.5px solid #ffffff26; background: #14141e; color: #dbe2f6; border-radius: 999px; padding: 8px 10px; font: 800 11px/1 inherit; letter-spacing: .08em; cursor: pointer; flex: none; white-space: nowrap; }
+  .fs-pill:active { transform: scale(.93); }
+  .fs-pill.on { border-color: #00E5FF; color: #00E5FF; background: rgba(0,229,255,.14); }
+  .fs-pill.rec-on { border-color: #FF2E4D; color: #fff; background: rgba(255,46,77,.24); box-shadow: 0 0 12px rgba(255,46,77,.45); }
+  .fs-pill.smart-on { border-color: #39FF9E; color: #39FF9E; background: rgba(57,255,158,.14); }
+  .fs-smart-tag { display: inline-block; padding: 2px 6px; border-radius: 999px; font-size: 9px; font-weight: 900; letter-spacing: .08em; margin-left: 4px; vertical-align: middle; }
+  .fs-smart-tag.p { background: rgba(57,255,158,.2); color: #39FF9E; border: 1px solid rgba(57,255,158,.5); }
+  .fs-smart-tag.h { background: rgba(0,229,255,.18); color: #00E5FF; border: 1px solid rgba(0,229,255,.45); }
+  .fs-smart-tag.b { background: rgba(255,241,0,.16); color: #FFF100; border: 1px solid rgba(255,241,0,.4); }
+
+  /* Wireless DJ Deck Panel (Full Sync Phone Controller) */
+  #fsDjDeck { background: #0c0d16; border-bottom: 1px solid #ffffff1c; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; flex: none; }
+  .dj-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .dj-stat { font: 900 12px/1 inherit; letter-spacing: .1em; color: #fff; padding: 6px 10px; border-radius: 999px; background: #161826; border: 1px solid #ffffff1e; }
+  .dj-sbtn { border: 1px solid #ffffff28; background: #181a28; color: #fff; border-radius: 999px; padding: 6px 10px; font: 800 11px/1 inherit; letter-spacing: .08em; cursor: pointer; }
+  .dj-sbtn:active { transform: scale(.93); background: #26293d; }
+  .dj-faders { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .dj-ch { background: #131522; border: 1.5px solid #ffffff16; border-radius: 11px; padding: 7px 5px; display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; }
+  .dj-ch.live { border-color: var(--cc, #00E5FF); }
+  .dj-ch .ch-n { font-size: 9.5px; font-weight: 900; letter-spacing: .08em; color: #a7b0ca; width: 100%; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dj-ch input[type=range] { width: 100%; accent-color: var(--cc, #00E5FF); margin: 2px 0; }
+  .dj-ch .ch-acts { display: flex; gap: 4px; width: 100%; }
+  .dj-ch .ch-b { flex: 1; border: 1px solid #ffffff20; background: #1b1e2e; color: #cfd6eb; border-radius: 7px; padding: 4px 0; font: 800 9.5px/1 inherit; cursor: pointer; }
+  .dj-ch .ch-b.muted { background: #FF2E4D; border-color: #FF2E4D; color: #fff; }
+  .dj-fx { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .dj-fx button { border: 1.5px solid #ffffff26; background: #151726; color: #e2e8fa; border-radius: 11px; padding: 10px 4px; font: 900 11px/1 inherit; letter-spacing: .1em; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .dj-fx button.held { border-color: #FF3D8B; background: linear-gradient(135deg,#FF3D8B,#8E2DE2); color: #fff; box-shadow: 0 0 18px rgba(255,61,139,.55); transform: scale(.96); }
   .fs-pk-hd { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: #11111a; border-bottom: 1px solid #ffffff12; flex: none; }
   .fs-pk-hd .ico { width: 26px; height: 26px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; flex: none; }
   .fs-pk-hd b { font-size: 13.5px; letter-spacing: .12em; text-transform: uppercase; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -206,9 +233,13 @@
   <div id="fsPacksWrap" class="hidden">
     <div class="fs-bar">
       <button class="fs-back hidden" id="fsBack">‹ PACKS</button>
-      <input class="fs-search" id="fsSearch" type="search" placeholder="Search DropMix packs or songs…">
+      <input class="fs-search" id="fsSearch" type="search" placeholder="Search packs or songs…">
+      <button class="fs-pill" id="fsSmart" title="Smart Harmonic Matches">✨</button>
+      <button class="fs-pill" id="fsDjBtn" title="Wireless DJ Deck & FX">🎛️</button>
+      <button class="fs-pill" id="fsRec" title="Record Live Mix">● REC</button>
       <button class="fs-dm" id="fsDm" title="DropMix Transition">DM</button>
     </div>
+    <div id="fsDjDeck" class="hidden"></div>
     <div class="fs-pk-hd hidden" id="fsPackHd"></div>
     <div class="fs-scroll" id="fsScroll"></div>
   </div>
@@ -235,8 +266,124 @@ const LS = { get: k => { try { return localStorage.getItem(k); } catch { return 
 let me = { name: LS.get('dm_name'), token: LS.get('dm_token') };
 let state = null, selected = null, es = null, playersTimer = null;
 let fsDecks = null, fsLoading = false, fsOpenPack = null, fsQuery = '', fsCardByCid = {};
+let fsSmartOnly = false, fsDjOpen = false, fsRecOn = false, fsHeldFx = '';
 const FS_COL = { Lead: '#FFF100', Loop: '#EB0C6D', Beat: '#00BFF3', Bass: '#50B048', Wild: '#FFFFFF', Fx: '#B8B8C8' };
 const FS_WILD_GRAD = 'linear-gradient(180deg,#EB0C6D,#FFF100,#50B048,#00BFF3)';
+const FS_CAM_MAJ = { C: 8, Cs: 3, Db: 3, D: 10, Ds: 5, Eb: 5, E: 12, F: 7, Fs: 2, Gb: 2, G: 9, Gs: 4, Ab: 4, A: 11, As: 6, Bb: 6, B: 1 };
+const FS_CAM_MIN = { A: 8, As: 3, Bb: 3, B: 10, C: 5, Cs: 12, Db: 12, D: 7, Ds: 2, Eb: 2, E: 9, F: 4, Fs: 11, Gb: 11, G: 6, Gs: 1, Ab: 1 };
+function fsCamelot(keyStr, isMin) {
+  if (!keyStr || keyStr === 'None') return null;
+  const s = String(keyStr).replace('♯', 's').replace('#', 's').replace('♭', 'b').trim();
+  const m = { C:'C',Cs:'Cs',Db:'Cs',D:'D',Ds:'Ds',Eb:'Ds',E:'E',F:'F',Fs:'Fs',Gb:'Fs',G:'G',Gs:'Gs',Ab:'Gs',A:'A',As:'As',Bb:'As',B:'B' };
+  const kn = m[s] || m[s[0]?.toUpperCase() + (s[1] || '').toLowerCase()];
+  if (!kn) return null;
+  const num = isMin ? FS_CAM_MIN[kn] : FS_CAM_MAJ[kn];
+  return num ? { num, letter: isMin ? 'A' : 'B' } : null;
+}
+function fsSmartScore(c) {
+  const mx = state?.mix || {};
+  const hasBoard = (state?.pads || []).some(p => p && p.top);
+  if (!hasBoard || !c || c.type === 'Fx') return { score: 0, tag: '', cls: '' };
+  const mb = Number(mx.tempo) || 120, cb = Number(c.bpm) || 0;
+  let bd = 999;
+  if (cb > 0) bd = Math.min(Math.abs(cb - mb) / mb, Math.abs(cb * 2 - mb) / mb, Math.abs(cb * 0.5 - mb) / mb);
+  if (c.type === 'Beat') {
+    if (bd <= 0.08) return { score: 92, tag: '✨ BPM LOCK', cls: 'p' };
+    if (bd <= 0.16) return { score: 78, tag: '✨ GROOVE', cls: 'h' };
+    return { score: 0, tag: '', cls: '' };
+  }
+  const mc = fsCamelot(mx.key, !!mx.minor), cc = fsCamelot(c.key, String(c.mode || '').toLowerCase() === 'minor');
+  if (mc && cc) {
+    const d = Math.min(Math.abs(mc.num - cc.num), 12 - Math.abs(mc.num - cc.num));
+    const same = d === 0 && mc.letter === cc.letter, rel = d === 0 && mc.letter !== cc.letter, adj = d === 1 && mc.letter === cc.letter;
+    if ((same || rel) && bd <= 0.16) return { score: 100, tag: '✨ PERFECT', cls: 'p' };
+    if (adj && bd <= 0.16) return { score: 90, tag: '✨ HARMONIC', cls: 'h' };
+    if (same || rel) return { score: 82, tag: '✨ KEY MATCH', cls: 'h' };
+    if (adj) return { score: 72, tag: '✨ HARMONIC', cls: 'b' };
+  }
+  if (bd <= 0.08) return { score: 68, tag: '✨ BPM LOCK', cls: 'b' };
+  return { score: 0, tag: '', cls: '' };
+}
+function renderDjDeck() {
+  const box = $('#fsDjDeck');
+  if (!box) return;
+  box.classList.toggle('hidden', !fsDjOpen);
+  if (!fsDjOpen || !state) return;
+  const mx = state.mix || {};
+  const vols = Array.isArray(mx.volumes) ? mx.volumes : [0.683, 0.683, 0.683, 0.683, 0.683];
+  const slotCols = ['#FFF100', '#EB0C6D', '#00BFF3', '#00BFF3', '#50B048'];
+  const pads = state.pads || [];
+  box.innerHTML = `
+    <div class="dj-top">
+      <span class="dj-stat">${Math.round(mx.tempo || 120)} BPM · ${esc(mx.key || 'C')} ${mx.minor ? 'MIN' : 'MAJ'}</span>
+      <button class="dj-sbtn" data-dj="bpm-">-BPM</button>
+      <button class="dj-sbtn" data-dj="bpm+">+BPM</button>
+      <button class="dj-sbtn" data-dj="key+">KEY +</button>
+      <button class="dj-sbtn" data-dj="scale">${mx.minor ? 'MIN→MAJ' : 'MAJ→MIN'}</button>
+    </div>
+    <div class="dj-faders">${[0, 1, 2, 3, 4].map(i => {
+      const top = pads[i]?.top;
+      const v = Math.round(Math.max(0, Math.min(1, Number(vols[i] ?? 0.683))) * 100);
+      const col = top ? (FS_COL[top.type] || slotCols[i]) : slotCols[i];
+      const muted = v <= 2;
+      return `<div class="dj-ch${top ? ' live' : ''}" style="--cc:${col}">
+        <div class="ch-n">${top ? esc(top.name) : 'SLOT ' + (i + 1)}</div>
+        <input type="range" min="0" max="100" value="${v}" data-djvol="${i}">
+        <div class="ch-acts">
+          <button class="ch-b${muted ? ' muted' : ''}" data-djmute="${i}">${muted ? 'UNM' : 'MUTE'}</button>
+          <button class="ch-b" data-djclr="${i}">×</button>
+        </div>
+      </div>`;
+    }).join('')}</div>
+    <div class="dj-fx">${[['filter', 'FILTER'], ['crush', 'CRUSH'], ['echo', 'ECHO'], ['wah', 'WAH']].map(([id, lbl]) =>
+      `<button data-djfx="${id}" class="${fsHeldFx === id ? 'held' : ''}">${lbl}</button>`).join('')}</div>`;
+  box.querySelectorAll('[data-dj]').forEach(b => b.onclick = async () => {
+    navigator.vibrate?.(12);
+    const a = b.dataset.dj;
+    if (a === 'bpm-') await api('/api/studio', { action: 'tempoStep', value: -2 });
+    else if (a === 'bpm+') await api('/api/studio', { action: 'tempoStep', value: 2 });
+    else if (a === 'key+') await api('/api/studio', { action: 'key', value: 1 });
+    else if (a === 'scale') await api('/api/studio', { action: 'mode' });
+  });
+  box.querySelectorAll('[data-djvol]').forEach(inp => inp.oninput = () => {
+    api('/api/studio', { action: 'volume', slot: +inp.dataset.djvol, value: (+inp.value) / 100 });
+  });
+  box.querySelectorAll('[data-djmute]').forEach(b => b.onclick = () => {
+    const i = +b.dataset.djmute;
+    const isMuted = b.classList.contains('muted');
+    navigator.vibrate?.(12);
+    api('/api/studio', { action: 'volume', slot: i, value: isMuted ? 0.683 : 0 });
+  });
+  box.querySelectorAll('[data-djclr]').forEach(b => b.onclick = () => {
+    navigator.vibrate?.(18);
+    api('/api/digital/clear', { pad: +b.dataset.djclr });
+  });
+  box.querySelectorAll('[data-djfx]').forEach(b => {
+    const startFx = ev => {
+      ev.preventDefault();
+      fsHeldFx = b.dataset.djfx;
+      b.classList.add('held');
+      navigator.vibrate?.(18);
+      api('/api/studio', { action: 'fxpad', fx: fsHeldFx });
+    };
+    const stopFx = () => {
+      if (!fsHeldFx) return;
+      fsHeldFx = '';
+      box.querySelectorAll('[data-djfx]').forEach(x => x.classList.remove('held'));
+      api('/api/studio', { action: 'fxpad', fx: '' });
+    };
+    b.onpointerdown = startFx;
+    b.onpointerup = b.onpointercancel = b.onpointerleave = stopFx;
+  });
+}
+async function syncRecBtn() {
+  try {
+    const d = await (await fetch('/api/record/status')).json();
+    fsRecOn = !!(d && d.recording);
+    const btn = $('#fsRec');
+    if (btn) { btn.classList.toggle('rec-on', fsRecOn); btn.textContent = fsRecOn ? '■ REC' : '● REC'; }
+  } catch {}
+}
 
 async function ensureFsDecks() {
   if (fsDecks || fsLoading) return;
@@ -294,7 +441,8 @@ function renderFreestylePacks(force) {
   const onPad = {};
   (state?.pads || []).forEach((p, idx) => { if (p && p.top) onPad[p.top.cid] = idx + 1; });
   const q = fsQuery.trim().toLowerCase();
-  const hash = `${fsOpenPack || ''}|${q}|${selected || ''}|${JSON.stringify(onPad)}`;
+  const mixSig = `${Math.round(state?.mix?.tempo || 0)}:${state?.mix?.key || ''}:${state?.mix?.minor ? 1 : 0}`;
+  const hash = `${fsOpenPack || ''}|${q}|${fsSmartOnly ? 1 : 0}|${selected || ''}|${mixSig}|${JSON.stringify(onPad)}`;
   if (!force && hash === fsLastHash) return;
   fsLastHash = hash;
 
@@ -304,12 +452,13 @@ function renderFreestylePacks(force) {
     const bar = isWild ? FS_WILD_GRAD : col;
     const sn = onPad[c.cid] || 0;
     const isSel = selected === c.cid;
+    const sm = fsSmartScore(c);
     const pips = (!isWild && c.type !== 'Fx' && c.power)
       ? `<span class="pips">${Array.from({ length: Math.max(1, c.power) }, () => '<i></i>').join('')}</span>` : '';
     return `<div class="fs-song${isSel ? ' sel' : ''}${sn ? ' live' : ''}" data-fscid="${esc(c.cid)}" style="--sc:${bar};--sc-solid:${col}">
       <img class="th" src="${art(c)}" loading="lazy" decoding="async" alt="">
       <div class="info">
-        <div class="nm">${esc(c.name)}</div>
+        <div class="nm">${esc(c.name)}${sm.tag ? `<span class="fs-smart-tag ${sm.cls}">${sm.tag}</span>` : ''}</div>
         <div class="ar">${esc(c.artist)}</div>
         <div class="meta"><span class="ty">${esc(c.type === 'Fx' ? 'FX' : c.type)}</span>${pips}${c.bpm ? `<span>· ${Math.round(c.bpm)} BPM</span>` : ''}${showPack && c.deckName ? `<span>· ${esc(c.deckName)}</span>` : ''}</div>
       </div>
@@ -319,6 +468,18 @@ function renderFreestylePacks(force) {
       </div>
     </div>`;
   };
+
+  if (fsSmartOnly) {
+    back.classList.add('hidden');
+    hd.classList.remove('hidden');
+    const allCards = Object.values(fsCardByCid).filter(c => !q || (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.deckName || '').toLowerCase().includes(q));
+    const scored = allCards.map(c => ({ c, s: fsSmartScore(c).score })).filter(x => x.s > 0).sort((a, b) => b.s - a.s);
+    hd.innerHTML = `<b>✨ SMART HARMONIC MATCHES</b><small>${scored.length} MATCHES</small>`;
+    scroll.innerHTML = scored.length
+      ? `<div class="fs-song-list">${scored.slice(0, 80).map(x => songRowHtml(x.c, true)).join('')}</div>`
+      : `<div class="fs-empty">DROP A CARD FIRST TO SEE HARMONIC MATCHES</div>`;
+    return;
+  }
 
   if (q) {
     back.classList.add('hidden');
@@ -685,6 +846,7 @@ function render() {
 
   if (isFree) {
     if (selected && !fsCardByCid[selected]) selected = null;
+    renderDjDeck();
     renderFreestylePacks(false);
     const h = $('#hint');
     if (selected && fsCardByCid[selected]) {
@@ -796,6 +958,36 @@ $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 
 $('#fsBack').onclick = () => { navigator.vibrate?.(10); fsOpenPack = null; selected = null; $('#fsScroll').scrollTop = 0; render(); };
 $('#fsSearch').oninput = e => { fsQuery = e.target.value; renderFreestylePacks(true); };
+$('#fsSmart').onclick = () => {
+  navigator.vibrate?.(12);
+  fsSmartOnly = !fsSmartOnly;
+  $('#fsSmart').classList.toggle('smart-on', fsSmartOnly);
+  $('#fsScroll').scrollTop = 0;
+  renderFreestylePacks(true);
+};
+$('#fsDjBtn').onclick = () => {
+  navigator.vibrate?.(12);
+  fsDjOpen = !fsDjOpen;
+  $('#fsDjBtn').classList.toggle('on', fsDjOpen);
+  renderDjDeck();
+};
+$('#fsRec').onclick = async () => {
+  navigator.vibrate?.(24);
+  if (!fsRecOn) {
+    const r = await api('/api/record/start', {});
+    if (r.ok && r.data?.recording) {
+      fsRecOn = true;
+      $('#fsRec').classList.add('rec-on'); $('#fsRec').textContent = '■ REC';
+      toast('● RECORDING LIVE MIX ON HOST…');
+    } else toast(r.data?.error || 'Recording unavailable.');
+  } else {
+    const r = await api('/api/record/stop', {});
+    fsRecOn = false;
+    $('#fsRec').classList.remove('rec-on'); $('#fsRec').textContent = '● REC';
+    toast(r.ok && r.data?.fileName ? `Saved ${r.data.fileName}` : 'Recording stopped.');
+  }
+};
+syncRecBtn();
 $('#fsDm').onclick = async () => { navigator.vibrate?.(26); const r = await api('/api/button', { token: me.token }); if (!r.ok) toast(r.data?.error || 'Not now.'); else toast('DropMix transition!'); };
 $('#fsScroll').onclick = e => {
   const pk = e.target.closest('[data-fspk]');

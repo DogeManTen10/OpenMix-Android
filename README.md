@@ -81,7 +81,10 @@
 
 ### 1. OpenMix PC (`src/OpenMix.Host`)
 Everything built for Android — ported cleanly back to a native **Windows 10/11 desktop app** (Photino WebView2 + Windows Bluetooth LE board + NAudio playback + LAN Wi-Fi phone host):
-- **Native Windows Controls** — press **`F11`** (or click **`⛶ FULLSCREEN (F11)`** in Settings) for instant native fullscreen, and switch the live Windows title-bar & taskbar icon on the fly across **10 curated app icons** right from Settings.
+- **Native Windows Controls & PS5 / Xbox Controller Support** — press **`F11`** (or click **`⛶ FULLSCREEN (F11)`** in Settings) for instant native fullscreen, switch the live Windows title-bar & taskbar icon across **10 curated app icons**, or plug in a **PS5 DualSense / Xbox controller** (USB or Bluetooth) with auto-detected button glyphs (`✕ ○ □ △ L1/R1 L2/R2` vs `A B X Y LB/RB LT/RT`), slot faders, card browsing, momentary `L2`/`R2` DSP FX, right-stick BPM/Key nudge, `● REC` toggle, and an in-app **`L3`** button map.
+- **Live Session Audio Recorder (`● REC`)** — record your live Freestyle DJ sets (card drops, faders, momentary FX, transitions, BPM/Key sweeps) in real time straight to uncompressed `.wav` in `Documents/OpenMix Recordings/`.
+- **Smart Mix Harmonic Suggestions (`✨ SMART`)** — built-in Camelot Wheel + BPM compatibility engine in Digital Cards highlighting **`✨ PERFECT`**, **`✨ HARMONIC`**, and **`✨ BPM LOCK`** cards for your active mix, plus harmonically matched **`🎲 MIX`** mashups.
+- **Full Ecosystem Sync (Pixel Watch + Phone Wireless DJ Deck)** — OpenMix PC auto-broadcasts on UDP `:5051` for **Wear OS watches** (`Windows PC`) and serves an upgraded Wi-Fi **Phone Wireless DJ Deck (`🎛️`)** with 5-slot live faders, mute/clear, momentary FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`), remote **`● REC`**, and **`✨ SMART`** harmonic suggestions.
 - **6 Curated UI Themes (Classic DropMix Default)** — fresh installs start in **Classic DropMix**, with instant live switching to **OpenMix Neo**, **Material 3 Expressive**, **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**.
 - **7 Game Modes + Classic DropMix Mode** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown**, or flip **Classic DropMix Mode** in Settings to keep only the original 4 DropMix modes.
 - **440 Digital Cards + Live Freestyle Studio** — toggle **Digital Cards** in Settings to place any card in the game without a physical board, complete with live-updating Key (Major/Minor) & BPM controls, momentary DSP FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`), audio-reactive card hop, and vocal/bass EQ.
@@ -96,7 +99,7 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Foldable & Flex Mode Support** — automatically adapts between folded cover screen, unfolded inner display, and half-folded tabletop DJ deck (with 4 live momentary DSP FX pads and hinge-snap haptics).
 - **7 Game Modes + Classic DropMix Mode** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown** (or classic 4-mode view).
 - **Duplicate NFC Card Remapper (Custom Cards) & Custom Wild Cards** — bind any duplicate physical card to custom `.ogg`/`.wav` stems, custom transitions, custom cover art, and full metadata (with 1-tap reset).
-- **440 Digital Cards** — enable in Settings to unlock a full theme-styled digital card drawer for every card in the game.
+- **440 Digital Cards + Smart Mix Suggestions (`✨ SMART`) & Live Session Recorder (`● REC`)** — enable Digital Cards in Settings for Camelot Wheel + BPM harmonic suggestions (**`✨ PERFECT`** / **`✨ HARMONIC`** / **`✨ BPM LOCK`**), harmonically matched **`🎲 MIX`**, and 1-tap real-time **`.wav` live mix recording** saved straight to `Downloads/OpenMix/` (plus Bluetooth PS5/Xbox controller support and the upgraded Wi-Fi Phone Wireless DJ Deck).
 - **Collection, Wild Stem Mixer & Full-Screen Card Art Gestures** — swipe left/right between cards, tap any card to preview (auto-pausing Freestyle audio and stopping cleanly if you leave the app), solo any individual Wild instrument (`Lead`, `Loop`, `Beat`, `Bass`) or trigger **`⚡ WILD TRANSITION`** stingers:
   - **Unfolded:** Single-tap card art (or any Wild stem/transition) to play audio and hide all UI in edge-to-edge immersive mode; **double-tap card art** for pure **silent full-screen art viewing** (no audio); tap anywhere to bring UI back.
   - **Folded:** Clean pill-free card art view with tap-to-play and Wild stem solo buttons.
@@ -106,7 +109,7 @@ A full standalone DropMix player for Android phones, tablets, and foldables:
 
 ### 3. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
-- **Google TV & Phone Auto-Discovery** — finds both your **OpenMix Google TV** and **OpenMix Phone** automatically over Wi-Fi (directed-subnet UDP `:5051` + fast `/24` LAN `:5050` sweep) with a 1-tap **`📺 Switch TV / Phone`** picker in the Quick DJ Menu.
+- **Windows PC, Google TV & Phone Auto-Discovery** — finds your **OpenMix Windows PC**, **OpenMix Google TV**, and **OpenMix Phone** automatically over Wi-Fi (directed-subnet UDP `:5051` + fast `/24` LAN `:5050` sweep) with a 1-tap switcher in the Quick DJ Menu.
 - **Pure Always-On Card Display** with live volume-gauge bezel rings and tempo-synced breathing.
 - **Half-and-Half Wild Card Faders** — swipe down/up on the left half for the left instrument (`LEAD` / `LOOP` / `BEAT`) and on the right half for the right instrument (`LOOP` / `BEAT` / `BASS`).
 - **Live Clock-Screen Song Notification** — native `PROMOTED_ONGOING` indicator showing the last played song while OpenMix is open on your phone, automatically clearing when disconnected.

@@ -47,6 +47,8 @@ public sealed record MixTransition(
 public sealed class MixEngine
 {
     public int SampleRate { get; }
+    /// <summary>Optional real-time session recorder receiving final master stereo samples.</summary>
+    public LiveRecorder? Recorder { get; set; }
 
     sealed class Voice
     {
@@ -937,6 +939,7 @@ public sealed class MixEngine
                 buffer[offset + i] = (float)Math.Clamp(l, -1, 1);
                 buffer[offset + i + 1] = (float)Math.Clamp(r, -1, 1);
             }
+            Recorder?.Push(buffer, offset, count);
             if (framesRead > 0)
             {
                 double denom = 2.0 * framesRead;

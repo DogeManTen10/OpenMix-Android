@@ -441,8 +441,12 @@
       ? `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M35 19l9 10M44 19l-9 10"/></svg>`
       : `<svg viewBox="0 0 48 48" width="44" height="44" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18h8l10-9v30l-10-9h-8z"/><path d="M34 17a10 10 0 0 1 0 14"/><path d="M39 12a17 17 0 0 1 0 24"/></svg>`;
     const ssSvg = `<svg viewBox="0 0 48 48" width="42" height="42" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg>`;
+    const recSvg = fRecOn
+      ? `<svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor"><rect x="13" y="13" width="22" height="22" rx="4"/></svg>`
+      : `<svg viewBox="0 0 48 48" width="42" height="42" fill="#FF2D55"><circle cx="24" cy="24" r="13"/></svg>`;
+    const recTimeStr = fRecOn ? `${String(Math.floor(fRecSec / 60)).padStart(2, '0')}:${String(Math.floor(fRecSec % 60)).padStart(2, '0')}` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -3608,6 +3612,7 @@
         fInfo = null;
         openRemapperModal();
       }
+      else if (a === 'f-rec') toggleLiveRecording();
       else if (a === 'f-muteall') {
         if (!fMutedAll) {
           fVolBeforeMute = Math.max(0.2, Number((settingsCache && settingsCache.music) ?? 1));
@@ -4420,6 +4425,18 @@
       #dc-layer .dc-ty{padding:8px 14px;border-radius:999px;border:2px solid var(--tc,#ffffff2a);background:#12121a;color:#d6d6e2;font:800 11px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
       #dc-layer .dc-ty.on{background:var(--tc,#fff);color:#000;border-color:var(--tc,#fff)}
       #dc-layer .dc-ty[data-dcty="WILD"].on{background:${DK_WILD_GRAD};color:#000;border-color:#fff}
+      #dc-layer .dc-ty[data-dcty="SMART"]{border-color:#22E58B88;color:#7dffbe}
+      #dc-layer .dc-ty[data-dcty="SMART"].on{background:linear-gradient(135deg,#22E58B,#00E5FF);color:#04130d;border-color:#fff;box-shadow:0 0 16px rgba(34,229,139,.55)}
+      #dc-layer .dc-card.smart-perfect{border-color:#22E58B;box-shadow:0 0 18px -4px rgba(34,229,139,.65)}
+      #dc-layer .dc-card.smart-harmonic{border-color:#00E5FF;box-shadow:0 0 16px -4px rgba(0,229,255,.5)}
+      #dc-layer .dc-card .smart-tag{position:absolute;left:7px;bottom:7px;padding:3px 8px;border-radius:99px;font:900 9.5px/1 inherit;letter-spacing:.08em;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.75)}
+      #dc-layer .dc-card .smart-tag.p{background:#22E58B;color:#04130d}
+      #dc-layer .dc-card .smart-tag.h{background:#00E5FF;color:#041018}
+      #dc-layer .dc-card .smart-tag.b{background:#FFD000;color:#120d00}
+      .o-icon.f-rec-on{background:#FF2D55!important;border-color:#fff!important;box-shadow:0 0 22px #FF2D55!important;animation:om-rec-pulse 1.1s ease-in-out infinite}
+      .f-rec-pill{display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(255,45,85,.22);border:2px solid #FF2D55;color:#fff;font:900 24px/1 var(--o-din,sans-serif);letter-spacing:.12em;cursor:pointer;margin-left:10px;box-shadow:0 0 18px rgba(255,45,85,.45)}
+      .f-rec-pill i{width:14px;height:14px;border-radius:50%;background:#FF2D55;box-shadow:0 0 10px #FF2D55;animation:om-rec-pulse 1s ease-in-out infinite}
+      @keyframes om-rec-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(.94)}}
       #dc-layer .dc-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 34px;display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;align-items:start}
       #dc-layer .dc-card{position:relative;background:#111118;border-radius:16px;overflow:hidden;border:2px solid #ffffff22;cursor:pointer;display:flex;flex-direction:column;min-height:0;box-sizing:border-box}
       #dc-layer .dc-card:active{transform:scale(.96)}
@@ -4453,6 +4470,109 @@
       body.fold-tall #dc-layer .dc-grid{grid-template-columns:repeat(auto-fill,minmax(178px,1fr));gap:15px}`;
     document.head.appendChild(s);
   }
+  // ---- Smart Mix Harmonic Compatibility Engine (Camelot Wheel + BPM + Slot Fit) ----
+  const CAMELOT_MAJ = { C: 8, Cs: 3, Db: 3, D: 10, Ds: 5, Eb: 5, E: 12, F: 7, Fs: 2, Gb: 2, G: 9, Gs: 4, Ab: 4, A: 11, As: 6, Bb: 6, B: 1 };
+  const CAMELOT_MIN = { A: 8, As: 3, Bb: 3, B: 10, C: 5, Cs: 12, Db: 12, D: 7, Ds: 2, Eb: 2, E: 9, F: 4, Fs: 11, Gb: 11, G: 6, Gs: 1, Ab: 1 };
+  const SLOT_ACCEPTS_JS = [['Lead', 'Loop', 'Wild'], ['Loop', 'Wild'], ['Loop', 'Beat', 'Wild'], ['Beat', 'Wild'], ['Beat', 'Bass', 'Wild']];
+  function parseKeyNorm(k) {
+    if (!k || k === 'None') return null;
+    const s = String(k).replace('♯', 's').replace('#', 's').replace('♭', 'b').trim();
+    const map = { C: 'C', Cs: 'Cs', Db: 'Cs', D: 'D', Ds: 'Ds', Eb: 'Ds', E: 'E', F: 'F', Fs: 'Fs', Gb: 'Fs', G: 'G', Gs: 'Gs', Ab: 'Gs', A: 'A', As: 'As', Bb: 'As', B: 'B' };
+    return map[s] || map[s[0]?.toUpperCase() + (s[1] || '').toLowerCase()] || null;
+  }
+  function camelotPos(keyStr, isMinor) {
+    const kn = parseKeyNorm(keyStr);
+    if (!kn) return null;
+    const num = isMinor ? CAMELOT_MIN[kn] : CAMELOT_MAJ[kn];
+    return num ? { num, letter: isMinor ? 'A' : 'B' } : null;
+  }
+  function scoreSmartCard(c, targetSlot) {
+    const mx = (lastState && lastState.mix) || {};
+    const pads = (lastState && lastState.pads) || [];
+    const hasBoard = pads.some(p => p && p.top);
+    if (!hasBoard || !c || c.type === 'Fx') return { score: 0, tag: '', cls: '' };
+    const slotOk = targetSlot == null || (SLOT_ACCEPTS_JS[targetSlot] || []).includes(c.type);
+    const mixBpm = Number(mx.tempo) || 120;
+    const cBpm = Number(c.bpm) || 0;
+    let bpmDiff = 999;
+    if (cBpm > 0) {
+      bpmDiff = Math.min(
+        Math.abs(cBpm - mixBpm) / mixBpm,
+        Math.abs(cBpm * 2 - mixBpm) / mixBpm,
+        Math.abs(cBpm * 0.5 - mixBpm) / mixBpm
+      );
+    }
+    const bpmTight = bpmDiff <= 0.08;
+    const bpmGood = bpmDiff <= 0.16;
+    if (c.type === 'Beat') {
+      if (bpmTight) return { score: slotOk ? 92 : 76, tag: '✨ BPM LOCK', cls: 'p' };
+      if (bpmGood) return { score: slotOk ? 78 : 62, tag: '✨ GROOVE FIT', cls: 'h' };
+      return { score: 0, tag: '', cls: '' };
+    }
+    const mixCam = camelotPos(mx.key, !!mx.minor);
+    const cardCam = camelotPos(c.key, String(c.mode || '').toLowerCase() === 'minor');
+    if (mixCam && cardCam) {
+      const dist = Math.min(Math.abs(mixCam.num - cardCam.num), 12 - Math.abs(mixCam.num - cardCam.num));
+      const sameKey = dist === 0 && mixCam.letter === cardCam.letter;
+      const relKey = dist === 0 && mixCam.letter !== cardCam.letter;
+      const adjKey = dist === 1 && mixCam.letter === cardCam.letter;
+      if ((sameKey || relKey) && bpmGood) return { score: slotOk ? 100 : 84, tag: '✨ PERFECT', cls: 'p' };
+      if (adjKey && bpmGood) return { score: slotOk ? 90 : 74, tag: '✨ HARMONIC', cls: 'h' };
+      if (sameKey || relKey) return { score: slotOk ? 82 : 66, tag: '✨ KEY MATCH', cls: 'h' };
+      if (adjKey) return { score: slotOk ? 72 : 56, tag: '✨ HARMONIC', cls: 'b' };
+    }
+    if (bpmTight) return { score: slotOk ? 68 : 52, tag: '✨ BPM LOCK', cls: 'b' };
+    return { score: 0, tag: '', cls: '' };
+  }
+  window.OMSmartMatch = scoreSmartCard;
+
+  // ---- Live Session Audio Recorder State ----
+  let fRecOn = false, fRecSec = 0, fRecTimer = null;
+  function stopRecUiTimer() { if (fRecTimer) { clearInterval(fRecTimer); fRecTimer = null; } }
+  function startRecUiTimer() {
+    stopRecUiTimer();
+    fRecTimer = setInterval(() => {
+      if (!fRecOn) { stopRecUiTimer(); return; }
+      fRecSec += 1;
+      const pill = document.querySelector('.f-rec-pill');
+      if (pill) {
+        const m = String(Math.floor(fRecSec / 60)).padStart(2, '0');
+        const s = String(Math.floor(fRecSec % 60)).padStart(2, '0');
+        pill.innerHTML = `<i></i>REC ${m}:${s}`;
+      }
+    }, 1000);
+  }
+  async function toggleLiveRecording() {
+    haptic('heavy');
+    if (!fRecOn) {
+      try {
+        const r = await post('/api/record/start', {}).then(x => x.json());
+        if (r && r.recording) {
+          fRecOn = true; fRecSec = r.seconds || 0;
+          startRecUiTimer();
+          showToast('● RECORDING LIVE MIX…');
+          if (lastState) window.OrigUI.render(lastState);
+        } else {
+          showToast((r && r.error) || 'RECORDING UNAVAILABLE');
+        }
+      } catch { showToast('RECORDING FAILED'); }
+    } else {
+      fRecOn = false; stopRecUiTimer();
+      try {
+        const r = await post('/api/record/stop', {}).then(x => x.json());
+        const sec = r && r.seconds ? `${Math.round(r.seconds)}s` : '';
+        const nm = (r && r.fileName) || 'recording.wav';
+        showToast(`SAVED REC · ${nm}${sec ? ' (' + sec + ')' : ''}`);
+        if (lastState) window.OrigUI.render(lastState);
+      } catch { showToast('RECORDING STOPPED'); }
+    }
+  }
+  window.OMRecord = { toggle: toggleLiveRecording, isRecording: () => fRecOn };
+  // Sync recorder status on boot
+  fetch('/api/record/status').then(r => r.json()).then(d => {
+    if (d && d.recording) { fRecOn = true; fRecSec = d.seconds || 0; startRecUiTimer(); }
+  }).catch(() => {});
+
   function renderDcGrid(container) {
     if (!container) return;
     if (!dcCatalog) { container.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#888;padding:36px;font-size:15px;letter-spacing:.12em">LOADING CARDS…</div>'; return; }
@@ -4460,14 +4580,22 @@
     const onPad = {};
     pads.forEach((p, idx) => { if (p && p.top) onPad[p.top.cid] = idx + 1; });
     const q = dcFilter.trim().toLowerCase();
-    const list = dcCatalog.filter(c => {
-      if (dcType !== 'ALL' && c.type.toUpperCase() !== dcType) return false;
+    const isSmart = dcType === 'SMART';
+    let list = dcCatalog.filter(c => {
+      if (isSmart) {
+        if (c.type === 'Fx') return false;
+        if (!(SLOT_ACCEPTS_JS[dcPad] || []).includes(c.type)) return false;
+      } else if (dcType !== 'ALL' && c.type.toUpperCase() !== dcType) return false;
       if (dcPack !== 'ALL' && (c.deck || '') !== dcPack) return false;
       if (!q) return true;
       return (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q) || (c.type || '').toLowerCase().includes(q);
     });
-    const shown = list.slice(0, 120);
-    container.innerHTML = shown.map(c => {
+    const scored = list.map(c => ({ c, sm: scoreSmartCard(c, dcPad) }));
+    if (isSmart) {
+      scored.sort((a, b) => (b.sm.score - a.sm.score) || String(a.c.name || '').localeCompare(String(b.c.name || '')));
+    }
+    const shown = scored.slice(0, 120);
+    container.innerHTML = shown.map(({ c, sm }) => {
       const isWild = c.type === 'Wild';
       const col = DC_COLORS[c.type] || '#fff';
       const barBg = isWild ? DK_WILD_GRAD : col;
@@ -4476,8 +4604,9 @@
       const slotNum = onPad[c.cid] || 0;
       const isPrev = dcPrevCid === c.cid;
       const kStr = c.key && c.key !== 'None' ? (DK_KEYN[c.key] || String(c.key).replace('♭', 'b')) : '';
-      return `<div class="dc-card${slotNum ? ' live' : ''}${isPrev ? ' prev' : ''}" data-cid="${esc(c.cid)}" data-ty="${esc(c.type)}" style="--cc:${col}">
-        <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt="">${slotNum ? `<span class="live-tag">SLOT ${slotNum}</span>` : isPrev ? `<span class="live-tag">🔊 PREVIEW</span>` : ''}<div class="pips" style="--cc:${col}">${pips}</div></div>
+      const smCardCls = !slotNum && sm.score >= 90 ? ' smart-perfect' : !slotNum && sm.score >= 76 ? ' smart-harmonic' : '';
+      return `<div class="dc-card${slotNum ? ' live' : ''}${isPrev ? ' prev' : ''}${smCardCls}" data-cid="${esc(c.cid)}" data-ty="${esc(c.type)}" style="--cc:${col}">
+        <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt="">${slotNum ? `<span class="live-tag">SLOT ${slotNum}</span>` : isPrev ? `<span class="live-tag">🔊 PREVIEW</span>` : ''}${sm.tag ? `<span class="smart-tag ${sm.cls}">${sm.tag}</span>` : ''}<div class="pips" style="--cc:${col}">${pips}</div></div>
         <div class="bar" style="background:${barBg}"></div>
         <div class="meta">
           <div class="nm">${esc(c.name)}</div>
@@ -4485,7 +4614,7 @@
           <div class="sub">${esc(c.deck || c.type)}${c.bpm ? ` · ${Math.round(c.bpm)} BPM` : ''}${kStr ? ` · ${esc(kStr)}` : ''}</div>
         </div></div>`;
     }).join('')
-      + (list.length > 120 ? `<div style="grid-column:1/-1;text-align:center;color:#999;padding:14px;font-size:13px">Showing 120 of ${list.length} cards — search or choose a pack to narrow</div>` : '');
+      + (scored.length > 120 ? `<div style="grid-column:1/-1;text-align:center;color:#999;padding:14px;font-size:13px">Showing 120 of ${scored.length} cards — search or choose a pack to narrow</div>` : '');
   }
   function renderDcSlots(container) {
     if (!container) return;
@@ -4504,6 +4633,29 @@
     dcOpen = false;
     document.getElementById('dc-layer')?.remove();
   }
+  window.OMDigital = {
+    openForSlot: pad => {
+      dcPad = Math.max(0, Math.min(4, Number(pad) || 0));
+      if (!dcOpen) openDigitalDrawer();
+      else {
+        renderDcSlots(document.getElementById('dc-slots'));
+        if (dcType === 'SMART') renderDcGrid(document.getElementById('dc-grid'));
+      }
+    },
+    close: closeDigitalDrawer,
+    isOpen: () => dcOpen,
+    getPad: () => dcPad,
+    setPad: pad => {
+      dcPad = Math.max(0, Math.min(4, Number(pad) || 0));
+      if (dcOpen) {
+        renderDcSlots(document.getElementById('dc-slots'));
+        if (dcType === 'SMART') renderDcGrid(document.getElementById('dc-grid'));
+      }
+    },
+  };
+  window.OMState = () => lastState;
+  window.OMToast = showToast;
+  window.OMPost = post;
   function openCollectionSearchModal() {
     if (!document.getElementById('cs-style')) {
       const s = document.createElement('style'); s.id = 'cs-style';
@@ -4586,14 +4738,14 @@
     let el = document.getElementById('dc-layer');
     if (!el) { el = document.createElement('div'); el.id = 'dc-layer'; document.body.appendChild(el); }
     const DC_TYPES = [
-      ['ALL', '#ffffff'], ['WILD', '#ffffff'], ['LEAD', '#FFF100'], ['LOOP', '#EB0C6D'], ['BEAT', '#00BFF3'], ['BASS', '#50B048'], ['FX', '#B8B8C8']
+      ['SMART', '#22E58B', '✨ SMART'], ['ALL', '#ffffff', 'ALL'], ['WILD', '#ffffff', 'WILD'], ['LEAD', '#FFF100', 'LEAD'], ['LOOP', '#EB0C6D', 'LOOP'], ['BEAT', '#00BFF3', 'BEAT'], ['BASS', '#50B048', 'BASS'], ['FX', '#B8B8C8', 'FX']
     ];
     el.innerHTML = `<div class="dc-dim" id="dc-close-dim"></div>
       <div class="dc-panel">
         <div class="dc-top" id="dc-head">
           <div class="dc-slots" id="dc-slots"></div>
           <div class="dc-acts">
-            <button class="dc-btn" id="dc-rand" title="Drop a balanced random mix!">🎲 MIX</button>
+            <button class="dc-btn" id="dc-rand" title="Drop a harmonically matched mix!">🎲 MIX</button>
             <button class="dc-btn" id="dc-clrall" title="Clear all 5 slots">CLEAR</button>
             <button class="dc-btn dm" id="dc-dmbtn" title="DropMix Button">DM</button>
             <button class="dc-btn pri" id="dc-close">DONE</button>
@@ -4602,7 +4754,7 @@
         <div class="dc-bar">
           <input class="dc-search" id="dc-search" type="search" placeholder="Search song, artist, or pack…" value="${esc(dcFilter)}">
           <select class="dc-pack" id="dc-pack"><option value="ALL">ALL PACKS</option></select>
-          <div class="dc-types" id="dc-types">${DC_TYPES.map(([t, col]) => `<span class="dc-ty${dcType === t ? ' on' : ''}" data-dcty="${t}" style="--tc:${col}">${t}</span>`).join('')}</div>
+          <div class="dc-types" id="dc-types">${DC_TYPES.map(([t, col, lbl]) => `<span class="dc-ty${dcType === t ? ' on' : ''}" data-dcty="${t}" style="--tc:${col}">${lbl}</span>`).join('')}</div>
         </div>
         <div class="dc-grid" id="dc-grid"></div>
       </div>`;
@@ -4629,6 +4781,45 @@
       haptic('double'); uiSfx('button_select');
       const slotTypes = [['Lead', 'Wild'], ['Loop', 'Wild'], ['Loop', 'Beat', 'Wild'], ['Beat', 'Wild'], ['Bass', 'Wild']];
       const used = new Set();
+      if (dcType === 'SMART') {
+        const seedPool = dcCatalog.filter(c => c.type !== 'Fx' && c.bpm && c.key && c.key !== 'None' && (c.type === 'Lead' || c.type === 'Loop' || c.type === 'Wild'));
+        const seed = seedPool.length ? seedPool[Math.floor(Math.random() * seedPool.length)] : dcCatalog[Math.floor(Math.random() * dcCatalog.length)];
+        const seedCam = seed ? camelotPos(seed.key, String(seed.mode || '').toLowerCase() === 'minor') : null;
+        const seedBpm = Number(seed && seed.bpm) || 120;
+        const scoreAgainstSeed = c => {
+          let sc = 0;
+          const cb = Number(c.bpm) || 0;
+          if (cb > 0) {
+            const bd = Math.min(Math.abs(cb - seedBpm) / seedBpm, Math.abs(cb * 2 - seedBpm) / seedBpm, Math.abs(cb * 0.5 - seedBpm) / seedBpm);
+            if (bd <= 0.08) sc += 45; else if (bd <= 0.16) sc += 28;
+          }
+          if (c.type === 'Beat') return sc + 25;
+          const cc = camelotPos(c.key, String(c.mode || '').toLowerCase() === 'minor');
+          if (seedCam && cc) {
+            const dist = Math.min(Math.abs(seedCam.num - cc.num), 12 - Math.abs(seedCam.num - cc.num));
+            if (dist === 0) sc += 55;
+            else if (dist === 1 && seedCam.letter === cc.letter) sc += 40;
+          }
+          return sc + Math.random() * 8;
+        };
+        const seedPad = seed ? (DC_TYPE_DEFAULT_PAD[seed.type] ?? 0) : -1;
+        for (let pad = 0; pad < 5; pad++) {
+          if (pad === seedPad && seed) {
+            used.add(seed.cid);
+            post('/api/digital/play', { cid: seed.cid, pad });
+            continue;
+          }
+          const pool = dcCatalog.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
+          if (!pool.length) continue;
+          pool.sort((a, b) => scoreAgainstSeed(b) - scoreAgainstSeed(a));
+          const topN = pool.slice(0, Math.min(6, pool.length));
+          const pick = topN[Math.floor(Math.random() * topN.length)];
+          used.add(pick.cid);
+          post('/api/digital/play', { cid: pick.cid, pad });
+        }
+        showToast('✨ SMART HARMONIC MIX DROPPED');
+        return;
+      }
       for (let pad = 0; pad < 5; pad++) {
         const pool = dcCatalog.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
         if (!pool.length) continue;
@@ -4643,6 +4834,7 @@
       if (clr) { e.stopPropagation(); haptic('tap'); post('/api/digital/clear', { pad: +clr.dataset.dcclear }); uiSfx('card_removed_scratch'); return; }
       const s = e.target.closest('[data-dcpad]'); if (!s) return;
       dcPad = +s.dataset.dcpad; haptic('tap'); uiSfx('button_select'); renderDcSlots(document.getElementById('dc-slots'));
+      if (dcType === 'SMART') renderDcGrid(document.getElementById('dc-grid'));
     };
     el.querySelector('#dc-pack').onchange = e => { dcPack = e.target.value; haptic('tap'); renderDcGrid(document.getElementById('dc-grid')); };
     el.querySelector('#dc-types').onclick = e => {
