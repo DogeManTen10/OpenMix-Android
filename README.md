@@ -87,28 +87,35 @@
 ## Apps in This Suite
 
 ### 1. OpenMix PC (`src/OpenMix.Host`)
-Native Windows 10/11 desktop app (Photino WebView2 + BLE Board + NAudio + LAN Host):
-- **True Borderless Fullscreen:** Toggle edge-to-edge fullscreen anytime with **`F11`**, **`Alt+Enter`**, or Settings, plus live Windows taskbar/titlebar icon switching.
-- **Native PS5 DualSense &amp; Xbox Controller Support:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput engine with beat-synced dual-motor rumble, a circular mouse dot in menus, a beat-bouncing card-colored highlight box in Freestyle &amp; Digital Cards, `L2`/`R2` filter switching &amp; Wild dual-slider volume mixing, and `S` / `▼` Freestyle Studio toggle.
-- **PC-Exclusive Modes:** **DropBeat Mode** (dual-saber rhythm mode) and 1-click **OpenXR PCVR** launcher (`VR MODE`).
-- **Full Ecosystem Host:** Auto-discovers on LAN (`UDP :5051`) for Wear OS watches, Android **PC Remote**, and Wi-Fi browser multiplayer / wireless DJ deck.
+Native Windows 10/11 desktop app (Photino WebView2 + Windows Bluetooth LE + NAudio + LAN Host):
+- **True Borderless Fullscreen &amp; Live App Icons:** Toggle edge-to-edge fullscreen anytime with **`F11`**, **`Alt+Enter`**, or Settings, and switch the live Windows title-bar &amp; taskbar icon across **10 curated icons**.
+- **Native PS5 DualSense &amp; Xbox Controller Engine:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput support with beat-synced dual-motor rumble, a circular virtual mouse dot in menus, a beat-bouncing card-colored highlight box in Freestyle &amp; Digital Cards, `L2`/`R2` filter switching &amp; analog Wild dual-slider volume mixing, `R3`/`▲` top-bar access, and `S`/`▼` Freestyle Studio toggle.
+- **PC-Exclusive Modes:** **DropBeat Mode** (dual-saber rhythm mode driven by your live mix) and 1-click **OpenXR PCVR** launcher (`VR MODE`).
+- **Live Recording &amp; Studio:** Record live Freestyle sets straight to uncompressed `.wav` in `Documents/OpenMix Recordings/`, with real-time BPM/Key sweeps, momentary FX pads, and vocal/bass EQ.
+- **Full Ecosystem Host:** Auto-discovers on LAN (`UDP :5051`) for **Wear OS watches**, Android's **`PC REMOTE`**, 2-way Custom Card Remap Sync, and Wi-Fi browser multiplayer / wireless DJ deck via Join QR code.
 
 ### 2. OpenMix Android (`src/OpenMix.Android`)
-Standalone DropMix app for Android phones, tablets, and foldables:
-- **Foldable &amp; Flex Mode:** Adapts automatically between cover screen, unfolded display (with edge-to-edge card art &amp; screensaver), and half-folded tabletop DJ deck.
-- **Live `PC REMOTE` Setting:** Automatically appears in Mobile Settings whenever OpenMix PC is running on the same Wi-Fi, opening a built-in wireless remote and 1-tap remap sync.
-- **Phone ↔ Google TV Audio Handoff:** Switch live audio between phone and Google TV mid-mix on the exact same beat, plus Android Live Update board battery chip.
+Standalone DropMix player for Android phones, tablets, and foldables:
+- **Foldable &amp; Flex Mode:** Automatically adapts between cover screen, unfolded inner display, and half-folded tabletop DJ deck with 4 live momentary FX pads and hinge-snap haptics.
+- **Collection Card Art Gestures &amp; Wild Stem Console:** Swipe between cards, solo any Wild instrument (`Lead`, `Loop`, `Beat`, `Bass`), or play **`⚡ WILD TRANSITION`** stingers; while unfolded, single-tap art for immersive edge-to-edge audio playback or double-tap for silent full-screen art viewing (plus an unfolded **Edge-to-Edge Art** screensaver).
+- **Live `PC REMOTE` &amp; Remap Sync:** Automatically shows **`PC REMOTE`** in Settings whenever OpenMix PC is running on the same Wi-Fi, giving instant embedded wireless control and 1-tap two-way custom card remap sync.
+- **Android System Integration:** Real-time **Live Update** status-bar board battery chip (Android 16/17), live Material You wallpaper theming in **Material 3 Expressive**, 10 switchable launcher icons, direct `.wav` live recording &amp; mix export to `Downloads/OpenMix/`, and Bluetooth controller support.
+- **Seamless Phone ↔ Google TV Handoff:** Hand off live audio between your phone and Google TV mid-song on the exact same beat.
 
 ### 3. OpenMix Wear (`src/OpenMix.Wear`)
-Native gesture-driven circular AMOLED companion for Wear OS 3–6:
-- **Auto-Discovers PC, Phone &amp; Google TV** over Wi-Fi with 1-tap host switching.
-- **Always-On Card View &amp; Split Wild Faders:** Swipe left/right to cycle slots, swipe up/down (left or right half on Wild cards) for live volume, double-tap to mute, triple-tap to solo, shake for DropMix transition, or long-press for the Quick DJ Menu.
-- **Offline Collection &amp; Mixes:** Caches all 440 cards and saved mixes directly on the watch.
+Native gesture-driven circular AMOLED companion for Wear OS 3–6 watches (`armeabi-v7a` + `arm64-v8a`):
+- **Multi-Host Auto-Discovery:** Automatically finds your **OpenMix PC**, **Phone**, and **Google TV** over Wi-Fi with 1-tap switching in the Quick DJ Menu.
+- **Always-On Card Display &amp; Split Wild Faders:** Shows the active card with tempo-synced volume rings; swipe up/down on the left or right half of a Wild card to mix each instrument independently.
+- **Clock-Screen Song Indicator:** Live ongoing notification showing the latest card played while connected, clearing cleanly on disconnect.
+- **Full Offline Cache:** Stores all 440 card artworks, 30 packs, and saved mixes on the watch with tap-to-expand art and **Play on Board** shortcuts.
+- **Quick Gestures:** Crown / swipe L–R to cycle slots · single tap for Card Details · double tap to mute / snap `0 dB` · triple tap to solo · shake wrist for DropMix transition · long press for Quick DJ Menu (BPM dial, Surprise Mix, Pause).
 
 ### 4. OpenMix Google TV (`src/OpenMix.TV`)
-Hybrid **Standalone + Phone Companion** living-room app for Google TV &amp; Android TV:
-- Runs standalone with a BLE board or beat-locked with OpenMix Android.
-- **Subwoofer Bass DSP (`0` to `+12 dB`)**, real 30 fps per-stem VU meters, 4-style 4K Visualizer, full D-Pad controls, and overscan/UI size tuning.
+Hybrid **Standalone + Seamless Phone Companion** living-room app for Google TV &amp; Android TV (`armeabi-v7a` + `arm64-v8a`):
+- **Standalone or Companion:** Connects directly to a Bluetooth LE DropMix board over 48 kHz HDMI audio, or links with OpenMix Android over Wi-Fi for beat-locked Phone ↔ TV audio handoff (with automatic OG-card fallback for custom physical cards).
+- **Subwoofer Bass Heaviness DSP (`0` to `+12 dB`):** Real-time 78 Hz low-shelf boost with a 210 Hz anti-mud dip so living-room subwoofers hit hard without muddying vocals.
+- **Live 30 fps VU &amp; 4-Style 4K Visualizer:** Per-stem VU meters with authentic Wild dual-slot colors and 4 switchable visualizers (`Prism Stage`, `Radial Orb`, `Neon Waves`, `Gallery Showcase`).
+- **Living-Room D-Pad UI:** Native 7-mode (or Classic 4-mode) HUDs, DropMix shield badge popups, full-screen card art viewer, `+ SAVE MIX`, Join QR code, and TV UI Size / Overscan Safe Margin controls.
 
 ---
 
