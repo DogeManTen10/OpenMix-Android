@@ -3158,6 +3158,99 @@
           ]
         }
       ]
+    },
+    { header: true, title: 'OPENMIX FEATURES' },
+    {
+      title: 'Smart Mix (Harmonic & BPM)',
+      slides: [
+        {
+          images: ['sys_wild_card'],
+          texts: [
+            'SMART MIX (✨ SMART) helps you pick cards that sound amazing together in Freestyle — no music theory required!',
+            'Open Digital Cards and tap ✨ SMART (or tap ✨ on the Wi-Fi Phone DJ Remote). OpenMix automatically filters cards that fit your active slot and floats the best musical matches to the top.',
+            'PRO TIP: Tap 🎲 MIX while ✨ SMART is selected to drop an instant harmonically matched 5-card mashup!'
+          ]
+        },
+        {
+          images: ['sys_yellow_card', 'sys_red_card', 'sys_green_card'],
+          texts: [
+            'WHAT DO "HARMONIC" & "KEY MATCH" MEAN? DJs use the Camelot Wheel to match musical keys that blend without clashing notes:',
+            '✨ PERFECT — Same musical key (or its relative Major/Minor partner, like C Major & A Minor) AND a closely matching tempo. Almost guaranteed to sound seamless!',
+            '✨ HARMONIC — Adjacent key on the Camelot Wheel (±1 step, sharing 6 of 7 notes). Creates smooth, pro-DJ mashups with natural energy.',
+            '✨ KEY MATCH — Exact or relative key match even if the song’s original BPM is faster or slower (OpenMix smoothly time-stretches it to fit your mix).'
+          ]
+        },
+        {
+          images: ['sys_blue card'],
+          texts: [
+            'WHAT DO "BPM LOCK" & "GROOVE FIT" MEAN? BPM stands for Beats Per Minute (the speed of the song):',
+            '✨ BPM LOCK — The card’s natural tempo is within ±8% of your current mix BPM (or exact double-time / half-time, like 70 ↔ 140 BPM). Because OpenMix barely has to stretch it, drums and vocals sound extra crisp and punchy!',
+            '✨ GROOVE FIT — A Beat card within ±16% of your current mix tempo, keeping the rhythm tight and natural.'
+          ]
+        }
+      ]
+    },
+    {
+      title: 'Controller (PS5 & Xbox)',
+      slides: [
+        {
+          images: ['shadow_dm_button'],
+          texts: [
+            'PLUG & PLAY CONTROLLER SUPPORT: Connect any PS5 DualSense, PS4 DualShock, or Xbox controller over USB or Bluetooth on Windows PC (or Bluetooth on Android).',
+            'OpenMix automatically detects your controller type and shows matching PlayStation (✕ ○ □ △ L1/R1 L2/R2) or Xbox (A B X Y LB/RB LT/RT) button prompts in the bottom-left bar.',
+            'Press L3 or R3 (click either thumbstick) — or click the controller bar — anytime for a quick on-screen cheat sheet!'
+          ]
+        },
+        {
+          images: ['sys_yellow_card', 'sys_red_card', 'sys_blue card', 'sys_green_card'],
+          texts: [
+            'FREESTYLE MIXING CONTROLS:',
+            '• D-Pad ◀ / ▶ or Left Stick ◀ / ▶ — Select Slot 1–5 (glowing cyan outline).',
+            '• D-Pad ▲ / ▼ or Left Stick ▲ / ▼ — Live Slot Volume Fader.',
+            '• ✕ (PS) / A (Xbox) — Open Digital Cards for the selected slot.',
+            '• □ (PS) / X (Xbox) — Mute / Unmute selected slot  ·  △ (PS) / Y (Xbox) — Clear selected slot.',
+            '• R1 (PS) / RB (Xbox) — Trigger DropMix transition  ·  Options / Menu — Toggle Pause.'
+          ]
+        },
+        {
+          images: ['sys_wild_card'],
+          texts: [
+            'LIVE DJ FX, BPM, KEY & RECORDING:',
+            '• Hold L2 (PS) / LT (Xbox) — Live Low-Pass FILTER sweep.',
+            '• Hold R2 (PS) / RT (Xbox) — Live Bit-CRUSH grit.',
+            '• Hold L2 + R2 (LT + RT) — Live Dub ECHO delay (release to snap back clean!).',
+            '• Right Stick ▲ / ▼ — Nudge BPM (±2)  ·  Right Stick ◀ / ▶ — Step Musical Key (±1).',
+            '• Create (PS) / View (Xbox) — Start / Stop ● REC Live WAV Audio Recording.'
+          ]
+        },
+        {
+          images: ['sys_overdrive'],
+          texts: [
+            'DIGITAL CARDS DRAWER CONTROLS: Use D-Pad / Left Stick to browse cards, ✕ / A to drop a card, L1 / R1 (LB / RB) to switch the target slot, □ / X to toggle ✨ SMART, △ / Y to drop a Smart/Surprise Mix, and ○ / B to close.',
+            'VISUALIZER SCREENSAVER CONTROLS: Press L1 / LB on Freestyle to launch the Visualizer. Inside the Visualizer, press ◀ / ▶ to switch the spotlighted card, L1 / LB to cycle Visualizer styles, R1 / RB for a DropMix transition, and ○ / B to exit.'
+          ]
+        }
+      ]
+    },
+    {
+      title: 'Live Recorder & Full Sync',
+      slides: [
+        {
+          images: ['shadow_dm_button'],
+          texts: [
+            'LIVE SESSION AUDIO RECORDER (● REC): Tap ● REC in the Freestyle top bar (or press Create / View on a controller, or ● REC on the Phone DJ Remote) to record your live mix in real time.',
+            'Every card drop, volume fader sweep, momentary FX pad, transition, and BPM/Key change is captured cleanly to uncompressed .wav audio (saved in Documents/OpenMix Recordings on PC and Downloads/OpenMix on Android).'
+          ]
+        },
+        {
+          images: ['sys_bluetooth'],
+          texts: [
+            'FULL ECOSYSTEM SYNC (PC + PHONE + WATCH + TV):',
+            '• Wear OS Watch: OpenMix PC automatically broadcasts over Wi-Fi so your Pixel Watch discovers "Windows PC" just like your Phone and Google TV.',
+            '• Phone Wireless DJ Deck: Join from any phone browser and tap 🎛️ in Freestyle for 5-slot live faders, Mute/Clear, momentary FX pads (FILTER / CRUSH / ECHO / WAH), remote ● REC, and ✨ SMART harmonic matches!'
+          ]
+        }
+      ]
     }
   ];
   function guideHtml() {
