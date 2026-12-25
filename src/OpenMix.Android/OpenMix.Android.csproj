@@ -31,12 +31,12 @@
     <ApplicationId>com.DogeManTen.OpenMixAndroid</ApplicationId>
     <ApplicationVersion>1</ApplicationVersion>
     <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
-    <!--
-      Enables trim analyzers and full trimming during Release mode.
-      To learn more, see: https://learn.microsoft.com/dotnet/core/deploying/trimming/trimming-options#trimming-granularity
-    -->
-    <TrimMode>full</TrimMode>
-      <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <!-- Keep full System.Text.Json reflection metadata intact in Release APKs -->
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <PublishTrimmed>false</PublishTrimmed>
+    <AndroidLinkMode>None</AndroidLinkMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
       <AndroidEmbedAssemblies>true</AndroidEmbedAssemblies>
       <AndroidStoreUncompressedFileExtensions>.zip</AndroidStoreUncompressedFileExtensions>
   </PropertyGroup>
