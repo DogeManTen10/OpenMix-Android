@@ -656,11 +656,30 @@ app.MapPost("/api/window/fullscreen", () =>
 });
 app.MapPost("/api/vr/launch", () =>
 {
+    var vrExeCandidates = new[]
+    {
+        Path.Combine(AppContext.BaseDirectory, "VR", "OpenMixVR.exe"),
+        @"D:\OpenMix\VR\OpenMixVR.exe",
+    };
+    var vrExe = vrExeCandidates.FirstOrDefault(File.Exists);
+    if (vrExe != null)
+    {
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(vrExe)
+            {
+                WorkingDirectory = Path.GetDirectoryName(vrExe)!,
+                UseShellExecute = true,
+            });
+            return Results.Ok(new { ok = true, mode = "native-unity-openxr", exe = vrExe });
+        }
+        catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+    }
     string vrUrl = HostGuard.WindowUrl($"http://127.0.0.1:{opt.Port}/vr.html");
     try
     {
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(vrUrl) { UseShellExecute = true });
-        return Results.Ok(new { ok = true, url = vrUrl });
+        return Results.Ok(new { ok = true, mode = "webxr", url = vrUrl });
     }
     catch (Exception ex)
     {
