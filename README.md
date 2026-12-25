@@ -32,10 +32,7 @@
 </p>
 <p align="center">
   <img src="docs/assets/pc-collection.jpg" alt="OpenMix PC Collection with Upscaled 512x512 HD Pack Icons" width="48%" />
-  <img src="docs/assets/pc-themes.jpg" alt="OpenMix PC 6 Curated UI Themes Picker" width="48%" />
-</p>
-<p align="center">
-  <img src="docs/assets/pc-settings.jpg" alt="OpenMix PC Settings with F11 Fullscreen and Live Windows App Icon Switcher" width="64%" />
+  <img src="docs/assets/pc-settings.jpg" alt="OpenMix PC Settings with F11 Fullscreen and Live Windows App Icon Switcher" width="48%" />
 </p>
 
 ### Android — Folded (Pixel 11 Pro Fold)
