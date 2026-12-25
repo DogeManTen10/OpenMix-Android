@@ -2153,7 +2153,10 @@
     return !!(settingsCache && settingsCache.classicDropMixMode);
   }
   function visibleModes() {
-    return isClassicDropMixMode() ? MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id)) : MODE_LIST;
+    if (isClassicDropMixMode()) return MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id));
+    if (settingsCache && settingsCache.dropBeatMode)
+      return [...MODE_LIST, { id: 'dropbeat', icon: 'sys_overdrive', label: 'DROPBEAT', count: '1' }];
+    return MODE_LIST;
   }
   function tvAudioPillHtml() {
     if (!settingsCache || !settingsCache.tvCompanionConnected || !settingsCache.tvCompanionReady) return '';
@@ -2768,6 +2771,8 @@
           <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>
+          <div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>
         </div>
         <div class="st-col">
           <div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>
@@ -2776,6 +2781,8 @@
           <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-aistem">AI STEM CREATOR<div class="rt">${st.aiCardCount ? `${st.aiCardCount} CARDS ` : (st.isDesktop ? 'RTX GPU ' : 'PC ONLY ')}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || (st.isDesktop ? 'strong' : 'light')).toUpperCase())}</div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
         <div class="st-foot">
@@ -3729,7 +3736,10 @@
         post('/api/pause', { on: false });
         window.__menu = null; stage.innerHTML = ''; stage._mode = null;
         pendingCam = 'down';
-        post('/api/mode', { mode: id });
+        if (id === 'dropbeat') {
+          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+          window.OMDropBeat?.open();
+        } else post('/api/mode', { mode: id });
       }
       else if (a === 'tset' || a === 'kset') {
         const r = e.target.closest('.f-track').getBoundingClientRect(), mx = lastState.mix || {}, f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
@@ -3767,6 +3777,42 @@
       }
       else if (a === 'st-classicmode') openClassicModeModal();
       else if (a === 'st-remap') openRemapperModal();
+      else if (a === 'st-dropbeat') {
+        const next = !(settingsCache && settingsCache.dropBeatMode);
+        if (settingsCache) settingsCache.dropBeatMode = next;
+        haptic('heavy');
+        post('/api/settings', { dropBeatMode: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? 'DROPBEAT MODE ENABLED IN MODES!' : 'DROPBEAT MODE OFF');
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-vinylcrate') {
+        const next = !(settingsCache && settingsCache.vinylCrate3D);
+        if (settingsCache) settingsCache.vinylCrate3D = next;
+        haptic('heavy');
+        post('/api/settings', { vinylCrate3D: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? '3D VINYL CRATE ENABLED FOR COLLECTION!' : 'CLASSIC COLLECTION GRID');
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-rumble') {
+        const order = ['off', 'light', 'strong'];
+        const cur = String((settingsCache && settingsCache.controllerRumble) || ((settingsCache && settingsCache.isDesktop) ? 'strong' : 'light')).toLowerCase();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        if (settingsCache) settingsCache.controllerRumble = next;
+        haptic('heavy');
+        post('/api/settings', { controllerRumble: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          if (next !== 'off') window.OMGamepad?.pulse?.(next === 'strong' ? 0.75 : 0.35, 90);
+          showToast('CONTROLLER RUMBLE: ' + next.toUpperCase());
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-aistem') {
+        window.OMAiStems?.open(!!(settingsCache && settingsCache.isDesktop));
+      }
       else if (a === 'st-hap') {
         const next = !(settingsCache && settingsCache.haptics !== false);
         if (settingsCache) settingsCache.haptics = next;
@@ -3891,10 +3937,26 @@
       else if (a === 'cc-del') { locLoad(); confirmBox(clText('Menu_Settings_CardCacheDeleteConfirm', 'Remove all card art and music?'), () => post('/api/cardcontent/delete', {}).then(() => { ccAt = 0; })); }
       else if (a === 'menu') { window.__menu = 'main'; window.OrigUI.render(lastState); triggerCam('up'); }
       else if (a === 'mn-close') { window.__menu = null; stage.innerHTML = ''; stage._mode = null; window.OrigUI.render(lastState); triggerCam('down'); }
-      else if (a === 'mn-go') { const prev = window.__menu, to = e.target.closest('[data-to]').dataset.to; window.__menu = to; window.OrigUI.render(lastState);
-        triggerCam((MENU_DEPTH[to] ?? 1) < (MENU_DEPTH[prev] ?? 0) ? 'back' : 'fwd'); }
-      else if (a === 'mn-mode') { const id = e.target.closest('[data-mode]').dataset.mode; window.__menu = null; stage.innerHTML = ''; stage._mode = null;
-        if ((lastState.mode || {}).id !== id) { pendingCam = 'down'; post('/api/mode', { mode: id }); } else { window.OrigUI.render(lastState); triggerCam('down'); } }
+      else if (a === 'mn-go') {
+        const prev = window.__menu, to = e.target.closest('[data-to]').dataset.to;
+        if (to === 'decks' && settingsCache && settingsCache.vinylCrate3D && window.OMVinylCrate) {
+          window.OMVinylCrate.open();
+          return;
+        }
+        window.__menu = to; window.OrigUI.render(lastState);
+        triggerCam((MENU_DEPTH[to] ?? 1) < (MENU_DEPTH[prev] ?? 0) ? 'back' : 'fwd');
+      }
+      else if (a === 'mn-mode') {
+        const id = e.target.closest('[data-mode]').dataset.mode;
+        window.__menu = null; stage.innerHTML = ''; stage._mode = null;
+        if (id === 'dropbeat') {
+          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+          window.OrigUI.render(lastState);
+          window.OMDropBeat?.open();
+          return;
+        }
+        if ((lastState.mode || {}).id !== id) { pendingCam = 'down'; post('/api/mode', { mode: id }); } else { window.OrigUI.render(lastState); triggerCam('down'); }
+      }
       else if (a === 'mn-deck') { const icon = e.target.closest('[data-icon]').dataset.icon; openDeckModal(icon); }
       else if (a === 'mn-decks-all') post('/api/decks', { preset: 'all' }).then(async r => { decksCache = await r.json(); decksAt = Date.now(); window.OrigUI.render(lastState); });
       else if (a === 'diff') { const ds = ['Easy', 'Normal', 'Hard']; host('difficulty', { value: ds[(ds.indexOf(m.difficulty) + 1) % 3] }); }
@@ -4747,6 +4809,7 @@
     },
   };
   window.OMState = () => lastState;
+  window.OMSettings = () => settingsCache;
   window.OMToast = showToast;
   window.OMPost = post;
   function openCollectionSearchModal() {

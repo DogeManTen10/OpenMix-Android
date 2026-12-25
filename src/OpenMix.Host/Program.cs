@@ -46,6 +46,7 @@ string audioDir = Path.Combine(root, "audio_unpacked");
 
 var db = CardDatabase.LoadCsv(cardsCsv);
 var table = new Table(db.Cards) { OrphanGrace = TimeSpan.FromSeconds(opt.GraceSeconds) };
+var aiStems = new OpenMix.Host.AiStemService(root, db, table);
 string lanesData = Path.Combine(root, "data", "lanes");
 string lanesBoard = Path.Combine(lanesData, "lanes_leaderboard.json");
 string partyData = Path.Combine(root, "data", "party");
@@ -517,6 +518,9 @@ double cardBoxScale = 1.0; int cardBoxHeight = 333;
 double vocalBoostDb = 2.0, bassBoostDb = 0.0;
 string uiStyle = "classic";
 string appIcon = "default";
+bool dropBeatMode = false;
+bool vinylCrate3D = false;
+string controllerRumble = "strong";
 var pcAppIcons = new (string Id, string Name)[]
 {
     ("default",        "Classic Dark"),
@@ -582,6 +586,9 @@ try
         if (sr.TryGetProperty("classicDropMixMode", out var cdmv)) classicDropMixMode = cdmv.GetBoolean();
         if (sr.TryGetProperty("uiStyle", out var uisv)) uiStyle = NormalizeUiStyle(uisv.GetString());
         if (sr.TryGetProperty("appIcon", out var aiv) && aiv.GetString() is { Length: > 0 } ais) appIcon = ais;
+        if (sr.TryGetProperty("dropBeatMode", out var dbmv)) dropBeatMode = dbmv.GetBoolean();
+        if (sr.TryGetProperty("vinylCrate3D", out var v3dv)) vinylCrate3D = v3dv.GetBoolean();
+        if (sr.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) controllerRumble = crs.ToLowerInvariant();
     }
 }
 catch { }
@@ -627,7 +634,7 @@ object SettingsView() => new
     music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
-    isDesktop = true, appIcon,
+    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, aiCardCount = aiStems.Count,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
     version = "OpenMix PC " + (typeof(ContentPaths).Assembly.GetName().Version?.ToString(3) ?? "0.2.0") + " (unofficial; plays content imported from DropMix 1.9.0)"
@@ -664,6 +671,9 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     }
     if (req.UiStyle is { Length: > 0 } uis) uiStyle = NormalizeUiStyle(uis);
     if (req.AppIcon is { Length: > 0 } aic) ApplyWindowsAppIcon(aic);
+    if (req.DropBeatMode is bool dbm) dropBeatMode = dbm;
+    if (req.VinylCrate3D is bool vc3) vinylCrate3D = vc3;
+    if (req.ControllerRumble is { Length: > 0 } cr) controllerRumble = cr.Trim().ToLowerInvariant() is "off" or "light" or "strong" ? cr.Trim().ToLowerInvariant() : "strong";
     if (req.Language is string lg && Loc.Languages.Contains(lg)) { language = lg; table.Touch(); }
     ApplySettings();
     try
@@ -673,6 +683,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
+            dropBeatMode, vinylCrate3D, controllerRumble,
         }));
     }
     catch { }
@@ -1499,7 +1510,7 @@ app.MapGet("/art/{image}", (HttpContext ctx, string image) =>
 {
     var safe = Path.GetFileNameWithoutExtension(image);
     bool wantHd = string.Equals(ctx.Request.Query["q"].ToString(), "hd", StringComparison.OrdinalIgnoreCase);
-    var dirs = wantHd ? new[] { hdDir, pngDir, thumbDir } : new[] { thumbDir, pngDir, hdDir };
+    var dirs = wantHd ? new[] { aiStems.ArtDir, hdDir, pngDir, thumbDir } : new[] { aiStems.ArtDir, thumbDir, pngDir, hdDir };
     foreach (var dir in dirs)
     {
         var found = FindArtFile(dir, safe);
@@ -1552,6 +1563,50 @@ Console.WriteLine($"   (this PC: http://localhost:{opt.Port}/)");
 if (opt.NoWindow) Console.WriteLine($"Table (host controls): {HostGuard.WindowUrl($"http://localhost:{opt.Port}/table.html")}");
 Console.WriteLine("If phones can't reach it, allow OpenMix through Windows Firewall (Private networks).");
 Console.WriteLine();
+
+// ---- AI Stem Separator (RTX 4090 Demucs -> 4-Stem Custom Wild Cards) ----
+app.MapGet("/api/ai-stems/status", () => aiStems.GetStatus());
+app.MapDelete("/api/ai-stems/{cid}", (string cid) =>
+    aiStems.DeleteCard(cid) ? Results.Ok(aiStems.GetStatus()) : Results.NotFound(new { error = "Card not found." }));
+app.MapPost("/api/ai-stems/create", async (HttpRequest req) =>
+{
+    if (!req.HasFormContentType) return Results.BadRequest(new { error = "Expected multipart form upload." });
+    var form = await req.ReadFormAsync();
+    var audioFile = form.Files.GetFile("audio");
+    if (audioFile == null || audioFile.Length == 0)
+        return Results.BadRequest(new { error = "Please choose an audio file (MP3, WAV, FLAC, or OGG)." });
+    string tmpDir = Path.Combine(root, "data", "ai_cards", "tmp");
+    Directory.CreateDirectory(tmpDir);
+    string aExt = Path.GetExtension(audioFile.FileName);
+    if (string.IsNullOrWhiteSpace(aExt)) aExt = ".mp3";
+    string tmpAudio = Path.Combine(tmpDir, Guid.NewGuid().ToString("N") + aExt);
+    await using (var fs = File.Create(tmpAudio)) await audioFile.CopyToAsync(fs);
+
+    string? tmpArt = null;
+    var artFile = form.Files.GetFile("art");
+    if (artFile != null && artFile.Length > 0)
+    {
+        string iExt = Path.GetExtension(artFile.FileName);
+        if (string.IsNullOrWhiteSpace(iExt)) iExt = ".jpg";
+        tmpArt = Path.Combine(tmpDir, Guid.NewGuid().ToString("N") + iExt);
+        await using var afs = File.Create(tmpArt);
+        await artFile.CopyToAsync(afs);
+    }
+
+    string title = form["title"].ToString();
+    if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(audioFile.FileName);
+    string artist = form["artist"].ToString();
+    if (string.IsNullOrWhiteSpace(artist)) artist = "AI Custom";
+    int bars = int.TryParse(form["bars"].ToString(), out var bVal) ? bVal : 16;
+    double startSec = double.TryParse(form["startSec"].ToString(), System.Globalization.CultureInfo.InvariantCulture, out var sVal) ? sVal : 0;
+    double? bpmOv = double.TryParse(form["bpm"].ToString(), System.Globalization.CultureInfo.InvariantCulture, out var bpVal) && bpVal >= 60 ? bpVal : null;
+    string? keyOv = string.IsNullOrWhiteSpace(form["key"].ToString()) ? null : form["key"].ToString();
+    string? modeOv = string.IsNullOrWhiteSpace(form["mode"].ToString()) ? null : form["mode"].ToString();
+
+    var (ok, err) = aiStems.StartSeparateJob(tmpAudio, title, artist, tmpArt, bars, startSec, bpmOv, keyOv, modeOv);
+    if (!ok) return Results.BadRequest(new { error = err });
+    return Results.Ok(aiStems.GetStatus());
+});
 
 // ---- Live Session Audio Recorder (Documents/OpenMix Recordings) ----
 string recFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OpenMix Recordings");
@@ -1934,7 +1989,8 @@ record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
 record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language,
     bool? DigitalCards = null, string? BgColor = null, bool? BgUseM3 = null, double? CardBoxScale = null,
     int? CardBoxHeight = null, double? VocalBoostDb = null, double? BassBoostDb = null,
-    bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null);
+    bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
+    bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null);
 record PauseRequest(bool On);
 record LightsRequest(double? Offset);
 record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);

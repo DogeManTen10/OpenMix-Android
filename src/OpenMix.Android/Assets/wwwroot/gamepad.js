@@ -12,7 +12,35 @@
   let lastRStickAt = 0;
   let lastNavAt = 0;
   let lastPadHint = '';
+  let lastRumbleAt = 0;
+  let prevBassVu = 0;
   const prevBtn = new Array(20).fill(false);
+
+  function getRumbleMode() {
+    const s = window.OMSettings && window.OMSettings();
+    return (s && s.controllerRumble) ? String(s.controllerRumble).toLowerCase() : 'strong';
+  }
+  function rumblePulse(strong, durationMs, weak) {
+    const mode = getRumbleMode();
+    if (mode === 'off' || activeGpIdx < 0) return;
+    const scale = mode === 'light' ? 0.45 : 1.0;
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = pads[activeGpIdx];
+    const act = gp && (gp.vibrationActuator || (gp.hapticActuators && gp.hapticActuators[0]));
+    if (!act) return;
+    try {
+      if (typeof act.playEffect === 'function') {
+        act.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: Math.max(25, Math.min(280, durationMs || 70)),
+          strongMagnitude: Math.max(0, Math.min(1, (strong || 0) * scale)),
+          weakMagnitude: Math.max(0, Math.min(1, (weak != null ? weak : (strong || 0) * 0.65) * scale)),
+        }).catch(() => {});
+      } else if (typeof act.pulse === 'function') {
+        act.pulse(Math.max(0, Math.min(1, (strong || 0) * scale)), durationMs || 70);
+      }
+    } catch {}
+  }
 
   const GLYPHS = {
     ps:   { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', view: 'CREATE', menu: 'OPTIONS', l3: 'L3', name: 'PS5 DualSense' },
@@ -198,6 +226,23 @@
     if (b === 10 || b === 11) { toggleHelp(); return; }
     if (inHelp) { if (b === 1 || b === 0) toggleHelp(); return; }
 
+    // DropBeat 5-Lane Rhythm Mode: □(2), △(3), ○(1), ✕(0), R1(5) hit lanes 0..4; Options(9) exits!
+    if (window.OMDropBeat && window.OMDropBeat.isOpen()) {
+      const dbMap = { 2: 0, 3: 1, 1: 2, 0: 3, 5: 4 };
+      if (dbMap[b] != null) { window.OMDropBeat.hitLane(dbMap[b]); return; }
+      if (b === 9 || b === 8) { window.OMDropBeat.close(); return; }
+      return;
+    }
+
+    // 3D Vinyl Crate Browser controls
+    if (window.OMVinylCrate && window.OMVinylCrate.isOpen()) {
+      if (b === 1) { window.OMVinylCrate.close(); return; }
+      if (b === 14) { window.OMVinylCrate.step(-1); rumblePulse(0.2, 35, 0.35); return; }
+      if (b === 15) { window.OMVinylCrate.step(1); rumblePulse(0.2, 35, 0.35); return; }
+      if (b === 0) { window.OMVinylCrate.togglePlay(); rumblePulse(0.35, 55, 0.4); return; }
+      return;
+    }
+
     // Create / View (btn 8) -> Live Audio Recorder toggle
     if (b === 8) { window.OMRecord?.toggle(); return; }
     // Options / Menu (btn 9) -> Pause menu toggle
@@ -282,14 +327,32 @@
       prevBtn[i] = down;
     }
 
-    // Momentary DSP FX on L2 (btn 6) & R2 (btn 7)
+    // Momentary DSP FX on L2 (btn 6) & R2 (btn 7) + DualSense/Xbox tactile trigger rumble texture
     const lt = btns[6] ? btns[6].value : 0;
     const rt = btns[7] ? btns[7].value : 0;
     const wantFx = (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
+      if (wantFx) rumblePulse(0.32, 65, 0.55);
       renderHud();
+    }
+    // Live Beat-Synced Audio Haptic Rumble (Kick/Bass transients + subtle FX texture while holding triggers)
+    if (getRumbleMode() !== 'off') {
+      const vu = window.__neoAudio && window.__neoAudio.shown;
+      if (vu && vu.length >= 5) {
+        const kickBass = Math.max(Number(vu[3]) || 0, Number(vu[4]) || 0);
+        const rise = kickBass - prevBassVu;
+        prevBassVu = kickBass * 0.72 + prevBassVu * 0.28;
+        if (wantFx && now - lastRumbleAt > 95) {
+          lastRumbleAt = now;
+          const depth = Math.max(lt, rt);
+          rumblePulse(0.18 + depth * 0.28, 85, 0.35 + depth * 0.45);
+        } else if (rise > 0.14 && kickBass > 0.32 && now - lastRumbleAt > 145) {
+          lastRumbleAt = now;
+          rumblePulse(Math.min(0.95, 0.32 + kickBass * 0.55), 70, 0.16);
+        }
+      }
     }
 
     // Left stick navigation / volume fader
@@ -370,5 +433,5 @@
 
   // Check on boot in case controller was already plugged in before window opened
   setTimeout(startIfConnected, 900);
-  window.OMGamepad = { isConnected: () => activeGpIdx >= 0, kind: () => kind, toggleHelp };
+  window.OMGamepad = { isConnected: () => activeGpIdx >= 0, kind: () => kind, toggleHelp, pulse: rumblePulse };
 })();

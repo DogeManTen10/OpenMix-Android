@@ -105,6 +105,26 @@ public sealed class Table
 
     public IReadOnlyList<Card> AllCards => _allCards;
 
+    public void AddCustomCard(Card card)
+    {
+        Run(() =>
+        {
+            int idx = _allCards.FindIndex(c => string.Equals(c.Cid, card.Cid, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0) _allCards[idx] = card;
+            else _allCards.Add(card);
+        });
+    }
+
+    public bool RemoveCustomCard(string cid)
+    {
+        bool removed = false;
+        Run(() =>
+        {
+            removed = _allCards.RemoveAll(c => string.Equals(c.Cid, cid, StringComparison.OrdinalIgnoreCase)) > 0;
+        });
+        return removed;
+    }
+
     // ---------------- decks ----------------
 
     HashSet<string>? _activeDecks;   // null = every deck

@@ -129,6 +129,9 @@ internal sealed class AndroidLocalServer : IDisposable
         _ => "classic"
     };
     private string _uiStyle = "classic"; // "classic" default; also "neo", "m3", "hyper", "solar", "vapor"
+    private bool _dropBeatMode = false;
+    private bool _vinylCrate3D = false;
+    private string _controllerRumble = "light";
     private bool _tvAudioOutput = false;
     private DateTime _tvCompanionLastSeen = DateTime.MinValue;
     private bool _tvCompanionReady = false;
@@ -417,6 +420,9 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("classicDropMixMode", out var cmv)) _classicDropMixMode = cmv.GetBoolean();
                 if (r.TryGetProperty("uiStyle", out var usv) && usv.GetString() is { Length: > 0 } us)
                     _uiStyle = NormalizeUiStyle(us);
+                if (r.TryGetProperty("dropBeatMode", out var dbmv)) _dropBeatMode = dbmv.GetBoolean();
+                if (r.TryGetProperty("vinylCrate3D", out var v3dv)) _vinylCrate3D = v3dv.GetBoolean();
+                if (r.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) _controllerRumble = crs.ToLowerInvariant();
             }
         }
         catch { }
@@ -554,6 +560,9 @@ internal sealed class AndroidLocalServer : IDisposable
                 bassBoostDb = _bassBoostDb,
                 classicDropMixMode = _classicDropMixMode,
                 uiStyle = _uiStyle,
+                dropBeatMode = _dropBeatMode,
+                vinylCrate3D = _vinylCrate3D,
+                controllerRumble = _controllerRumble,
             }));
         }
         catch { }
@@ -632,6 +641,9 @@ internal sealed class AndroidLocalServer : IDisposable
         bassBoostDb = _bassBoostDb,
         classicDropMixMode = _classicDropMixMode,
         uiStyle = _uiStyle,
+        dropBeatMode = _dropBeatMode,
+        vinylCrate3D = _vinylCrate3D,
+        controllerRumble = _controllerRumble,
         isDesktop = false,
         tvAudioOutput = _tvAudioOutput,
         tvCompanionConnected = TvCompanionConnected,
@@ -952,6 +964,10 @@ internal sealed class AndroidLocalServer : IDisposable
                 {
                     _uiStyle = NormalizeUiStyle(uis);
                 }
+                if (req.DropBeatMode is bool dbm) _dropBeatMode = dbm;
+                if (req.VinylCrate3D is bool vc3) _vinylCrate3D = vc3;
+                if (req.ControllerRumble is { Length: > 0 } cr)
+                    _controllerRumble = cr.Trim().ToLowerInvariant() is "off" or "light" or "strong" ? cr.Trim().ToLowerInvariant() : "light";
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -3080,7 +3096,7 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record ModeRequest(string? Mode, Dictionary<string, string>? Options);
     private sealed record HostRequest(string? Action, Dictionary<string, string>? Args);
     private sealed record DecksRequest(string[]? Active, string[]? Toggle, string? Preset);
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);
