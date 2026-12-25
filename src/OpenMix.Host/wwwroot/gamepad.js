@@ -15,6 +15,10 @@
   let padLabel = 'Xbox Controller';
   let slot = 0;
   let gridIdx = 0;
+  let freestyleTopBar = false;
+  let topBarIdx = 0;
+  let prevLtDown = false;
+  let prevRtDown = false;
   let menuEl = null; // currently focused menu/modal element
   let volBadgeText = '';
   let volBadgeUntil = 0;
@@ -228,6 +232,73 @@
     return els.length >= 5 ? els.slice(0, 5) : [];
   }
 
+  function getFreestyleTopBarItems() {
+    const raw = [...document.querySelectorAll('#f-base .o-topbar [data-a], .o-topbar [data-a]')].filter(isVisible);
+    const seen = new Set();
+    const out = [];
+    for (const el of raw) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      out.push(el);
+    }
+    out.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+    return out;
+  }
+
+  function topBarLabel(el) {
+    if (!el) return '';
+    const act = el.dataset.a || '';
+    const map = {
+      'menu': 'MENU',
+      'f-rec': 'RECORD MIX',
+      'ss-open': 'VISUALIZER',
+      'f-muteall': 'MUTE AUDIO',
+      'connect': 'CONNECT PHONE',
+      'mix-save': 'SAVE MIX',
+      'board': 'BOARD',
+      'tv-audio': 'TV AUDIO',
+    };
+    return map[act] || (el.getAttribute('title') || el.textContent || 'TOP BAR').trim().toUpperCase().slice(0, 18);
+  }
+
+  function enterFreestyleTopBar(fromSlotEl) {
+    const items = getFreestyleTopBarItems();
+    if (!items.length) return false;
+    freestyleTopBar = true;
+    if (fromSlotEl && isVisible(fromSlotEl)) {
+      const sr = fromSlotEl.getBoundingClientRect();
+      const sx = sr.left + sr.width / 2;
+      let bestI = 0, bestD = Infinity;
+      items.forEach((it, i) => {
+        const r = it.getBoundingClientRect();
+        const d = Math.abs((r.left + r.width / 2) - sx);
+        if (d < bestD) { bestD = d; bestI = i; }
+      });
+      topBarIdx = bestI;
+    } else {
+      topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
+    }
+    rumblePulse(0.14, 24, 0.25);
+    syncFocusRings();
+    renderHud();
+    return true;
+  }
+
+  function stepCardFilter(dir) {
+    const pills = [...document.querySelectorAll('#dc-types [data-dcty]')];
+    if (!pills.length) return;
+    let cur = pills.findIndex(p => p.classList.contains('on'));
+    if (cur < 0) cur = 0;
+    const next = (cur + (dir > 0 ? 1 : pills.length - 1)) % pills.length;
+    pills[next].click();
+    pills[next].scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+    gridIdx = 0;
+    const label = (pills[next].textContent || pills[next].dataset.dcty || '').trim().toUpperCase();
+    toast(`FILTER: ${label}`);
+    rumblePulse(0.18, 30, 0.3);
+    setTimeout(syncFocusRings, 30);
+  }
+
   function getContext() {
     if (helpOpen) return 'help';
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) return 'saber';
@@ -370,6 +441,17 @@
     document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
 
     if (ctx === 'freestyle') {
+      if (freestyleTopBar) {
+        document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
+        const items = getFreestyleTopBarItems();
+        if (items.length) {
+          topBarIdx = Math.max(0, Math.min(items.length - 1, topBarIdx));
+          const it = items[topBarIdx];
+          positionCursor(it, `${topBarLabel(it)} · ${gl.a}`, false);
+          return;
+        }
+        freestyleTopBar = false;
+      }
       const slots = getFreestyleSlots();
       if (slots.length === 5) {
         slots.forEach((el, i) => el.classList.toggle('gp-slot-focus', i === slot));
@@ -379,6 +461,8 @@
         positionCursor(slots[slot], lbl, false);
         return;
       }
+    } else {
+      freestyleTopBar = false;
     }
 
     // Menu / Settings / Pause / Collection / Modals
@@ -414,11 +498,13 @@
     if (ctx === 'ss') {
       hint = `<span class="k">◀▶</span>CARD <span class="sep">·</span> <span class="k">${gl.lb}</span>MODE <span class="sep">·</span> <span class="k">${gl.b}</span>EXIT`;
     } else if (ctx === 'cards') {
-      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>DROP <span class="sep">·</span> <span class="k">${gl.lb}/${gl.rb}</span>SLOT <span class="sep">·</span> <span class="k">${gl.y}</span>SMART MIX <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
+      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>DROP <span class="sep">·</span> <span class="k">${gl.lt}/${gl.rt}</span>FILTER <span class="sep">·</span> <span class="k">${gl.lb}/${gl.rb}</span>SLOT <span class="sep">·</span> <span class="k">${gl.b}</span>CLOSE`;
     } else if (ctx === 'menu') {
       hint = `<span class="k">D-PAD/STICK</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>SELECT <span class="sep">·</span> <span class="k">${gl.b}</span>BACK <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP`;
+    } else if (freestyleTopBar) {
+      hint = `TOP BAR <span class="sep">·</span> <span class="k">◀▶</span>MOVE <span class="sep">·</span> <span class="k">${gl.a}</span>CLICK <span class="sep">·</span> <span class="k">▼ / ${gl.b}</span>SLOTS`;
     } else {
-      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>CARDS <span class="sep">·</span> <span class="k">${gl.x}</span>MUTE <span class="sep">·</span> <span class="k">${gl.y}</span>CLEAR <span class="sep">·</span> <span class="k">${gl.rb}</span>DM <span class="sep">·</span> <span class="k">${gl.lb}</span>VIS <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP${fxTxt}`;
+      hint = `SLOT ${slot + 1} <span class="sep">·</span> <span class="k">${gl.a}</span>CARDS <span class="sep">·</span> <span class="k">${gl.x}</span>MUTE <span class="sep">·</span> <span class="k">${gl.y}</span>CLEAR <span class="sep">·</span> <span class="k">${gl.rb}</span>DM <span class="sep">·</span> <span class="k">R3/▲</span>TOP BAR <span class="sep">·</span> <span class="k">${gl.l3}</span>HELP${fxTxt}`;
     }
     if (hint !== lastPadHint) {
       lastPadHint = hint;
@@ -445,7 +531,8 @@
         <div class="row"><b>${gl.b}</b><span>Back / Close Modal / Exit Vis</span></div>
         <div class="row"><b>${gl.rb}</b><span>Trigger DropMix Transition</span></div>
         <div class="row"><b>${gl.lb}</b><span>Open / Cycle Visualizer Mode</span></div>
-        <div class="row"><b>Hold ${gl.lt} / ${gl.rt}</b><span>Live FX (Filter / Crush / Echo)</span></div>
+        <div class="row"><b>Hold ${gl.lt} / ${gl.rt}</b><span>Live FX (Freestyle) · Switch Filters (Cards)</span></div>
+        <div class="row"><b>R3 · ▲ (Empty/Max)</b><span>Focus Freestyle Top Bar Icons</span></div>
         <div class="row"><b>Right Stick ▲▼ / ◀▶</b><span>Nudge BPM / Step Musical Key</span></div>
         <div class="row"><b>${gl.view}</b><span>Start / Stop Live Audio Recording</span></div>
         <div class="row"><b>${gl.menu}</b><span>Toggle Pause Menu</span></div>
@@ -509,7 +596,14 @@
 
   function handleButtonPress(b) {
     const ctx = getContext();
-    if (b === 10 || b === 11) { toggleHelp(); return; }
+    if (b === 10) { toggleHelp(); return; }
+    if (b === 11) {
+      if (ctx === 'freestyle') {
+        if (freestyleTopBar) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncFocusRings(); renderHud(); }
+        else enterFreestyleTopBar(getFreestyleSlots()[slot]);
+      } else toggleHelp();
+      return;
+    }
     if (ctx === 'help') { if (b === 1 || b === 0) toggleHelp(); return; }
 
     if (ctx === 'saber') {
@@ -583,10 +677,34 @@
       return;
     }
 
-    // Freestyle / Stage controls
+    // Freestyle Top Bar navigation
+    if (freestyleTopBar) {
+      const items = getFreestyleTopBarItems();
+      if (!items.length) { freestyleTopBar = false; }
+      else {
+        if (b === 14) { topBarIdx = (topBarIdx + items.length - 1) % items.length; rumblePulse(0.12, 22, 0.22); syncFocusRings(); renderHud(); return; }
+        if (b === 15) { topBarIdx = (topBarIdx + 1) % items.length; rumblePulse(0.12, 22, 0.22); syncFocusRings(); renderHud(); return; }
+        if (b === 13 || b === 1) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); syncFocusRings(); renderHud(); return; }
+        if (b === 0) {
+          const target = items[topBarIdx];
+          if (target) { target.click(); rumblePulse(0.28, 42, 0.35); }
+          return;
+        }
+        if (b === 5) { postJson('/api/button', {}); toast('DROPMIX TRANSITION'); return; }
+        return;
+      }
+    }
+
+    // Freestyle / Stage slot controls
     if (b === 14) { slot = (slot + 4) % 5; rumblePulse(0.14, 26, 0.25); syncFocusRings(); renderHud(); return; }
     if (b === 15) { slot = (slot + 1) % 5; rumblePulse(0.14, 26, 0.25); syncFocusRings(); renderHud(); return; }
-    if (b === 12) { stepSlotVolume(1); return; }
+    if (b === 12) {
+      const st = window.OMState && window.OMState();
+      const pad = st && st.pads && st.pads[slot];
+      const curVol = st && st.mix && Array.isArray(st.mix.volumes) ? Number(st.mix.volumes[slot]) : 0.683;
+      if (!pad || !pad.top || curVol >= 0.98) { enterFreestyleTopBar(getFreestyleSlots()[slot]); return; }
+      stepSlotVolume(1); return;
+    }
     if (b === 13) { stepSlotVolume(-1); return; }
     if (b === 0) { gridIdx = 0; window.OMDigital?.openForSlot(slot); rumblePulse(0.28, 42, 0.35); renderHud(); return; }
     if (b === 2) { toggleSlotMute(); return; }
@@ -649,7 +767,20 @@
 
     const lt = (snap.triggers && snap.triggers[0]) || 0;
     const rt = (snap.triggers && snap.triggers[1]) || 0;
-    const wantFx = (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
+    const ctxPre = getContext();
+
+    // Digital Cards drawer: L2 / R2 triggers switch between card type filters (ALL, SMART, WILD, LEAD, LOOP, BEAT, BASS, FX)!
+    const ltDown = lt > 0.45;
+    const rtDown = rt > 0.45;
+    if (ctxPre === 'cards') {
+      if (ltDown && !prevLtDown) stepCardFilter(-1);
+      if (rtDown && !prevRtDown) stepCardFilter(1);
+    }
+    prevLtDown = ltDown;
+    prevRtDown = rtDown;
+
+    // Live DSP FX on L2 / R2 only outside Digital Cards drawer so switching card filters doesn't fire FX
+    const wantFx = ctxPre === 'cards' ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
@@ -690,13 +821,33 @@
       if (ctx === 'ss') window.OMScreensaver?.step?.(lx > 0 ? 1 : -1);
       else if (ctx === 'cards') moveGrid(lx > 0 ? 1 : -1);
       else if (ctx === 'menu') moveMenuSpatial(lx > 0 ? 1 : -1, 0);
+      else if (ctx === 'freestyle' && freestyleTopBar) {
+        const items = getFreestyleTopBarItems();
+        if (items.length) {
+          topBarIdx = (topBarIdx + (lx > 0 ? 1 : items.length - 1)) % items.length;
+          rumblePulse(0.12, 22, 0.22);
+        }
+      }
       else if (ctx === 'freestyle') { slot = (slot + (lx > 0 ? 1 : 4)) % 5; rumblePulse(0.14, 24, 0.22); }
     }
-    if (Math.abs(ly) > 0.55 && now - lastNavAt > (ctx === 'freestyle' ? 120 : 175)) {
+    if (Math.abs(ly) > 0.55 && now - lastNavAt > (ctx === 'freestyle' && !freestyleTopBar ? 120 : 175)) {
       lastNavAt = now;
       if (ctx === 'cards') moveGrid(ly > 0 ? gridColumns() : -gridColumns());
       else if (ctx === 'menu') moveMenuSpatial(0, ly > 0 ? 1 : -1);
-      else if (ctx === 'freestyle') stepSlotVolume(ly < 0 ? 1 : -1);
+      else if (ctx === 'freestyle' && freestyleTopBar) {
+        if (ly > 0.55) { freestyleTopBar = false; rumblePulse(0.12, 22, 0.2); }
+      }
+      else if (ctx === 'freestyle') {
+        if (ly < -0.55) {
+          const st = window.OMState && window.OMState();
+          const pad = st && st.pads && st.pads[slot];
+          const curVol = st && st.mix && Array.isArray(st.mix.volumes) ? Number(st.mix.volumes[slot]) : 0.683;
+          if (!pad || !pad.top || curVol >= 0.98) enterFreestyleTopBar(getFreestyleSlots()[slot]);
+          else stepSlotVolume(1);
+        } else {
+          stepSlotVolume(-1);
+        }
+      }
     }
 
     if (ctx === 'freestyle') {
