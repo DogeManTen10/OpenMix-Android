@@ -24,15 +24,15 @@
 
 ### Windows PC (`OpenMix.Host`)
 <p align="center">
-  <img src="docs/assets/pc-freestyle.jpg" alt="OpenMix PC Freestyle 5-Card Live Stage" width="97%" />
+  <img src="docs/assets/pc-classic-freestyle.jpg" alt="OpenMix PC Freestyle 5-Card Live Stage" width="97%" />
 </p>
 <p align="center">
-  <img src="docs/assets/pc-wild-stems.jpg" alt="OpenMix PC Wild Card 2K HD View with 4-Channel Solo Stem Mixer" width="48%" />
-  <img src="docs/assets/pc-visualizer.jpg" alt="OpenMix PC Gallery Showcase Visualizer Screensaver" width="48%" />
+  <img src="docs/assets/pc-classic-wild-stems.jpg" alt="OpenMix PC Wild Card 2K HD View with 4-Channel Solo Stem Mixer" width="48%" />
+  <img src="docs/assets/pc-classic-visualizer.jpg" alt="OpenMix PC Gallery Showcase Visualizer Screensaver" width="48%" />
 </p>
 <p align="center">
-  <img src="docs/assets/pc-collection.jpg" alt="OpenMix PC Collection with Upscaled 512x512 HD Pack Icons" width="48%" />
-  <img src="docs/assets/pc-settings.jpg" alt="OpenMix PC Settings with F11 Fullscreen and Live Windows App Icon Switcher" width="48%" />
+  <img src="docs/assets/pc-classic-collection.jpg" alt="OpenMix PC Collection with Upscaled 512x512 HD Pack Icons" width="48%" />
+  <img src="docs/assets/pc-classic-settings.jpg" alt="OpenMix PC Settings with F11 Fullscreen and Live Windows App Icon Switcher" width="48%" />
 </p>
 
 ### Android — Folded (Pixel 11 Pro Fold)
