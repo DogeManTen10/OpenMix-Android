@@ -110,6 +110,9 @@
       ['om-ss', () => window.OMScreensaver && window.OMScreensaver.close()],
       ['dk-zoom', () => document.getElementById('dz-x')?.click() || document.getElementById('dk-zoom')?.remove()],
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
+      ['om-cp-layer', () => window.OMCardPrinter && window.OMCardPrinter.close()],
+      ['om-nfc-layer', () => window.OMPhoneNfc && window.OMPhoneNfc.close()],
+      ['om-dh', () => window.OMDropHero && window.OMDropHero.close()],
       ['dc-layer', () => closeDigitalDrawer()],
       ['cs-layer', () => document.getElementById('cs-layer')?.remove()],
       ['rm-layer', () => closeRemapperModal && closeRemapperModal()],
@@ -440,6 +443,7 @@
         <div class="fi-acts">
           <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
           <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
+          <button class="fi-btn" data-a="fi-print">🖨 PRINT</button>
           ${showRemap ? `<button class="fi-btn" data-a="fi-remap">REMAP</button>` : ''}
         </div></div></div></div>` : '');
   }
@@ -754,6 +758,31 @@
     .c-win .row .mid { display: flex; align-items: center; gap: 30px; } .c-win .row .mid i { flex: 1; height: 3px; background: #fff6; }
     .c-win .side { display: flex; align-items: center; gap: 30px; }
     .c-coin { position: absolute; left: 50%; top: 520px; width: 520px; height: 520px; margin: -260px 0 0 -260px; }
+    /* ---- Interactive Card Battle Arena (Clash Overhaul: Score Surge, Slot Shatter, Callouts & K.O. Finisher) ---- */
+    @keyframes c-shake { 0%,100%{transform:translate(0,0)} 18%{transform:translate(-14px,8px) rotate(-.4deg)} 38%{transform:translate(12px,-9px) rotate(.4deg)} 60%{transform:translate(-8px,5px)} 80%{transform:translate(6px,-4px)} }
+    .c-arena-shake { animation: c-shake .36s cubic-bezier(.36,.07,.19,.97) both !important; }
+    .c-surge { position: absolute; left: 165px; right: 165px; top: 34px; height: 34px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 22px; pointer-events: none; z-index: 8; }
+    .c-surge .bar { position: relative; height: 22px; border-radius: 999px; background: rgba(15,18,28,.84); border: 2.5px solid #ffffff30; overflow: hidden; box-shadow: 0 6px 22px #000b; }
+    .c-surge .bar.r .fill { position: absolute; right: 0; top: 0; bottom: 0; background: linear-gradient(270deg, #FF2A5F, #FF8E3C); box-shadow: 0 0 22px #FF2A5F; transition: width .35s cubic-bezier(.2,.9,.2,1); }
+    .c-surge .bar.b .fill { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #00D4FF, #3C7BFF); box-shadow: 0 0 22px #00D4FF; transition: width .35s cubic-bezier(.2,.9,.2,1); }
+    .c-surge .bar.mp { border-color: #FFD600; box-shadow: 0 0 26px rgba(255,214,0,.85); animation: c-mp .55s ease-in-out infinite alternate; }
+    @keyframes c-mp { to { filter: brightness(1.38); transform: scaleY(1.12); } }
+    .c-surge .vs { font-family: var(--o-din); font-weight: 900; font-size: 28px; letter-spacing: .16em; padding: 5px 18px; border-radius: 999px; background: #0c0e18e6; border: 2px solid #ffffff45; color: #fff; text-shadow: 0 0 14px #fff8; white-space: nowrap; }
+    .c-surge .vs.mp { border-color: #FFD600; color: #FFD600; box-shadow: 0 0 24px #FFD60099; }
+    .c-shatter { position: absolute; pointer-events: none; z-index: 12; }
+    .c-shatter .ring { position: absolute; left: -140px; top: -140px; width: 280px; height: 280px; border-radius: 50%; border: 12px solid var(--sc, #FF2A5F); box-shadow: 0 0 42px var(--sc, #FF2A5F); animation: c-sring .62s cubic-bezier(.1,.8,.2,1) forwards; }
+    .c-shatter i { position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; background: var(--sc, #fff); clip-path: polygon(50% 0%, 100% 60%, 25% 100%, 0% 35%); box-shadow: 0 0 16px var(--sc, #fff); animation: c-shard .75s cubic-bezier(.1,.85,.2,1) forwards; }
+    @keyframes c-sring { 0% { opacity: 1; transform: scale(.25); } 100% { opacity: 0; transform: scale(2.35); } }
+    @keyframes c-shard { 0% { opacity: 1; transform: translate(0,0) rotate(0deg) scale(1.2); } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(.15); } }
+    .c-callout { position: absolute; left: 50%; top: 155px; transform: translateX(-50%); z-index: 15; pointer-events: none;
+      font-family: var(--o-din); font-weight: 900; font-size: 72px; letter-spacing: .12em; color: #fff; padding: 10px 38px; border-radius: 18px;
+      background: linear-gradient(90deg, rgba(0,0,0,.85), color-mix(in srgb, var(--cc, #FFD600) 42%, rgba(0,0,0,.9)), rgba(0,0,0,.85));
+      border: 4px solid var(--cc, #FFD600); box-shadow: 0 0 44px var(--cc, #FFD600), 0 14px 40px #000c;
+      text-shadow: 0 4px 18px #000; animation: c-call 1.45s cubic-bezier(.16,1,.3,1) forwards; white-space: nowrap; }
+    @keyframes c-call { 0%{opacity:0;transform:translateX(-50%) scale(.4) skewX(-12deg)} 16%{opacity:1;transform:translateX(-50%) scale(1.08) skewX(-6deg)} 28%{transform:translateX(-50%) scale(1) skewX(-4deg)} 78%{opacity:1} 100%{opacity:0;transform:translateX(-50%) translateY(-34px) scale(.94)} }
+    .c-fin-flash { position: absolute; inset: 0; z-index: 18; pointer-events: none; background: radial-gradient(circle, #fff 0%, #FFD600 42%, transparent 80%); animation: c-finf .95s ease-out forwards; }
+    @keyframes c-finf { 0%{opacity:1;transform:scale(.6)} 25%{opacity:.92;transform:scale(1.2)} 100%{opacity:0;transform:scale(1.6)} }
+    .c-win .ko-tag { font-family: var(--o-din); font-weight: 900; font-size: 62px; letter-spacing: .24em; color: #FFD600; text-shadow: 0 0 32px #FFD600, 0 6px 20px #000; animation: c-call 2.2s ease-out both; animation-fill-mode: none; }
   </style>`);
 
   // ---- WheelOfMisfortune, rebuilt from the original sprites and transforms (assets_raw/obb_ui/wheel_*) ----
@@ -928,7 +957,7 @@
   const fxTags = t => esc(t || '').replace(/\{(\w+)\}/g, (m, k) => CARD_SPR[{ beat: 'Beat', bass: 'Bass', loop: 'Loop', lead: 'Lead', fx: 'Fx', wild: 'Wild' }[k]]
     ? `<img src="/ui/${CARD_SPR[{ beat: 'Beat', bass: 'Bass', loop: 'Loop', lead: 'Lead', fx: 'Fx', wild: 'Wild' }[k]]}" style="height:1.3em;vertical-align:-.3em" alt="">`
     : `<i style="display:inline-block;width:1.2em;height:1.2em;vertical-align:-.2em;background:#fff;-webkit-mask:url('/ui/instrument_${k === 'drum' ? 'drums' : k}') center/contain no-repeat;mask:url('/ui/instrument_${k === 'drum' ? 'drums' : k}') center/contain no-repeat"></i>`);
-  let cPrev = null, cTops = null, cPlays = [], cPopSeen = null, cFlip = null, cFx = null, cFxSeen = null, cHandShow = 0;
+  let cPrev = null, cTops = null, cOwners = null, cPlays = [], cPopSeen = null, cFlip = null, cFx = null, cFxSeen = null, cHandShow = 0, cFinShown = false;
   function clashLobby(state, m) {
     const red = m.red?.players || [], blue = m.blue?.players || [];
     const named = (side, list) => list.length
@@ -981,7 +1010,17 @@
       const used = cPlays.length;
       return `<div class="c-pips" style="left:${cx}px">${[0, 1].map(i => `<div><b class="${i < used ? '' : ''}${i >= (m.actionsLeft + used) ? ' used' : ''}"></b>${cPlays[i] ? `<img src="/ui/${CARD_SPR[cPlays[i]]}" alt="">` : ''}</div>`).join('')}</div>`;
     };
+    const rsNow = m.red?.score ?? 0, bsNow = m.blue?.score ?? 0;
+    const redPct = Math.min(100, Math.round((rsNow / target) * 100));
+    const bluePct = Math.min(100, Math.round((bsNow / target) * 100));
+    const redMp = phase === 'play' && rsNow >= target - 3 && rsNow < target;
+    const blueMp = phase === 'play' && bsNow >= target - 3 && bsNow < target;
     setHtml(layer('c-score'), `${circle('Red', 393)}${circle('Blue', 1530)}${pips('Red')}${pips('Blue')}
+      <div class="c-surge">
+        <div class="bar r${redMp ? ' mp' : ''}"><div class="fill" style="width:${redPct}%"></div></div>
+        <div class="vs${(redMp || blueMp) ? ' mp' : ''}">${(redMp || blueMp) ? '🔥 MATCH POINT' : `${rsNow} VS ${bsNow}`}</div>
+        <div class="bar b${blueMp ? ' mp' : ''}"><div class="fill" style="width:${bluePct}%"></div></div>
+      </div>
       <div class="c-team" style="left:393px;top:945px;-webkit-mask-image:url('/ui/${TEAM_ICON.Red}');mask-image:url('/ui/${TEAM_ICON.Red}')"></div>
       <div class="c-team" style="left:1530px;top:945px;-webkit-mask-image:url('/ui/${TEAM_ICON.Blue}');mask-image:url('/ui/${TEAM_ICON.Blue}')"></div>
       ${m.timerLeft != null && phase === 'play' ? `<div style="position:absolute;left:${cur === 'Red' ? 393 : 1530}px;top:690px;transform:translateX(-50%);font-family:var(--o-din);font-size:54px;font-weight:700">${Math.ceil(m.timerLeft)}</div>` : ''}`);
@@ -1006,10 +1045,43 @@
         <div class="c-errtx" style="left:${side === 'Red' ? 393 : 1530}px"><b>${esc(e.text)}</b><span>${esc(OMLoc.text('Error_ReturnToHand', 'TAKE THE CARD BACK').toUpperCase())}</span></div>`;
     }).join(''));
 
-    // CardEnterBurst: a new card in a slot flares its colours out of the slot (centre + left/right bands)
+    // CardEnterBurst + Card Battle Arena Slot-Shatter Explosions & Callouts!
     const fxL = layer('c-pops');
     const slotXY = k => [873 + 88.5, 45 + Math.max(0, Math.min(4, k)) * 202.5 + 88.5];
+    const triggerArenaShake = () => {
+      stage.classList.remove('c-arena-shake');
+      void stage.offsetWidth;
+      stage.classList.add('c-arena-shake');
+      setTimeout(() => stage.classList.remove('c-arena-shake'), 380);
+    };
+    const spawnCallout = (text, col) => {
+      const co = document.createElement('div');
+      co.className = 'c-callout';
+      co.style.setProperty('--cc', col || '#FFD600');
+      co.textContent = text;
+      fxL.appendChild(co);
+      setTimeout(() => co.remove(), 1500);
+    };
+    const spawnShatter = (x, y, col) => {
+      const sh = document.createElement('div');
+      sh.className = 'c-shatter';
+      Object.assign(sh.style, { left: x + 'px', top: y + 'px' });
+      sh.style.setProperty('--sc', col);
+      let shards = '<div class="ring"></div>';
+      for (let s = 0; s < 14; s++) {
+        const ang = (s / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const dist = 120 + Math.random() * 210;
+        const dx = Math.round(Math.cos(ang) * dist) + 'px';
+        const dy = Math.round(Math.sin(ang) * dist) + 'px';
+        const rot = Math.round((Math.random() - 0.5) * 720) + 'deg';
+        shards += `<i style="--dx:${dx};--dy:${dy};--rot:${rot}"></i>`;
+      }
+      sh.innerHTML = shards;
+      fxL.appendChild(sh);
+      setTimeout(() => sh.remove(), 800);
+    };
     const tops = state.pads.map(p => p.top && p.valid !== false ? p.top.cid + ':' + p.stack : null);
+    const owners = state.pads.map(p => p.top && p.valid !== false ? (p.owner || '') : '');
     if (cTops) tops.forEach((t, k) => {
       if (!t || t === cTops[k]) return;
       const c = state.pads[k].top, cols = c.type === 'Wild' ? SLOT_COL[k] : [COL[c.type] || '#fff'];
@@ -1018,8 +1090,20 @@
       d.style.setProperty('--c1', cols[0]); d.style.setProperty('--c2', cols[cols.length - 1]);
       d.innerHTML = '<div class="band"></div><div class="col"></div><div class="core"></div>';
       fxL.appendChild(d); setTimeout(() => d.remove(), 1200);
+      // Opponent card knocked out / overwritten -> Slot Shatter Explosion + Screen Shake + Controller KO Impact!
+      const prevOwn = cOwners && cOwners[k];
+      const newOwn = owners[k];
+      if (prevOwn && newOwn && prevOwn !== newOwn) {
+        const teamCol = newOwn === 'Red' ? '#FF2A5F' : '#00D4FF';
+        spawnShatter(x, y, teamCol);
+        triggerArenaShake();
+        spawnCallout(`💥 ${newOwn.toUpperCase()} OVERRIDE!`, teamCol);
+        window.OMGamepad?.pulse?.(0.9, 130, 0.8);
+        post('/api/gamepad/sfx', { kind: 'ko' }).catch(() => {});
+      }
     });
     cTops = tops;
+    cOwners = owners;
 
     // SlotScoreIndicator: "+N" over the slot; several events from one play follow each other (BumpSecondary)
     const evs = m.events || [];
@@ -1036,6 +1120,12 @@
       d.querySelector('.burst').style.animationDelay = stagger + 's';
       const delay = stagger; stagger += 0.45;
       fxL.appendChild(d); setTimeout(() => d.remove(), (1.6 + delay) * 1000);
+      if (e.points >= 3 || e.kind === 'MixFill') {
+        triggerArenaShake();
+        const label = e.kind === 'MixFill' ? `⚡ MIX FILL BONUS +${e.points}!` : e.kind === 'FX' ? `🔥 FX COUNTER +${e.points}!` : `⚡ SUPER PLAY +${e.points}!`;
+        spawnCallout(label, e.kind === 'FX' ? '#C64BFF' : '#FFD600');
+        window.OMGamepad?.pulse?.(0.75, 110, 0.65);
+      }
     }
 
     // the EQ wheel (WheelOfMisfortune, original sprites) over the spinning team's score circle, Spinner_Cancel
@@ -1053,22 +1143,32 @@
       setHtml(fx, `<div class="c-fx o-fade"><h2>${esc(c.name)}</h2><div class="pics">${c.picto ? `<img src="/ui/${encodeURIComponent(c.picto)}" style="height:120px" alt="">` : window.abilityPics ? window.abilityPics(c.ability) : ''}</div><p>${fxTags(c.fx)}</p></div>`);
     } else setHtml(fx, '');
 
-    // the winner
+    // the winner (Dramatic Card Battle Arena K.O. Finisher!)
     const win = layer('c-win');
     if (phase === 'over' && m.winner) {
+      if (!cFinShown) {
+        cFinShown = true;
+        triggerArenaShake();
+        const fl = document.createElement('div');
+        fl.className = 'c-fin-flash';
+        fxL.appendChild(fl);
+        setTimeout(() => fl.remove(), 1000);
+        window.OMGamepad?.pulse?.(1.0, 260, 0.95);
+        post('/api/gamepad/sfx', { kind: 'riser' }).catch(() => {});
+      }
       const ws = m.winner, rs = m.red?.score ?? 0, bs = m.blue?.score ?? 0;
+      const winCol = ws === 'Red' ? '#FF2A5F' : '#00D4FF';
       const ic = side => `<span class="c-team" style="position:relative;display:inline-block;margin:0;width:110px;height:110px;-webkit-mask-image:url('/ui/${TEAM_ICON[side]}');mask-image:url('/ui/${TEAM_ICON[side]}')"></span>`;
-      setHtml(win, `<div class="c-win o-fade"><div style="position:absolute;inset:0;background:#000b"></div><div class="sparks"></div>
-        <div style="position:absolute;left:0;right:0;top:200px;display:flex;flex-direction:column;align-items:center;gap:30px">
-          <span class="c-team" style="position:relative;margin:0;width:330px;height:330px;-webkit-mask-image:url('/ui/${TEAM_ICON[ws]}');mask-image:url('/ui/${TEAM_ICON[ws]}')"></span>
-          <div style="font-size:150px;font-weight:700;letter-spacing:.1em">WINS</div></div>
-        <div style="position:absolute;left:0;right:0;top:120px;display:flex;justify-content:center;gap:200px;opacity:0;animation:o-fadein .5s 4s forwards">
-        </div>
+      setHtml(win, `<div class="c-win o-fade"><div style="position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, ${winCol}44 0%, #000d 72%)"></div><div class="sparks"></div>
+        <div style="position:absolute;left:0;right:0;top:150px;display:flex;flex-direction:column;align-items:center;gap:22px">
+          <div class="ko-tag">⚡ K.O. FINISHER ⚡</div>
+          <span class="c-team" style="position:relative;margin:0;width:300px;height:300px;background:${winCol};filter:drop-shadow(0 0 38px ${winCol});-webkit-mask-image:url('/ui/${TEAM_ICON[ws]}');mask-image:url('/ui/${TEAM_ICON[ws]}')"></span>
+          <div style="font-size:138px;font-weight:700;letter-spacing:.1em;text-shadow:0 0 40px ${winCol}">${ws.toUpperCase()} WINS</div></div>
         <div style="position:absolute;right:80px;top:60px;display:flex;gap:120px;font-size:30px;font-weight:600;letter-spacing:.12em;text-align:center">
           <div class="o-click" data-a="to-main"><img src="/ui/sys_home" style="height:120px;filter:invert(1);display:block;margin:0 auto 10px">${LU('Menu_MainMenu', 'MENU')}</div>
           <div class="o-click" data-a="start"><img src="/ui/sys_restart_game" style="height:120px;filter:invert(1);display:block;margin:0 auto 10px">REMATCH</div></div>
         <div class="row"><div class="side">${rs}${ic('Red')}</div><div class="mid"><i></i><img src="/ui/shadow_clash_color" style="height:90px" onerror="this.outerHTML='<b>VS</b>'"><i></i></div><div class="side">${ic('Blue')}${bs}</div></div></div>`);
-    } else setHtml(win, '');
+    } else { cFinShown = false; setHtml(win, ''); }
   }
 
   // ======================================================================================
@@ -2168,9 +2268,10 @@
   }
   function visibleModes() {
     if (isClassicDropMixMode()) return MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id));
+    const list = [...MODE_LIST, { id: 'drophero', icon: 'sys_freestyle', label: 'DROPHERO', count: '5-LANE' }];
     if (settingsCache && settingsCache.isDesktop && settingsCache.dropBeatMode)
-      return [...MODE_LIST, { id: 'dropbeat', icon: 'sys_overdrive', label: 'DROPBEAT', count: '1' }];
-    return MODE_LIST;
+      list.push({ id: 'dropbeat', icon: 'sys_overdrive', label: 'DROPBEAT', count: '1' });
+    return list;
   }
   function tvAudioPillHtml() {
     if (!settingsCache || !settingsCache.tvCompanionConnected || !settingsCache.tvCompanionReady) return '';
@@ -2842,6 +2943,7 @@
           <div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           ${st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>
           <div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           <div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>
@@ -2854,8 +2956,11 @@
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           ${(!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
+          ${!st.isDesktop ? `<div class="st-row link" data-a="st-nfc">PHONE NFC CARDS<div class="rt" style="color:#50B048">${st.nfcBoundCount ? `${st.nfcBoundCount} BOUND ` : 'READY '}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           ${st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
           ${st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : ''}
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : ''}
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : ''}
           <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
@@ -3781,6 +3886,10 @@
         showToast(isMuted ? `UNMUTED SLOT ${k + 1}` : `MUTED SLOT ${k + 1}`);
         window.OrigUI.render(lastState);
       }
+      else if (a === 'fi-print') {
+        e.stopPropagation();
+        if (fInfo && fInfo.card) window.OMCardPrinter?.open(fInfo.card);
+      }
       else if (a === 'fi-remap') {
         e.stopPropagation();
         fInfo = null;
@@ -3813,6 +3922,9 @@
         if (id === 'dropbeat') {
           if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
           window.OMDropBeat?.open();
+        } else if (id === 'drophero') {
+          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+          window.OMDropHero?.open();
         } else post('/api/mode', { mode: id });
       }
       else if (a === 'tset' || a === 'kset') {
@@ -3900,6 +4012,35 @@
           settingsCache = d;
           if (next !== 'off') window.OMGamepad?.pulse?.(0.28, 45, 0.4);
           showToast('DUALSENSE LIGHTBAR: ' + (labels[next] || next.toUpperCase()));
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-drophero') {
+        window.__menu = null; stage.innerHTML = ''; stage._mode = null;
+        if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+        window.OrigUI.render(lastState);
+        window.OMDropHero?.open();
+      }
+      else if (a === 'st-nfc') {
+        window.OMPhoneNfc?.open?.();
+      }
+      else if (a === 'st-triggers') {
+        const next = !(settingsCache && settingsCache.adaptiveTriggers !== false);
+        if (settingsCache) settingsCache.adaptiveTriggers = next;
+        haptic('medium');
+        post('/api/settings', { adaptiveTriggers: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast('DUALSENSE ADAPTIVE TRIGGERS: ' + (next ? 'ON' : 'OFF'));
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-padspeaker') {
+        const next = !(settingsCache && settingsCache.padSpeakerSfx !== false);
+        if (settingsCache) settingsCache.padSpeakerSfx = next;
+        haptic('medium');
+        post('/api/settings', { padSpeakerSfx: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast('DUALSENSE SPEAKER SFX (USB): ' + (next ? 'ON' : 'OFF'));
           window.OrigUI.render(lastState);
         });
       }
@@ -4050,6 +4191,12 @@
           if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
           window.OrigUI.render(lastState);
           window.OMDropBeat?.open();
+          return;
+        }
+        if (id === 'drophero') {
+          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+          window.OrigUI.render(lastState);
+          window.OMDropHero?.open();
           return;
         }
         if ((lastState.mode || {}).id !== id) { pendingCam = 'down'; post('/api/mode', { mode: id }); } else { window.OrigUI.render(lastState); triggerCam('down'); }
@@ -5362,7 +5509,10 @@
           <small>${esc(audioDesc)}</small>
           <small style="color:#aaa">OG Card: ${esc(orig.name || 'Unknown')} (${esc(rmDraft.uid)})</small>
         </div>
-        <button class="rm-btn bad" id="rm-reset-one">RESET TO OG</button>
+        <div style="display:flex;flex-direction:column;gap:6px;flex:none">
+          <button class="rm-btn pri" id="rm-print-one">🖨 PRINT 63×88mm</button>
+          <button class="rm-btn bad" id="rm-reset-one">RESET TO OG</button>
+        </div>
       </div>`;
 
     // Step 1: Choose which card type (Wild / Lead / Loop / Beat / Bass) to build/switch this card into
@@ -5385,6 +5535,23 @@
           renderRemapper();
         };
       });
+      const openRmPrint = () => {
+        window.OMCardPrinter?.open({
+          name: prevName,
+          artist: prevArtist,
+          type: rmDraft.customType || rmDraft.pickedType || targetCard?.type || orig.type || 'Lead',
+          power: Number(rmDraft.customPower) || targetCard?.power || orig.power || 2,
+          bpm: Number(rmDraft.customBpm) || targetCard?.bpm || orig.bpm || 120,
+          key: rmDraft.customKey || targetCard?.key || orig.key || '',
+          mode: rmDraft.customMode || targetCard?.mode || orig.mode || '',
+          image: prevImg,
+          icon: targetCard?.icon || orig.icon || '',
+          instruments: (rmDraft.customInstruments && rmDraft.customInstruments.length) ? rmDraft.customInstruments : (targetCard?.instruments || orig.instruments || []),
+          cid: rmDraft.targetCid || rmDraft.originalCid || 'CUSTOM',
+          isCustom: true,
+        });
+      };
+      const prBtn1 = right.querySelector('#rm-print-one'); if (prBtn1) prBtn1.onclick = openRmPrint;
       right.querySelector('#rm-reset-one').onclick = () => {
         post('/api/remaps/reset', { uid: rmDraft.uid }).then(r => r.json()).then(d => {
           rmData = d;
@@ -5464,6 +5631,23 @@
       </div>
       <div class="rm-grid" id="rm-grid"></div>`;
     renderRemapperGrid();
+    const prBtn2 = right.querySelector('#rm-print-one');
+    if (prBtn2) prBtn2.onclick = () => {
+      window.OMCardPrinter?.open({
+        name: rmDraft.customName || targetCard?.name || orig.name || 'CUSTOM TRACK',
+        artist: rmDraft.customArtist || targetCard?.artist || orig.artist || 'CUSTOM ARTIST',
+        type: rmDraft.customType || pt || targetCard?.type || orig.type || 'Lead',
+        power: Number(rmDraft.customPower) || targetCard?.power || orig.power || 2,
+        bpm: Number(rmDraft.customBpm) || targetCard?.bpm || orig.bpm || 120,
+        key: rmDraft.customKey || targetCard?.key || orig.key || '',
+        mode: rmDraft.customMode || targetCard?.mode || orig.mode || '',
+        image: prevImg,
+        icon: targetCard?.icon || orig.icon || '',
+        instruments: (rmDraft.customInstruments && rmDraft.customInstruments.length) ? rmDraft.customInstruments : (targetCard?.instruments || orig.instruments || []),
+        cid: rmDraft.targetCid || rmDraft.originalCid || 'CUSTOM',
+        isCustom: true,
+      });
+    };
     right.querySelector('#rm-back-type').onclick = () => { rmDraft.pickedType = ''; uiSfx('button_select'); renderRemapper(); };
     right.querySelector('#rm-in-name').oninput = ev => { rmDraft.customName = ev.target.value; };
     right.querySelector('#rm-in-artist').oninput = ev => { rmDraft.customArtist = ev.target.value; };

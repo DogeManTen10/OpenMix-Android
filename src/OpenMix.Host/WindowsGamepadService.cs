@@ -41,6 +41,10 @@ internal sealed class WindowsGamepadService : IDisposable
     private byte _ledG = 185;
     private byte _ledB = 255;
     private byte _playerLeds = 0x04; // center LED on idle
+    // DualSense Adaptive Trigger effect blocks (11 bytes each: [0]=mode, [1..10]=params)
+    private readonly byte[] _trigL = new byte[11];
+    private readonly byte[] _trigR = new byte[11];
+    private bool _trigDirty;
     private bool _ledInitPending;
     private bool _outputDirty;
     private long _lastOutputSentMs;
@@ -143,9 +147,62 @@ internal sealed class WindowsGamepadService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Programs PS5 DualSense L2 / R2 Adaptive Trigger resistance profiles.
+    /// Modes: "off" (0x05 release), "click" (0x02 crisp detent), "fader" (0x01 weighted resistance), "fx" (0x06 vibration pulse).
+    /// </summary>
+    public void SetAdaptiveTriggers(string leftProfile, string rightProfile)
+    {
+        lock (_lock)
+        {
+            if (!_connected || !_isDualSense) return;
+            var nl = BuildTriggerBlock(leftProfile);
+            var nr = BuildTriggerBlock(rightProfile);
+            bool diff = false;
+            for (int i = 0; i < 11; i++)
+            {
+                if (_trigL[i] != nl[i] || _trigR[i] != nr[i]) { diff = true; break; }
+            }
+            if (!diff) return;
+            Array.Copy(nl, _trigL, 11);
+            Array.Copy(nr, _trigR, 11);
+            _trigDirty = true;
+            _outputDirty = true;
+        }
+    }
+
+    private static byte[] BuildTriggerBlock(string? profile)
+    {
+        var b = new byte[11];
+        switch ((profile ?? "off").Trim().ToLowerInvariant())
+        {
+            case "click": // Crisp weapon/detent snap (Digital Cards filters, DropHero lanes)
+                b[0] = 0x02;
+                b[1] = 0x24; // start
+                b[2] = 0x62; // snap/end
+                b[3] = 0xB8; // crisp force
+                break;
+            case "fader": // Smooth weighted DJ fader resistance (Studio volume control)
+                b[0] = 0x01;
+                b[1] = 0x1A; // start early
+                b[2] = 0x9C; // medium-firm smooth tension
+                break;
+            case "fx": // Tactile vibration buzz when pulling L2/R2 FX pads
+                b[0] = 0x06;
+                b[1] = 0x24; // freq (~36Hz)
+                b[2] = 0x34; // amplitude
+                b[3] = 0x20; // start pos
+                break;
+            default: // Cleanly withdraw actuator back to resting idle state
+                b[0] = 0x05;
+                break;
+        }
+        return b;
+    }
+
     public void Dispose()
     {
-        // Best-effort zero rumble & calm lightbar before closing handle
+        // Best-effort zero rumble, release adaptive triggers & calm lightbar before closing handle
         try
         {
             lock (_lock)
@@ -154,6 +211,9 @@ internal sealed class WindowsGamepadService : IDisposable
                 _reactiveStrong = 0; _reactiveWeak = 0; _reactiveUntilMs = 0;
                 _riserStartMs = 0;
                 _ledR = 0; _ledG = 90; _ledB = 180; _playerLeds = 0x04;
+                Array.Clear(_trigL); _trigL[0] = 0x05;
+                Array.Clear(_trigR); _trigR[0] = 0x05;
+                _trigDirty = true;
                 _outputDirty = true;
             }
             TickOutput(forceImmediate: true);
@@ -548,6 +608,8 @@ internal sealed class WindowsGamepadService : IDisposable
         byte strong, weak, r, g, b, pLeds;
         bool send = false;
         bool initLeds = false;
+        bool sendTrig = false;
+        byte[]? trigLCopy = null, trigRCopy = null;
         long now = Environment.TickCount64;
 
         lock (_lock)
@@ -607,15 +669,22 @@ internal sealed class WindowsGamepadService : IDisposable
             bool rumbleChanged = strong != _lastSentStrong || weak != _lastSentWeak;
             bool ledChanged = r != _lastSentR || g != _lastSentG || b != _lastSentB || pLeds != _lastSentPlayerLeds;
 
-            // Rate-limit pure LED animations (~33Hz on BT, ~50Hz on USB) so Bluetooth never chokes; flush rumble immediately!
+            // Rate-limit pure LED animations (~33Hz on BT, ~50Hz on USB) so Bluetooth never chokes; flush rumble/triggers immediately!
             int minLedGap = _isBluetooth ? 30 : 18;
-            if (forceImmediate || _ledInitPending || rumbleChanged || (ledChanged && (now - _lastOutputSentMs >= minLedGap)))
+            if (forceImmediate || _ledInitPending || _trigDirty || rumbleChanged || (ledChanged && (now - _lastOutputSentMs >= minLedGap)))
             {
-                if (_outputDirty || _ledInitPending || rumbleChanged || ledChanged)
+                if (_outputDirty || _ledInitPending || _trigDirty || rumbleChanged || ledChanged)
                 {
                     send = true;
                     initLeds = _ledInitPending;
                     _ledInitPending = false;
+                    sendTrig = _trigDirty;
+                    if (_trigDirty)
+                    {
+                        trigLCopy = (byte[])_trigL.Clone();
+                        trigRCopy = (byte[])_trigR.Clone();
+                        _trigDirty = false;
+                    }
                     _outputDirty = false;
                     _lastOutputSentMs = now;
                     _lastSentStrong = strong;
@@ -646,7 +715,7 @@ internal sealed class WindowsGamepadService : IDisposable
             {
                 if (_isDualSense)
                 {
-                    SendDualSenseOutput(h, strong, weak, r, g, b, pLeds, initLeds);
+                    SendDualSenseOutput(h, strong, weak, r, g, b, pLeds, initLeds, sendTrig ? trigLCopy : null, sendTrig ? trigRCopy : null);
                 }
                 else
                 {
@@ -657,13 +726,15 @@ internal sealed class WindowsGamepadService : IDisposable
         }
     }
 
-    private void SendDualSenseOutput(SafeFileHandle h, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds)
+    private void SendDualSenseOutput(SafeFileHandle h, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds, byte[]? trigL, byte[]? trigR)
     {
         // Linux hid-playstation.c struct dualsense_output_report_common (47 bytes):
-        //   c+0:  valid_flag0 (0x01 compatible vibration | 0x02 haptics select)
+        //   c+0:  valid_flag0 (0x01 compatible vibration | 0x02 haptics select | 0x04 R-trigger | 0x08 L-trigger)
         //   c+1:  valid_flag1 (0x04 lightbar control | 0x10 player LEDs control)
         //   c+2:  motor_right (weak/high-freq)
         //   c+3:  motor_left  (strong/low-freq)
+        //   c+10..20: right_trigger_effect (11 bytes)
+        //   c+21..31: left_trigger_effect  (11 bytes)
         //   c+38: valid_flag2 (0x02 lightbar setup control enable)
         //   c+41: lightbar_setup (0x02 = release firmware blue fade -> immediate RGB)
         //   c+42: led_brightness (0x00 = High)
@@ -675,7 +746,7 @@ internal sealed class WindowsGamepadService : IDisposable
         {
             var rep = new byte[Math.Max(48, _hidOutLen)];
             rep[0] = 0x02;
-            FillDualSenseCommon(rep, 1, strong, weak, r, g, b, playerLeds, initLeds);
+            FillDualSenseCommon(rep, 1, strong, weak, r, g, b, playerLeds, initLeds, trigL, trigR);
             WriteHidReport(h, rep);
         }
         else if (_hidOutLen >= 78)
@@ -686,7 +757,7 @@ internal sealed class WindowsGamepadService : IDisposable
             rep[0] = 0x31;
             rep[1] = (byte)((_btOutputSeq++ & 0x0F) << 4);
             rep[2] = 0x10;
-            FillDualSenseCommon(rep, 3, strong, weak, r, g, b, playerLeds, initLeds);
+            FillDualSenseCommon(rep, 3, strong, weak, r, g, b, playerLeds, initLeds, trigL, trigR);
             uint crc = ComputeDualSenseBtCrc32(rep, 74);
             rep[74] = (byte)(crc & 0xFF);
             rep[75] = (byte)((crc >> 8) & 0xFF);
@@ -696,9 +767,12 @@ internal sealed class WindowsGamepadService : IDisposable
         }
     }
 
-    private static void FillDualSenseCommon(byte[] rep, int c, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds)
+    private static void FillDualSenseCommon(byte[] rep, int c, byte strong, byte weak, byte r, byte g, byte b, byte playerLeds, bool initLeds, byte[]? trigL, byte[]? trigR)
     {
-        rep[c + 0] = 0x03;  // rumble emulation + motor flags
+        byte f0 = 0x03; // rumble emulation + motor flags
+        if (trigR != null && trigR.Length == 11) { f0 |= 0x04; Array.Copy(trigR, 0, rep, c + 10, 11); }
+        if (trigL != null && trigL.Length == 11) { f0 |= 0x08; Array.Copy(trigL, 0, rep, c + 21, 11); }
+        rep[c + 0] = f0;
         rep[c + 1] = 0x14;  // 0x04 Lightbar control | 0x10 Player LEDs control
         rep[c + 2] = weak;  // Right (high-freq) motor
         rep[c + 3] = strong; // Left (low-freq) motor

@@ -266,7 +266,7 @@
   }
 
   function getTopModalContainer() {
-    for (const id of ['cf-layer', 'cn-layer', 'bg-layer', 'cb-layer', 'ic-layer', 'rm-layer', 'cs-layer', 'dk-zoom', 'dk-layer', 'om-discord-modal', 'pc-remote-layer']) {
+    for (const id of ['om-cp-layer', 'om-nfc-layer', 'cf-layer', 'cn-layer', 'bg-layer', 'cb-layer', 'ic-layer', 'rm-layer', 'cs-layer', 'dk-zoom', 'dk-layer', 'om-discord-modal', 'pc-remote-layer']) {
       const el = document.getElementById(id);
       if (el && el.offsetParent !== null) return el;
     }
@@ -526,6 +526,7 @@
 
   function getContext() {
     if (helpOpen) return 'help';
+    if (window.OMDropHero && window.OMDropHero.isOpen()) return 'hero';
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) return 'saber';
     if (window.OMScreensaver && window.OMScreensaver.isOpen()) return 'ss';
     if (window.OMVinylCrate && window.OMVinylCrate.isOpen()) return 'vinyl';
@@ -728,7 +729,8 @@
     if (activeGpIdx !== -2) return;
     const now = performance.now();
     const depthQ = Math.round((fFxDepth || 0) * 10) / 10;
-    const sig = `${ctx}|${fSlot}|${fColor || ''}|${fFx || ''}|${depthQ}`;
+    const stOpen = isStudioOpen();
+    const sig = `${ctx}|${fSlot}|${fColor || ''}|${fFx || ''}|${depthQ}|${stOpen ? 1 : 0}`;
     if (sig === lastFocusSig && now - lastFocusPostAt < 2400) return;
     lastFocusSig = sig;
     lastFocusPostAt = now;
@@ -738,6 +740,7 @@
       context: ctx || '',
       fx: fFx || '',
       fxDepth: depthQ,
+      studioOpen: stOpen,
     }).catch(() => {});
   }
 
@@ -746,7 +749,7 @@
     const ctx = getContext();
     const gl = g();
 
-    if (ctx === 'saber' || ctx === 'ss' || ctx === 'vinyl' || ctx === 'help') {
+    if (ctx === 'hero' || ctx === 'saber' || ctx === 'ss' || ctx === 'vinyl' || ctx === 'help') {
       clearAllVisuals();
       syncNativeFocus(ctx, -1, '', '', 0);
       return;
@@ -985,6 +988,16 @@
     }
     if (ctx === 'help') { if (b === 1 || b === 0) toggleHelp(); return; }
 
+    if (ctx === 'hero') {
+      if (b === 9 || b === 1) { window.OMDropHero.close(); return; }
+      if (b === 3) { window.OMDropHero.triggerOverdrive(); return; }
+      if (b === 2) { window.OMDropHero.newMix(); return; }
+      if (b === 4) { window.OMDropHero.pressLane(1); return; } // L1 -> Lane 2 (Magenta)
+      if (b === 0) { window.OMDropHero.pressLane(2); return; } // X/A -> Lane 3 (Cyan)
+      if (b === 5) { window.OMDropHero.pressLane(3); return; } // R1 -> Lane 4 (Blue)
+      return;
+    }
+
     if (ctx === 'saber') {
       if (b === 9 || b === 8 || b === 1) { window.OMDropBeat.close(); return; }
       if (b === 3) { document.getElementById('db-mix')?.click(); return; }
@@ -1189,12 +1202,32 @@
       if (i === 6 || i === 7) continue;
       const down = !!btns[i];
       if (down && !prevBtn[i]) handleButtonPress(i);
+      else if (!down && prevBtn[i] && ctxPre === 'hero' && window.OMDropHero) {
+        if (i === 4) window.OMDropHero.releaseLane(1);
+        else if (i === 0) window.OMDropHero.releaseLane(2);
+        else if (i === 5) window.OMDropHero.releaseLane(3);
+      }
       prevBtn[i] = down;
     }
 
     const lt = (snap.triggers && snap.triggers[0]) || 0;
     const rt = (snap.triggers && snap.triggers[1]) || 0;
     const ctx = getContext();
+
+    // DropHero 5-Lane Mode: L2 = Lane 1 (Yellow), R2 = Lane 5 (Green) with trigger release tracking!
+    if (ctx === 'hero' && window.OMDropHero) {
+      const lDown = lt > 0.35;
+      const rDown = rt > 0.35;
+      if (lDown && !prevLtDown) window.OMDropHero.pressLane(0);
+      else if (!lDown && prevLtDown) window.OMDropHero.releaseLane(0);
+      if (rDown && !prevRtDown) window.OMDropHero.pressLane(4);
+      else if (!rDown && prevRtDown) window.OMDropHero.releaseLane(4);
+      prevLtDown = lDown;
+      prevRtDown = rDown;
+      syncVisuals();
+      renderHud();
+      return;
+    }
 
     // Center the dot nicely when entering menu from a gamemode
     if (ctx === 'menu' && lastCtx !== 'menu') {
@@ -1263,6 +1296,16 @@
 
     const axes = snap.axes || [0, 0, 0, 0];
     const lx = axes[0] || 0, ly = axes[1] || 0, rx = axes[2] || 0, ry = axes[3] || 0;
+
+    if (ctx === 'hero') {
+      if (b === 9 || b === 1) { window.OMDropHero.close(); return; }
+      if (b === 3) { window.OMDropHero.triggerOverdrive(); return; }
+      if (b === 2) { window.OMDropHero.newMix(); return; }
+      if (b === 4) { window.OMDropHero.pressLane(1); return; } // L1 -> Lane 2 (Magenta)
+      if (b === 0) { window.OMDropHero.pressLane(2); return; } // X/A -> Lane 3 (Cyan)
+      if (b === 5) { window.OMDropHero.pressLane(3); return; } // R1 -> Lane 4 (Blue)
+      return;
+    }
 
     if (ctx === 'saber') {
       window.OMDropBeat.setSaberStick?.('left', lx, ly);

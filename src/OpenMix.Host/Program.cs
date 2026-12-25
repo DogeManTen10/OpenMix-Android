@@ -51,6 +51,7 @@ string customArtDir = Path.Combine(root, "custom_art");
 string customAudioDir = Path.Combine(root, "custom_audio");
 bool remapperOpen = false;
 var nativeGamepad = new OpenMix.Host.WindowsGamepadService();
+var dualSenseSpeaker = new OpenMix.Host.DualSenseSpeaker();
 var discordRpc = new OpenMix.Host.DiscordRpcService();
 string lanesData = Path.Combine(root, "data", "lanes");
 string lanesBoard = Path.Combine(lanesData, "lanes_leaderboard.json");
@@ -528,6 +529,9 @@ bool dropBeatMode = false;
 bool vinylCrate3D = false;
 string controllerRumble = "strong";
 string controllerLightbar = "sync"; // "sync" | "music" | "slot" | "off"
+bool adaptiveTriggers = true;
+bool padSpeakerSfx = true;
+bool gpStudioOpen = false;
 long gpCardFlashUntilMs = 0;
 byte gpFlashR = 0, gpFlashG = 195, gpFlashB = 255;
 bool gpFlashWild = false;
@@ -609,12 +613,15 @@ try
         if (sr.TryGetProperty("vinylCrate3D", out var v3dv)) vinylCrate3D = v3dv.GetBoolean();
         if (sr.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) controllerRumble = crs.ToLowerInvariant();
         if (sr.TryGetProperty("controllerLightbar", out var clv) && clv.GetString() is { Length: > 0 } cls) controllerLightbar = cls.ToLowerInvariant();
+        if (sr.TryGetProperty("adaptiveTriggers", out var atv)) adaptiveTriggers = atv.GetBoolean();
+        if (sr.TryGetProperty("padSpeakerSfx", out var psv)) padSpeakerSfx = psv.GetBoolean();
         if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
     }
 }
 catch { }
 ApplyWindowsAppIcon(appIcon);
+dualSenseSpeaker.Enabled = padSpeakerSfx;
 discordRpc.Configure(discordRpcEnabled, discordClientId);
 void ApplySettings()
 {
@@ -657,7 +664,7 @@ object SettingsView() => new
     music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
-    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, remapCount = remaps.Count,
+    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, padSpeakerAvailable = dualSenseSpeaker.Available, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
@@ -746,6 +753,18 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
         if (controllerLightbar == "off") nativeGamepad.SetLightbar(0, 0, 0, 0);
         else { gpFlashWild = true; gpCardFlashUntilMs = Environment.TickCount64 + 650; }
     }
+    if (req.AdaptiveTriggers is bool atb)
+    {
+        adaptiveTriggers = atb;
+        if (!adaptiveTriggers) nativeGamepad.SetAdaptiveTriggers("off", "off");
+        else nativeGamepad.SetAdaptiveTriggers("click", "click");
+    }
+    if (req.PadSpeakerSfx is bool psb)
+    {
+        padSpeakerSfx = psb;
+        dualSenseSpeaker.Enabled = padSpeakerSfx;
+        if (padSpeakerSfx) dualSenseSpeaker.PlayCardDrop("Wild");
+    }
     if (req.DiscordRpc is bool drp) discordRpcEnabled = drp;
     if (req.DiscordClientId is string dci) discordClientId = dci.Trim();
     if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
@@ -758,7 +777,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
-            dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, discordRpc = discordRpcEnabled, discordClientId,
+            dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId,
         }));
     }
     catch { }
@@ -1776,9 +1795,10 @@ static bool TryParseCssColor(string? s, out byte r, out byte g, out byte b, out 
 
 float RumbleScale() => controllerRumble switch { "off" => 0f, "light" => 0.45f, _ => 1.0f };
 
-// Instant card-drop lightbar flash + tactile snap & DropMix riser haptics (works for Controller, Mouse, Physical Board & Mobile Remote!)
+// Instant card-drop lightbar flash + tactile snap + DualSense Speaker SFX & DropMix riser haptics (works for Controller, Mouse, Physical Board & Mobile Remote!)
 table.PadChanged += (pad, c) =>
 {
+    if (c != null && padSpeakerSfx) dualSenseSpeaker.PlayCardDrop(c.Type.ToString());
     if (!nativeGamepad.IsConnected) return;
     long now = Environment.TickCount64;
     if (c != null)
@@ -1796,6 +1816,11 @@ table.PadChanged += (pad, c) =>
 };
 table.Music += cmd =>
 {
+    if (padSpeakerSfx)
+    {
+        if (cmd is "freestyle_button" or "party_round") dualSenseSpeaker.PlayDropMixRiser();
+        else if (cmd == "card_removed") dualSenseSpeaker.PlayCardRemove();
+    }
     if (!nativeGamepad.IsConnected) return;
     float sc = RumbleScale();
     if (cmd is "freestyle_button" or "party_round")
@@ -2047,6 +2072,28 @@ _ = Task.Run(async () =>
                         (byte)Math.Clamp((int)MathF.Round(smoothB), 0, 255),
                         slotMask);
                 }
+
+                // ---- 3) DualSense Adaptive Trigger Profiles ----
+                if (nativeGamepad.IsDualSense)
+                {
+                    if (!adaptiveTriggers)
+                    {
+                        nativeGamepad.SetAdaptiveTriggers("off", "off");
+                    }
+                    else
+                    {
+                        string prof = gpFocusCtx switch
+                        {
+                            "cards" => "click",                                       // Crisp click detents when switching card filters
+                            "hero"  => "click",                                       // Tactile guitar-fret snap on L2/R2 lanes!
+                            "freestyle" when gpStudioOpen || (director?.StudioOpen == true) => "fader", // Weighted DJ fader resistance!
+                            "freestyle" when !string.IsNullOrEmpty(gpFocusFx) => "fx", // Vibrating FX resistance while holding Filter/Crush/Echo!
+                            "freestyle" => "fader",                                    // Gentle resistance ready for FX pull
+                            _ => "off",
+                        };
+                        nativeGamepad.SetAdaptiveTriggers(prof, prof);
+                    }
+                }
             }
         }
         catch { }
@@ -2068,7 +2115,24 @@ app.MapPost("/api/gamepad/focus", (GamepadFocusRequest req) =>
     gpFocusCtx = req.Context ?? "";
     gpFocusFx = req.Fx ?? "";
     gpFocusFxDepth = req.FxDepth;
+    gpStudioOpen = req.StudioOpen;
     gpFocusUpdatedMs = Environment.TickCount64;
+    return Results.Ok(new { ok = true });
+});
+app.MapPost("/api/gamepad/sfx", (GamepadSfxRequest req) =>
+{
+    if (padSpeakerSfx)
+    {
+        switch ((req.Kind ?? "").ToLowerInvariant())
+        {
+            case "ko":
+            case "knockout": dualSenseSpeaker.PlayKnockout(); break;
+            case "riser":    dualSenseSpeaker.PlayDropMixRiser(); break;
+            case "card":     dualSenseSpeaker.PlayCardDrop(req.CardType ?? "Lead"); break;
+            case "remove":   dualSenseSpeaker.PlayCardRemove(); break;
+            default:         dualSenseSpeaker.PlayTick(req.Pitch > 0 ? req.Pitch : 950f, req.Gain > 0 ? req.Gain : 0.3f); break;
+        }
+    }
     return Results.Ok(new { ok = true });
 });
 
@@ -2659,7 +2723,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -2834,6 +2898,7 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     int? CardBoxHeight = null, double? VocalBoostDb = null, double? BassBoostDb = null,
     bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
     bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, string? ControllerLightbar = null,
+    bool? AdaptiveTriggers = null, bool? PadSpeakerSfx = null,
     bool? DiscordRpc = null, string? DiscordClientId = null);
 record DiscordActivityRequest(string? Label);
 record DiscordRelayRequest(bool Active, string? Details, string? State);
@@ -3087,7 +3152,8 @@ static class WinFullScreen
 }
 
 sealed record GamepadRumbleRequest(float Strong = 0.5f, float Weak = 0.35f, int DurationMs = 70);
-sealed record GamepadFocusRequest(int Slot = -1, string? Color = null, string? Context = null, string? Fx = null, float FxDepth = 0f);
+sealed record GamepadFocusRequest(int Slot = -1, string? Color = null, string? Context = null, string? Fx = null, float FxDepth = 0f, bool StudioOpen = false);
+sealed record GamepadSfxRequest(string? Kind = null, string? CardType = null, float Pitch = 0f, float Gain = 0f);
 sealed record RemapSetRequest(
     string? Uid = null,
     string? OriginalCid = null,

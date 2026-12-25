@@ -15,6 +15,8 @@ using Android.Content.Res;
 using Android.Graphics;
 using Android.Hardware;
 using Android.Media;
+using Android.Nfc;
+using Android.Nfc.Tech;
 using Android.OS;
 using Android.Provider;
 using Android.Util;
@@ -38,7 +40,7 @@ namespace OpenMix.Android;
     ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden | ConfigChanges.Density,
     Theme = "@android:style/Theme.NoTitleBar.Fullscreen")]
-public class MainActivity : Activity, ISensorEventListener
+public class MainActivity : Activity, ISensorEventListener, NfcAdapter.IReaderCallback
 {
     private const string Tag = "OpenMixAudio";
     private const string WebTag = "OpenMixWebJS";
@@ -54,6 +56,9 @@ public class MainActivity : Activity, ISensorEventListener
     private const int BoardNotifId = 4401;
     private const string BoardNotifChannelId = "openmix_board_live";
     private IValueCallback? _fileChooserCallback;
+    private NfcAdapter? _nfcAdapter;
+    private long _lastNfcMs;
+    private string _lastNfcUid = "";
 
     private string _root = "/sdcard/OpenMix";
     private CardDatabase? _db;
@@ -510,11 +515,13 @@ public class MainActivity : Activity, ISensorEventListener
         ResumeAudio();
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.RegisterListener(this, _hingeSensor, SensorDelay.Ui);
+        EnablePhoneNfcReader();
         EvaluateFoldPosture(forceNotify: true);
     }
 
     protected override void OnPause()
     {
+        DisablePhoneNfcReader();
         PauseAudioImmediate();
         try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
         AbandonExclusiveAudioFocus();
@@ -1215,6 +1222,128 @@ public class MainActivity : Activity, ISensorEventListener
             if (c != null && pad is >= 0 and < 5) _walkthrough.CardPlaced(pad, c);
             if (_boardStatus.State == "connected") UpdateBoardBatteryNotification();
         };
+    }
+
+    private void EnablePhoneNfcReader()
+    {
+        try
+        {
+            _nfcAdapter ??= NfcAdapter.GetDefaultAdapter(this);
+            if (_nfcAdapter == null || !_nfcAdapter.IsEnabled) return;
+            var flags = NfcReaderFlags.NfcA | NfcReaderFlags.NfcB | NfcReaderFlags.NfcF | NfcReaderFlags.NfcV | NfcReaderFlags.NoPlatformSounds;
+            var extras = new Bundle();
+            extras.PutInt(NfcAdapter.ExtraReaderPresenceCheckDelay, 250);
+            _nfcAdapter.EnableReaderMode(this, this, flags, extras);
+        }
+        catch (Exception ex) { Log.Warn(Tag, $"NFC reader enable failed: {ex.Message}"); }
+    }
+
+    private void DisablePhoneNfcReader()
+    {
+        try { _nfcAdapter?.DisableReaderMode(this); } catch { }
+    }
+
+    public void OnTagDiscovered(global::Android.Nfc.Tag? tag)
+    {
+        if (tag == null || _server == null) return;
+        try
+        {
+            var idBytes = tag.GetId();
+            if (idBytes == null || idBytes.Length == 0) return;
+            string uid = Convert.ToHexString(idBytes).ToUpperInvariant();
+            long now = System.Environment.TickCount64;
+            if (uid == _lastNfcUid && now - _lastNfcMs < 1300) return;
+            _lastNfcUid = uid;
+            _lastNfcMs = now;
+
+            string? pendingCid = _server.PendingNfcBindCid;
+            if (!string.IsNullOrWhiteSpace(pendingCid))
+            {
+                bool wroteNdef = TryWriteOpenMixNdef(tag, pendingCid);
+                var evObj = _server.CompleteNfcBind(uid, pendingCid, wroteNdef);
+                TriggerHaptic("heavy");
+                NotifyWebNfcEvent(evObj);
+                return;
+            }
+
+            string? ndefCid = TryReadOpenMixNdef(tag);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var evObj = await _server.HandlePhoneNfcScanAsync(uid, ndefCid);
+                    TriggerHaptic("heavy");
+                    NotifyWebNfcEvent(evObj);
+                }
+                catch (Exception ex) { Log.Warn(Tag, $"NFC scan handle failed: {ex.Message}"); }
+            });
+        }
+        catch (Exception ex) { Log.Warn(Tag, $"NFC tag read error: {ex.Message}"); }
+    }
+
+    private static string? TryReadOpenMixNdef(global::Android.Nfc.Tag tag)
+    {
+        try
+        {
+            using var ndef = Ndef.Get(tag);
+            if (ndef == null) return null;
+            ndef.Connect();
+            var msg = ndef.NdefMessage;
+            ndef.Close();
+            if (msg == null) return null;
+            foreach (var rec in msg.GetRecords() ?? Array.Empty<NdefRecord>())
+            {
+                var payload = rec.GetPayload();
+                if (payload == null || payload.Length == 0) continue;
+                string txt = System.Text.Encoding.UTF8.GetString(payload);
+                int idx = txt.IndexOf("openmix:card:", StringComparison.OrdinalIgnoreCase);
+                if (idx >= 0) return txt[(idx + "openmix:card:".Length)..].Trim();
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    private static bool TryWriteOpenMixNdef(global::Android.Nfc.Tag tag, string cid)
+    {
+        try
+        {
+            var record = NdefRecord.CreateUri($"openmix:card:{cid}");
+            if (record == null) return false;
+            var msg = new NdefMessage(new[] { record });
+            using var ndef = Ndef.Get(tag);
+            if (ndef != null)
+            {
+                ndef.Connect();
+                if (!ndef.IsWritable) { ndef.Close(); return false; }
+                ndef.WriteNdefMessage(msg);
+                ndef.Close();
+                return true;
+            }
+            using var fmt = NdefFormatable.Get(tag);
+            if (fmt != null)
+            {
+                fmt.Connect();
+                fmt.Format(msg);
+                fmt.Close();
+                return true;
+            }
+        }
+        catch { }
+        return false;
+    }
+
+    private void NotifyWebNfcEvent(object evObj)
+    {
+        try
+        {
+            string json = JsonSerializer.Serialize(evObj);
+            RunOnUiThread(() =>
+            {
+                try { _webView?.EvaluateJavascript($"window.OMPhoneNfc && window.OMPhoneNfc.onTagEvent({json});", null); } catch { }
+            });
+        }
+        catch { }
     }
 
     private void StartServer()
