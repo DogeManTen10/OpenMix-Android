@@ -2839,8 +2839,7 @@
           <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          ${st.isDesktop ? `<div class="st-row link" data-a="st-aistem">AI STEM CREATOR<div class="rt">${st.aiCardCount ? `${st.aiCardCount} CARDS ` : 'RTX GPU '}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : ''}
           <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
@@ -3869,14 +3868,11 @@
           window.OrigUI.render(lastState);
         });
       }
-      else if (a === 'st-aistem') {
-        window.OMAiStems?.open(!!(settingsCache && settingsCache.isDesktop));
-      }
       else if (a === 'st-discord') {
         openDiscordRpcModal();
       }
       else if (a === 'st-vrlaunch') {
-        showToast('🥽 OPENING OPENMIX VR IN BROWSER (STEAMVR / PSVR2)…');
+        showToast('🥽 LAUNCHING OPENMIX VR (STEAMVR / PSVR2)…');
         post('/api/vr/launch', {}).catch(() => {});
       }
       else if (a === 'st-hap') {
@@ -5571,9 +5567,34 @@
     if (!dcCatalog) fetch('/api/cards').then(r => r.json()).then(d => { dcCatalog = d; renderRemapperGrid(); }).catch(() => {});
     let el = document.getElementById('rm-layer');
     if (!el) { el = document.createElement('div'); el.id = 'rm-layer'; document.body.appendChild(el); }
-    el.innerHTML = `<div class="rm-hd"><b>CARD SWITCHER / REMAPPER</b><button class="rm-btn pri" id="rm-close">DONE</button></div>
+    const syncLbl = (settingsCache && settingsCache.isDesktop) ? '⇄ SYNC WITH PHONE' : '⇄ SYNC WITH PC';
+    el.innerHTML = `<div class="rm-hd"><b>CARD SWITCHER / REMAPPER</b><div style="display:flex;gap:8px;align-items:center"><button class="rm-btn" id="rm-sync" title="Sync custom remapped cards, art & audio with your other OpenMix device on Wi-Fi">${syncLbl}</button><button class="rm-btn pri" id="rm-close">DONE</button></div></div>
       <div class="rm-body"><div class="rm-left" id="rm-left"></div><div class="rm-right" id="rm-right"></div></div>`;
     el.querySelector('#rm-close').onclick = closeRemapperModal;
+    el.querySelector('#rm-sync').onclick = () => {
+      const btn = el.querySelector('#rm-sync');
+      const runSync = peerUrl => {
+        if (btn) { btn.disabled = true; btn.textContent = 'SYNCING…'; }
+        post('/api/remaps/sync', peerUrl ? { peerUrl } : {}).then(async r => ({ ok: r.ok, d: await r.json().catch(() => ({})) })).then(({ ok, d }) => {
+          if (btn) { btn.disabled = false; btn.textContent = syncLbl; }
+          if (!ok || !d.ok) {
+            const manual = prompt((d.error || 'Could not auto-find other OpenMix device on Wi-Fi.') + '\n\nEnter the other device IP (e.g. 192.168.1.50) to sync directly:');
+            if (manual && manual.trim()) runSync(manual.trim());
+            return;
+          }
+          if (d.view) rmData = d.view;
+          if (settingsCache) settingsCache.remapCount = d.totalRemaps || 0;
+          const files = (d.filesDownloaded || 0) + (d.filesUploaded || 0);
+          showToast(`⇄ SYNCED WITH ${String(d.peerName || 'PEER').toUpperCase()} (${d.totalRemaps} REMAPS${files ? `, ${files} FILES` : ''})`);
+          uiSfx('button_select');
+          renderRemapper();
+        }).catch(() => {
+          if (btn) { btn.disabled = false; btn.textContent = syncLbl; }
+          showToast('SYNC FAILED — CHECK WI-FI CONNECTION');
+        });
+      };
+      runSync('');
+    };
     el.querySelector('#rm-left').onclick = ev => {
       if (ev.target.closest('#rm-refresh')) { fetchRemaps(); return; }
       if (ev.target.closest('#rm-resetall')) {

@@ -1652,6 +1652,212 @@ internal sealed class AndroidLocalServer : IDisposable
             catch (Exception ex) { await WriteJsonAsync(ctx, new { error = "Audio upload failed: " + ex.Message }, 400); }
             return;
         }
+        if (method == "GET" && r == "remaps/export")
+        {
+            var all = _remaps.All();
+            var artFiles = CardRemapStore.ReferencedArtFiles(all)
+                .Where(f => File.Exists(IOPath.Combine(_customArtDir, f))).ToArray();
+            var audioFiles = CardRemapStore.ReferencedAudioFiles(all)
+                .Where(f => File.Exists(IOPath.Combine(_customAudioDir, f))).ToArray();
+            await WriteJsonAsync(ctx, new { deviceName = HostDeviceLabel, remaps = all, customArtFiles = artFiles, customAudioFiles = audioFiles });
+            return;
+        }
+        if (r.StartsWith("remaps/asset/", StringComparison.OrdinalIgnoreCase))
+        {
+            var parts = r["remaps/asset/".Length..].Split('/', 2, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 2)
+            {
+                var kind = parts[0];
+                var safe = IOPath.GetFileName(Uri.UnescapeDataString(parts[1]));
+                var dir = string.Equals(kind, "art", StringComparison.OrdinalIgnoreCase) ? _customArtDir
+                        : string.Equals(kind, "audio", StringComparison.OrdinalIgnoreCase) ? _customAudioDir : null;
+                if (dir != null && !string.IsNullOrWhiteSpace(safe))
+                {
+                    var path = IOPath.Combine(dir, safe);
+                    if (method == "GET")
+                    {
+                        if (!File.Exists(path)) { ctx.Response.StatusCode = 404; ctx.Response.Close(); return; }
+                        var bytes = await File.ReadAllBytesAsync(path, ct);
+                        ctx.Response.ContentType = "application/octet-stream";
+                        ctx.Response.ContentLength64 = bytes.Length;
+                        await ctx.Response.OutputStream.WriteAsync(bytes, ct);
+                        ctx.Response.Close();
+                        return;
+                    }
+                    if (method == "POST")
+                    {
+                        Directory.CreateDirectory(dir);
+                        await using (var fs = File.Create(path))
+                            await ctx.Request.InputStream.CopyToAsync(fs, ct);
+                        await WriteJsonAsync(ctx, new { ok = true, file = safe });
+                        return;
+                    }
+                }
+            }
+            await WriteJsonAsync(ctx, new { error = "Invalid asset path." }, 400);
+            return;
+        }
+        if (method == "POST" && r == "remaps/import")
+        {
+            var req = await ReadJsonAsync<RemapImportRequest>(ctx);
+            int merged = req?.Remaps is { Length: > 0 } ? _remaps.MergeMany(req.Remaps) : 0;
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok = true, merged, total = _remaps.Count });
+            return;
+        }
+        if (method == "POST" && r == "remaps/sync")
+        {
+            var req = await ReadJsonAsync<RemapSyncRequest>(ctx);
+            string? peerUrl = req?.PeerUrl?.Trim();
+            string peerName = "Windows PC";
+            if (!string.IsNullOrWhiteSpace(peerUrl))
+            {
+                if (!peerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !peerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                    peerUrl = "http://" + peerUrl;
+                if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5080";
+                peerUrl = peerUrl.TrimEnd('/');
+            }
+            else
+            {
+                var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+                try
+                {
+                    using var udp = new UdpClient { EnableBroadcast = true };
+                    var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                    await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, DiscoveryPort));
+                    var deadline = DateTime.UtcNow.AddMilliseconds(1800);
+                    while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(peerUrl))
+                    {
+                        using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        sub.CancelAfter(Math.Max(100, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                        try
+                        {
+                            var res = await udp.ReceiveAsync(sub.Token);
+                            var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                            string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                            int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                            string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "Windows PC") : "Windows PC";
+                            if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                            peerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                            peerName = hName;
+                        }
+                        catch { break; }
+                    }
+                }
+                catch { }
+            }
+
+            if (string.IsNullOrWhiteSpace(peerUrl))
+            {
+                await WriteJsonAsync(ctx, new { error = "No OpenMix PC found on Wi-Fi. Open OpenMix on your PC (same Wi-Fi) or enter its IP address." }, 400);
+                return;
+            }
+
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+                var remoteJson = await http.GetStringAsync(peerUrl + "/api/remaps/export", ct);
+                var remote = JsonSerializer.Deserialize<RemapExportPayload>(remoteJson, jsonOpts);
+                if (remote == null)
+                {
+                    await WriteJsonAsync(ctx, new { error = "Invalid sync response from " + peerUrl }, 400);
+                    return;
+                }
+                if (!string.IsNullOrWhiteSpace(remote.DeviceName)) peerName = remote.DeviceName;
+
+                int filesDownloaded = 0, filesUploaded = 0;
+                Directory.CreateDirectory(_customArtDir);
+                Directory.CreateDirectory(_customAudioDir);
+                foreach (var f in remote.CustomArtFiles ?? Array.Empty<string>())
+                {
+                    var safe = IOPath.GetFileName(f);
+                    var localPath = IOPath.Combine(_customArtDir, safe);
+                    if (!File.Exists(localPath))
+                    {
+                        try
+                        {
+                            var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(safe)}", ct);
+                            await File.WriteAllBytesAsync(localPath, bytes, ct);
+                            filesDownloaded++;
+                        }
+                        catch { }
+                    }
+                }
+                foreach (var f in remote.CustomAudioFiles ?? Array.Empty<string>())
+                {
+                    var safe = IOPath.GetFileName(f);
+                    var localPath = IOPath.Combine(_customAudioDir, safe);
+                    if (!File.Exists(localPath))
+                    {
+                        try
+                        {
+                            var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(safe)}", ct);
+                            await File.WriteAllBytesAsync(localPath, bytes, ct);
+                            filesDownloaded++;
+                        }
+                        catch { }
+                    }
+                }
+
+                int pulled = remote.Remaps is { Length: > 0 } ? _remaps.MergeMany(remote.Remaps) : 0;
+
+                var localAll = _remaps.All();
+                var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                var remoteAudioSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                foreach (var f in CardRemapStore.ReferencedArtFiles(localAll))
+                {
+                    var localPath = IOPath.Combine(_customArtDir, f);
+                    if (!remoteArtSet.Contains(f) && File.Exists(localPath))
+                    {
+                        try
+                        {
+                            using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath, ct));
+                            var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(f)}", content, ct);
+                            if (resp.IsSuccessStatusCode) filesUploaded++;
+                        }
+                        catch { }
+                    }
+                }
+                foreach (var f in CardRemapStore.ReferencedAudioFiles(localAll))
+                {
+                    var localPath = IOPath.Combine(_customAudioDir, f);
+                    if (!remoteAudioSet.Contains(f) && File.Exists(localPath))
+                    {
+                        try
+                        {
+                            using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath, ct));
+                            var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(f)}", content, ct);
+                            if (resp.IsSuccessStatusCode) filesUploaded++;
+                        }
+                        catch { }
+                    }
+                }
+
+                int pushed = localAll.Length;
+                using (var pushContent = new StringContent(JsonSerializer.Serialize(new { remaps = localAll }, jsonOpts), Encoding.UTF8, "application/json"))
+                    await http.PostAsync(peerUrl + "/api/remaps/import", pushContent, ct);
+
+                _table.Touch();
+                await WriteJsonAsync(ctx, new
+                {
+                    ok = true,
+                    peerName,
+                    peerUrl,
+                    pulled,
+                    pushed,
+                    filesDownloaded,
+                    filesUploaded,
+                    totalRemaps = _remaps.Count,
+                    view = await BuildRemapsViewAsync(ct),
+                });
+            }
+            catch (Exception ex)
+            {
+                await WriteJsonAsync(ctx, new { error = $"Could not sync with {peerUrl}: {ex.Message}" }, 400);
+            }
+            return;
+        }
 
         Log.Warn(Tag, $"Unhandled API route: {method} /api/{route}");
         await WriteJsonAsync(ctx, new { error = "Not found" }, 404);
@@ -3234,4 +3440,7 @@ internal sealed class AndroidLocalServer : IDisposable
         string[]? CustomInstruments);
     private sealed record RemapResetRequest(string? Uid);
     private sealed record UploadFileRequest(string? FileName, string? DataBase64);
+    private sealed record RemapImportRequest(CardRemap[]? Remaps = null);
+    private sealed record RemapSyncRequest(string? PeerUrl = null);
+    private sealed record RemapExportPayload(string? DeviceName = null, CardRemap[]? Remaps = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
 }

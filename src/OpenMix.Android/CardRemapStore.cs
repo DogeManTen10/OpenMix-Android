@@ -121,6 +121,41 @@ internal sealed class CardRemapStore
         }
     }
 
+    public int MergeMany(IEnumerable<CardRemap> remaps)
+    {
+        int changed = 0;
+        lock (_lock)
+        {
+            foreach (var remap in remaps)
+            {
+                if (!ulong.TryParse(remap.Uid, NumberStyles.HexNumber, null, out var u)) continue;
+                ushort cti = remap.OriginalCti != 0 ? remap.OriginalCti : BoardProtocol.CtiFromUid(u).Value;
+                var norm = remap with { Uid = u.ToString("X16"), OriginalCti = cti };
+                _byUid[u] = norm;
+                _resolvedCache.Remove(u);
+                changed++;
+            }
+            if (changed > 0)
+            {
+                RebuildCtisUnlocked();
+                SaveUnlocked();
+            }
+        }
+        return changed;
+    }
+
+    public static IEnumerable<string> ReferencedArtFiles(IEnumerable<CardRemap> remaps) =>
+        remaps.Select(r => r.CustomImage)
+            .Where(x => !string.IsNullOrWhiteSpace(x) && x.StartsWith("custom_", StringComparison.OrdinalIgnoreCase))
+            .Select(x => IOPath.GetFileName(x!))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    public static IEnumerable<string> ReferencedAudioFiles(IEnumerable<CardRemap> remaps) =>
+        remaps.SelectMany(r => new[] { r.CustomAudioFile, r.CustomWildLead, r.CustomWildLoop, r.CustomWildBeat, r.CustomWildBass, r.CustomTransitionFile })
+            .Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => IOPath.GetFileName(x!))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
     public bool ResetUid(string uidHex)
     {
         if (!ulong.TryParse(uidHex, NumberStyles.HexNumber, null, out var u)) return false;

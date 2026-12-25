@@ -22,9 +22,14 @@ public sealed class DropMixBoard : IAsyncDisposable
     private readonly SemaphoreSlim _reqLock = new(1, 1);
     private readonly BoardProtocol.FrameReassembler _reassembler = new();
     private readonly SlotTracker _tracker = new();
+    private readonly List<ulong>[] _slotUids = Enumerable.Range(0, 5).Select(_ => new List<ulong>()).ToArray();
     private TaskCompletionSource<BoardProtocol.Frame>? _pending;
 
     public event Action<CardEvent>? CardChanged;
+    /// <summary>Raised alongside CardChanged with the 64-bit NFC UID when NeedsUidCheck returns true for the CTI.</summary>
+    public event Action<CardEvent, ulong?>? CardChangedWithUid;
+    /// <summary>When set and returns true for a CTI, the board reads 64-bit NFC UIDs on that slot so per-UID remaps work.</summary>
+    public Func<ushort, bool>? NeedsUidCheck { get; set; }
 
     /// <summary>While true, slot polling pauses (the app suppresses card-count requests during the wheel,
     /// coin flip and Clash start) and resumes reading afterwards.</summary>
@@ -287,15 +292,88 @@ public sealed class DropMixBoard : IAsyncDisposable
         var summaries = BoardProtocol.ParsePoll(poll.Payload);
 
         var events = _tracker.Update(summaries, out var needFull);
-        foreach (var ev in events) CardChanged?.Invoke(ev);
+        await EmitCardEventsAsync(events);
 
         foreach (var slot in needFull)
         {
             var read = await RequestAsync(BoardProtocol.BuildReadCtis(BoardProtocol.SlotMaskBit(slot)));
             if (read.Opcode != BoardProtocol.OpReadCtis) continue;
             var ctis = BoardProtocol.ParseCtis(read.Payload);
-            foreach (var ev in _tracker.ApplyFullRead(slot, ctis)) CardChanged?.Invoke(ev);
+            await EmitCardEventsAsync(_tracker.ApplyFullRead(slot, ctis));
             SlotResynced?.Invoke(new SlotContents(slot, ctis));
+        }
+    }
+
+    private async Task EmitCardEventsAsync(IReadOnlyList<CardEvent> events)
+    {
+        if (events.Count == 0) return;
+
+        var uidsBySlot = new Dictionary<int, (List<ulong> added, List<ulong> removed)>();
+        var check = NeedsUidCheck;
+        if (check != null)
+        {
+            foreach (var slotGroup in events.Where(e => check(e.Cti.Value)).GroupBy(e => (int)e.Slot))
+            {
+                int slotIdx = slotGroup.Key;
+                var prev = _slotUids[slotIdx];
+                bool anyAdded = slotGroup.Any(e => e.Added);
+                bool emptied = !anyAdded && slotGroup.All(e => e.StackCount == 0);
+
+                if (emptied)
+                {
+                    uidsBySlot[slotIdx] = (new List<ulong>(), new List<ulong>(prev));
+                    _slotUids[slotIdx] = new List<ulong>();
+                    continue;
+                }
+
+                if (!anyAdded)
+                {
+                    bool ambiguous = slotGroup.Any(e => prev.Count(u => BoardProtocol.CtiFromUid(u).Value == e.Cti.Value) > 1);
+                    if (!ambiguous)
+                    {
+                        var rem = new List<ulong>();
+                        var next = new List<ulong>(prev);
+                        foreach (var ev in slotGroup)
+                        {
+                            int idx = next.FindLastIndex(u => BoardProtocol.CtiFromUid(u).Value == ev.Cti.Value);
+                            if (idx >= 0) { rem.Add(next[idx]); next.RemoveAt(idx); }
+                        }
+                        _slotUids[slotIdx] = next;
+                        uidsBySlot[slotIdx] = (new List<ulong>(), rem);
+                        continue;
+                    }
+                }
+
+                try
+                {
+                    var f = await RequestAsync(BoardProtocol.BuildReadUids(BoardProtocol.SlotMaskBit((Slot)slotIdx)), TimeSpan.FromMilliseconds(700));
+                    var current = (f.Opcode == BoardProtocol.OpReadUids ? BoardProtocol.ParseUids(f.Payload) : Array.Empty<ulong>()).ToList();
+                    var added = current.Where(u => !prev.Contains(u)).ToList();
+                    var removed = prev.Where(u => !current.Contains(u)).ToList();
+                    _slotUids[slotIdx] = current;
+                    uidsBySlot[slotIdx] = (added, removed);
+                }
+                catch (Exception ex) { Log?.Invoke($"UID check slot {slotIdx + 1}: {ex.Message}"); }
+            }
+        }
+
+        foreach (var ev in events)
+        {
+            ulong? matchedUid = null;
+            int slotIdx = (int)ev.Slot;
+            if (uidsBySlot.TryGetValue(slotIdx, out var diff))
+            {
+                var pool = ev.Added ? diff.added : diff.removed;
+                int idx = pool.FindIndex(u => BoardProtocol.CtiFromUid(u).Value == ev.Cti.Value);
+                if (idx >= 0) { matchedUid = pool[idx]; pool.RemoveAt(idx); }
+                else if (ev.Added)
+                {
+                    var fallback = _slotUids[slotIdx].LastOrDefault(u => BoardProtocol.CtiFromUid(u).Value == ev.Cti.Value);
+                    if (fallback != 0) matchedUid = fallback;
+                }
+            }
+            CardChanged?.Invoke(ev);
+            CardChangedWithUid?.Invoke(ev, matchedUid);
         }
     }
 

@@ -12,7 +12,8 @@ static class HostGuard
     /// <summary>Routes phones & Wear OS companions use during play; host-only system changes still require the token.</summary>
     static readonly string[] PhoneRoutes =
         { "/api/join", "/api/play", "/api/draw", "/api/clear", "/api/undo", "/api/team", "/api/action", "/api/button", "/api/leave",
-          "/api/wear/", "/api/digital/", "/api/studio", "/api/record/", "/api/discord/relay" };
+          "/api/wear/", "/api/digital/", "/api/studio", "/api/record/", "/api/discord/relay",
+          "/api/remaps/export", "/api/remaps/import", "/api/remaps/asset/", "/api/gamepad/" };
 
     public static string WindowUrl(string url) => url + "#t=" + Token;
 

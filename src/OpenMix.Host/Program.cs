@@ -46,7 +46,11 @@ string audioDir = Path.Combine(root, "audio_unpacked");
 
 var db = CardDatabase.LoadCsv(cardsCsv);
 var table = new Table(db.Cards) { OrphanGrace = TimeSpan.FromSeconds(opt.GraceSeconds) };
-var aiStems = new OpenMix.Host.AiStemService(root, db, table);
+var remaps = new OpenMix.Host.CardRemapStore(root);
+string customArtDir = Path.Combine(root, "custom_art");
+string customAudioDir = Path.Combine(root, "custom_audio");
+bool remapperOpen = false;
+var nativeGamepad = new OpenMix.Host.WindowsGamepadService();
 var discordRpc = new OpenMix.Host.DiscordRpcService();
 string lanesData = Path.Combine(root, "data", "lanes");
 string lanesBoard = Path.Combine(lanesData, "lanes_leaderboard.json");
@@ -210,10 +214,11 @@ if (opt.Board)
             await using var board = new DropMixBoard();
             board.Log += m => Console.WriteLine($"board: {m}");
             if (opt.BoardTrace) { board.Trace = m => Console.WriteLine($"board~ {DateTime.Now:HH:mm:ss.fff} {m}"); BoardLights.Trace = board.Trace; }
-            board.CardChanged += e =>
+            board.NeedsUidCheck = cti => remaps.HasRemapForCti(cti);
+            board.CardChangedWithUid += (e, uid) =>
             {
-                Console.WriteLine($"board: {(e.Added ? "placed" : "lifted")} CTI {e.Cti.Value} on slot {(int)e.Slot + 1} (stack {e.StackCount})");
-                var card = db.Resolve(e.Cti);
+                Console.WriteLine($"board: {(e.Added ? "placed" : "lifted")} CTI {e.Cti.Value} uid={(uid is ulong u ? u.ToString("X16") : "-")} on slot {(int)e.Slot + 1} (stack {e.StackCount})");
+                var card = remaps.Resolve(e.Cti, uid, db);
                 if (card == null)
                 {   // not in the database: a placeholder so Clash can show CARD NOT RECOGNIZED until it's lifted
                     Console.WriteLine($"board: unknown CTI {e.Cti.Value}");
@@ -225,7 +230,7 @@ if (opt.Board)
                     if (e.Added) boardOn.Add(((int)e.Slot, card));
                     else { int i = boardOn.FindLastIndex(x => x.Slot == (int)e.Slot && ReferenceEquals(x.Card, card)); if (i >= 0) boardOn.RemoveAt(i); }
                 }
-                if (!deckBuilderOpen && !claimOpen) table.BoardCard((int)e.Slot, card, e.Added); else table.Touch();
+                if (!deckBuilderOpen && !claimOpen && !remapperOpen) table.BoardCard((int)e.Slot, card, e.Added); else table.Touch();
                 claim.Dirty = true;
                 UnknownChanged((int)e.Slot, card, e.Added);
             };
@@ -640,7 +645,7 @@ object SettingsView() => new
     music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
-    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, aiCardCount = aiStems.Count,
+    isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
@@ -1552,7 +1557,7 @@ app.MapGet("/art/{image}", (HttpContext ctx, string image) =>
 {
     var safe = Path.GetFileNameWithoutExtension(image);
     bool wantHd = string.Equals(ctx.Request.Query["q"].ToString(), "hd", StringComparison.OrdinalIgnoreCase);
-    var dirs = wantHd ? new[] { aiStems.ArtDir, hdDir, pngDir, thumbDir } : new[] { aiStems.ArtDir, thumbDir, pngDir, hdDir };
+    var dirs = wantHd ? new[] { customArtDir, hdDir, pngDir, thumbDir } : new[] { customArtDir, thumbDir, pngDir, hdDir };
     foreach (var dir in dirs)
     {
         var found = FindArtFile(dir, safe);
@@ -1693,48 +1698,342 @@ app.MapPost("/api/discord/relay", (DiscordRelayRequest req) =>
     return Results.Ok(discordRpc.GetStatus());
 });
 
-// ---- AI Stem Separator (RTX 4090 Demucs -> 4-Stem Custom Wild Cards) ----
-app.MapGet("/api/ai-stems/status", () => aiStems.GetStatus());
-app.MapDelete("/api/ai-stems/{cid}", (string cid) =>
-    aiStems.DeleteCard(cid) ? Results.Ok(aiStems.GetStatus()) : Results.NotFound(new { error = "Card not found." }));
-app.MapPost("/api/ai-stems/create", async (HttpRequest req) =>
+// ---- Native Windows PS5 DualSense / DualShock 4 / Xbox XInput Bridge ----
+app.MapGet("/api/gamepad/state", () => nativeGamepad.GetState());
+app.MapPost("/api/gamepad/rumble", (GamepadRumbleRequest req) =>
 {
-    if (!req.HasFormContentType) return Results.BadRequest(new { error = "Expected multipart form upload." });
-    var form = await req.ReadFormAsync();
-    var audioFile = form.Files.GetFile("audio");
-    if (audioFile == null || audioFile.Length == 0)
-        return Results.BadRequest(new { error = "Please choose an audio file (MP3, WAV, FLAC, or OGG)." });
-    string tmpDir = Path.Combine(root, "data", "ai_cards", "tmp");
-    Directory.CreateDirectory(tmpDir);
-    string aExt = Path.GetExtension(audioFile.FileName);
-    if (string.IsNullOrWhiteSpace(aExt)) aExt = ".mp3";
-    string tmpAudio = Path.Combine(tmpDir, Guid.NewGuid().ToString("N") + aExt);
-    await using (var fs = File.Create(tmpAudio)) await audioFile.CopyToAsync(fs);
+    nativeGamepad.Rumble(req.Strong, req.Weak, req.DurationMs <= 0 ? 70 : req.DurationMs);
+    return Results.Ok(new { ok = true });
+});
 
-    string? tmpArt = null;
-    var artFile = form.Files.GetFile("art");
-    if (artFile != null && artFile.Length > 0)
+// ---- Card Switcher / Remapper + Two-Way PC <-> Mobile Sync ----
+async Task<object> BuildRemapsViewAsync()
+{
+    static object? CardDto(Card? c) => c == null ? null : new
     {
-        string iExt = Path.GetExtension(artFile.FileName);
-        if (string.IsNullOrWhiteSpace(iExt)) iExt = ".jpg";
-        tmpArt = Path.Combine(tmpDir, Guid.NewGuid().ToString("N") + iExt);
-        await using var afs = File.Create(tmpArt);
-        await artFile.CopyToAsync(afs);
+        cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
+        image = c.ImageName, bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(), icon = c.Icon,
+    };
+
+    var uids = await ReadBoardUids();
+    var onBoard = uids.Select(x =>
+    {
+        var cti = BoardProtocol.CtiFromUid(x.Uid);
+        var orig = db.Resolve(cti);
+        var remap = remaps.Get(x.Uid);
+        var eff = remap != null ? remaps.BuildEffectiveCard(remap, db) ?? orig : orig;
+        return new
+        {
+            slot = x.Slot, uid = x.Uid.ToString("X16"), originalCti = cti.Value,
+            original = CardDto(orig), effective = CardDto(eff), isRemapped = remap != null, remap,
+        };
+    }).ToArray();
+
+    var saved = remaps.All().Select(r =>
+    {
+        var orig = db.ResolveCid(r.OriginalCid) ?? db.Resolve(new Cti(r.OriginalCti));
+        var eff = remaps.BuildEffectiveCard(r, db) ?? orig;
+        return new { uid = r.Uid, originalCti = r.OriginalCti, original = CardDto(orig), effective = CardDto(eff), remap = r };
+    }).ToArray();
+
+    string[] customAudio = Directory.Exists(customAudioDir)
+        ? Directory.GetFiles(customAudioDir).Select(Path.GetFileName).Where(f => f != null && (f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))).OrderBy(f => f).ToArray()!
+        : Array.Empty<string>();
+    string[] customArt = Directory.Exists(customArtDir)
+        ? Directory.GetFiles(customArtDir).Select(Path.GetFileName).Where(f => f != null).OrderBy(f => f).ToArray()!
+        : Array.Empty<string>();
+
+    return new
+    {
+        board = opt.BoardSim ? "connected" : boardStatus.State,
+        open = remapperOpen,
+        onBoard,
+        remaps = saved,
+        customAudioFiles = customAudio,
+        customArtFiles = customArt,
+    };
+}
+
+app.MapGet("/api/remaps", async () => Results.Ok(await BuildRemapsViewAsync()));
+app.MapPost("/api/remaps/open", (DeckBuilderRequest req) =>
+{
+    remapperOpen = req.Open;
+    return Results.Ok(new { open = remapperOpen });
+});
+app.MapPost("/api/remaps/set", async (RemapSetRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Uid) || !ulong.TryParse(req.Uid, System.Globalization.NumberStyles.HexNumber, null, out var parsedUid))
+        return Results.BadRequest(new { error = "Invalid UID format." });
+    var cti = BoardProtocol.CtiFromUid(parsedUid);
+    var orig = db.Resolve(cti);
+    var remap = new OpenMix.Host.CardRemap(
+        Uid: parsedUid.ToString("X16"),
+        OriginalCti: cti.Value,
+        OriginalCid: orig?.Cid ?? req.OriginalCid ?? "",
+        TargetCid: string.IsNullOrWhiteSpace(req.TargetCid) ? null : req.TargetCid.Trim(),
+        CustomName: string.IsNullOrWhiteSpace(req.CustomName) ? null : req.CustomName.Trim(),
+        CustomArtist: string.IsNullOrWhiteSpace(req.CustomArtist) ? null : req.CustomArtist.Trim(),
+        CustomImage: string.IsNullOrWhiteSpace(req.CustomImage) ? null : req.CustomImage.Trim(),
+        CustomAudioCid: string.IsNullOrWhiteSpace(req.CustomAudioCid) ? null : req.CustomAudioCid.Trim(),
+        CustomAudioFile: string.IsNullOrWhiteSpace(req.CustomAudioFile) ? null : req.CustomAudioFile.Trim(),
+        CustomWildLead: string.IsNullOrWhiteSpace(req.CustomWildLead) ? null : req.CustomWildLead.Trim(),
+        CustomWildLoop: string.IsNullOrWhiteSpace(req.CustomWildLoop) ? null : req.CustomWildLoop.Trim(),
+        CustomWildBeat: string.IsNullOrWhiteSpace(req.CustomWildBeat) ? null : req.CustomWildBeat.Trim(),
+        CustomWildBass: string.IsNullOrWhiteSpace(req.CustomWildBass) ? null : req.CustomWildBass.Trim(),
+        CustomTransitionFile: string.IsNullOrWhiteSpace(req.CustomTransitionFile) ? null : req.CustomTransitionFile.Trim(),
+        CustomType: string.IsNullOrWhiteSpace(req.CustomType) ? null : req.CustomType.Trim(),
+        CustomBpm: req.CustomBpm,
+        CustomKey: string.IsNullOrWhiteSpace(req.CustomKey) ? null : req.CustomKey.Trim(),
+        CustomMode: string.IsNullOrWhiteSpace(req.CustomMode) ? null : req.CustomMode.Trim(),
+        CustomPower: req.CustomPower,
+        CustomGenres: string.IsNullOrWhiteSpace(req.CustomGenres) ? null : req.CustomGenres.Trim(),
+        CustomYear: string.IsNullOrWhiteSpace(req.CustomYear) ? null : req.CustomYear.Trim(),
+        CustomInstruments: req.CustomInstruments is { Length: > 0 } ? req.CustomInstruments : null);
+    remaps.Set(remap);
+    table.Touch();
+    return Results.Ok(await BuildRemapsViewAsync());
+});
+app.MapPost("/api/remaps/reset", async (RemapResetRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Uid)) return Results.BadRequest(new { error = "Missing card UID." });
+    remaps.ResetUid(req.Uid);
+    table.Touch();
+    return Results.Ok(await BuildRemapsViewAsync());
+});
+app.MapPost("/api/remaps/resetall", async () =>
+{
+    remaps.ResetAll();
+    table.Touch();
+    return Results.Ok(await BuildRemapsViewAsync());
+});
+app.MapPost("/api/remaps/upload-art", async (UploadFileRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.DataBase64)) return Results.BadRequest(new { error = "No image data provided." });
+    try
+    {
+        Directory.CreateDirectory(customArtDir);
+        var ext = Path.GetExtension(req.FileName ?? "").ToLowerInvariant();
+        if (ext is not (".jpg" or ".jpeg" or ".png" or ".webp")) ext = ".jpg";
+        var savedName = $"custom_{DateTime.UtcNow:yyyyMMddHHmmss}_{Guid.NewGuid().ToString("N")[..6]}{ext}";
+        var b64 = req.DataBase64;
+        int comma = b64.IndexOf(',');
+        if (comma >= 0) b64 = b64[(comma + 1)..];
+        await File.WriteAllBytesAsync(Path.Combine(customArtDir, savedName), Convert.FromBase64String(b64));
+        return Results.Ok(new { ok = true, image = savedName });
+    }
+    catch (Exception ex) { return Results.BadRequest(new { error = "Art upload failed: " + ex.Message }); }
+});
+app.MapPost("/api/remaps/upload-audio", async (UploadFileRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.DataBase64)) return Results.BadRequest(new { error = "No audio data provided." });
+    try
+    {
+        Directory.CreateDirectory(customAudioDir);
+        var rawExt = Path.GetExtension(req.FileName ?? "").ToLowerInvariant();
+        if (rawExt is not (".ogg" or ".wav")) return Results.BadRequest(new { error = "Please upload an .ogg or .wav audio file." });
+        var stem = string.Concat(Path.GetFileNameWithoutExtension(req.FileName ?? "custom")
+            .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_'));
+        if (stem.Length > 32) stem = stem[..32];
+        if (stem.Length == 0) stem = "custom";
+        var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{rawExt}";
+        var b64 = req.DataBase64;
+        int comma = b64.IndexOf(',');
+        if (comma >= 0) b64 = b64[(comma + 1)..];
+        await File.WriteAllBytesAsync(Path.Combine(customAudioDir, savedName), Convert.FromBase64String(b64));
+        return Results.Ok(new { ok = true, file = savedName });
+    }
+    catch (Exception ex) { return Results.BadRequest(new { error = "Audio upload failed: " + ex.Message }); }
+});
+
+// Two-way Remap Sync endpoints (whitelisted for LAN peers so PC & Mobile sync seamlessly)
+app.MapGet("/api/remaps/export", () =>
+{
+    var all = remaps.All();
+    var artFiles = OpenMix.Host.CardRemapStore.ReferencedArtFiles(all)
+        .Where(f => File.Exists(Path.Combine(customArtDir, f))).ToArray();
+    var audioFiles = OpenMix.Host.CardRemapStore.ReferencedAudioFiles(all)
+        .Where(f => File.Exists(Path.Combine(customAudioDir, f))).ToArray();
+    return Results.Ok(new { deviceName = "Windows PC", remaps = all, customArtFiles = artFiles, customAudioFiles = audioFiles });
+});
+app.MapGet("/api/remaps/asset/{kind}/{name}", (string kind, string name) =>
+{
+    var safe = Path.GetFileName(name);
+    if (string.IsNullOrWhiteSpace(safe)) return Results.BadRequest();
+    var dir = string.Equals(kind, "art", StringComparison.OrdinalIgnoreCase) ? customArtDir
+            : string.Equals(kind, "audio", StringComparison.OrdinalIgnoreCase) ? customAudioDir : null;
+    if (dir == null) return Results.BadRequest();
+    var path = Path.Combine(dir, safe);
+    if (!File.Exists(path)) return Results.NotFound();
+    return Results.File(path, "application/octet-stream");
+});
+app.MapPost("/api/remaps/asset/{kind}/{name}", async (HttpRequest req, string kind, string name) =>
+{
+    var safe = Path.GetFileName(name);
+    if (string.IsNullOrWhiteSpace(safe)) return Results.BadRequest();
+    var dir = string.Equals(kind, "art", StringComparison.OrdinalIgnoreCase) ? customArtDir
+            : string.Equals(kind, "audio", StringComparison.OrdinalIgnoreCase) ? customAudioDir : null;
+    if (dir == null) return Results.BadRequest();
+    Directory.CreateDirectory(dir);
+    var path = Path.Combine(dir, safe);
+    await using var fs = File.Create(path);
+    await req.Body.CopyToAsync(fs);
+    return Results.Ok(new { ok = true, file = safe });
+});
+app.MapPost("/api/remaps/import", (RemapImportRequest req) =>
+{
+    int merged = req.Remaps is { Length: > 0 } ? remaps.MergeMany(req.Remaps) : 0;
+    table.Touch();
+    return Results.Ok(new { ok = true, merged, total = remaps.Count });
+});
+app.MapPost("/api/remaps/sync", async (RemapSyncRequest? req) =>
+{
+    string? peerUrl = req?.PeerUrl?.Trim();
+    string peerName = "OpenMix Device";
+    if (!string.IsNullOrWhiteSpace(peerUrl))
+    {
+        if (!peerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !peerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            peerUrl = "http://" + peerUrl;
+        if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5080";
+        peerUrl = peerUrl.TrimEnd('/');
+    }
+    else
+    {
+        // Auto-discover Mobile/other OpenMix instance on LAN via UDP :5051 (skip our own IPs!)
+        var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+        try
+        {
+            using var udp = new UdpClient { EnableBroadcast = true };
+            udp.Client.ReceiveTimeout = 900;
+            var probe = System.Text.Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+            await udp.SendAsync(probe, probe.Length, new IPEndPoint(IPAddress.Broadcast, 5051));
+            var deadline = DateTime.UtcNow.AddMilliseconds(1800);
+            while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(peerUrl))
+            {
+                using var cts = new CancellationTokenSource(Math.Max(100, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                try
+                {
+                    var res = await udp.ReceiveAsync(cts.Token);
+                    var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                    string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                    int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                    string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Mobile") : "OpenMix Mobile";
+                    if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                    peerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                    peerName = hName;
+                }
+                catch { break; }
+            }
+        }
+        catch { }
     }
 
-    string title = form["title"].ToString();
-    if (string.IsNullOrWhiteSpace(title)) title = Path.GetFileNameWithoutExtension(audioFile.FileName);
-    string artist = form["artist"].ToString();
-    if (string.IsNullOrWhiteSpace(artist)) artist = "AI Custom";
-    int bars = int.TryParse(form["bars"].ToString(), out var bVal) ? bVal : 16;
-    double startSec = double.TryParse(form["startSec"].ToString(), System.Globalization.CultureInfo.InvariantCulture, out var sVal) ? sVal : 0;
-    double? bpmOv = double.TryParse(form["bpm"].ToString(), System.Globalization.CultureInfo.InvariantCulture, out var bpVal) && bpVal >= 60 ? bpVal : null;
-    string? keyOv = string.IsNullOrWhiteSpace(form["key"].ToString()) ? null : form["key"].ToString();
-    string? modeOv = string.IsNullOrWhiteSpace(form["mode"].ToString()) ? null : form["mode"].ToString();
+    if (string.IsNullOrWhiteSpace(peerUrl))
+        return Results.BadRequest(new { error = "No other OpenMix app found on Wi-Fi. Open OpenMix on your phone (same Wi-Fi) or enter its IP address." });
 
-    var (ok, err) = aiStems.StartSeparateJob(tmpAudio, title, artist, tmpArt, bars, startSec, bpmOv, keyOv, modeOv);
-    if (!ok) return Results.BadRequest(new { error = err });
-    return Results.Ok(aiStems.GetStatus());
+    try
+    {
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var remoteJson = await http.GetStringAsync(peerUrl + "/api/remaps/export");
+        var remote = JsonSerializer.Deserialize<RemapExportPayload>(remoteJson, jsonOpts);
+        if (remote == null) return Results.BadRequest(new { error = "Invalid sync response from " + peerUrl });
+        if (!string.IsNullOrWhiteSpace(remote.DeviceName)) peerName = remote.DeviceName;
+
+        int filesDownloaded = 0, filesUploaded = 0;
+
+        // 1) Download missing art & audio referenced by peer
+        Directory.CreateDirectory(customArtDir);
+        Directory.CreateDirectory(customAudioDir);
+        foreach (var f in remote.CustomArtFiles ?? Array.Empty<string>())
+        {
+            var safe = Path.GetFileName(f);
+            var localPath = Path.Combine(customArtDir, safe);
+            if (!File.Exists(localPath))
+            {
+                try
+                {
+                    var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(safe)}");
+                    await File.WriteAllBytesAsync(localPath, bytes);
+                    filesDownloaded++;
+                }
+                catch { }
+            }
+        }
+        foreach (var f in remote.CustomAudioFiles ?? Array.Empty<string>())
+        {
+            var safe = Path.GetFileName(f);
+            var localPath = Path.Combine(customAudioDir, safe);
+            if (!File.Exists(localPath))
+            {
+                try
+                {
+                    var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(safe)}");
+                    await File.WriteAllBytesAsync(localPath, bytes);
+                    filesDownloaded++;
+                }
+                catch { }
+            }
+        }
+
+        // 2) Merge peer remaps locally
+        int pulled = remote.Remaps is { Length: > 0 } ? remaps.MergeMany(remote.Remaps) : 0;
+
+        // 3) Upload any local custom art & audio missing on peer
+        var localAll = remaps.All();
+        var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var remoteAudioSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var f in OpenMix.Host.CardRemapStore.ReferencedArtFiles(localAll))
+        {
+            var localPath = Path.Combine(customArtDir, f);
+            if (!remoteArtSet.Contains(f) && File.Exists(localPath))
+            {
+                try
+                {
+                    using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath));
+                    var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(f)}", content);
+                    if (resp.IsSuccessStatusCode) filesUploaded++;
+                }
+                catch { }
+            }
+        }
+        foreach (var f in OpenMix.Host.CardRemapStore.ReferencedAudioFiles(localAll))
+        {
+            var localPath = Path.Combine(customAudioDir, f);
+            if (!remoteAudioSet.Contains(f) && File.Exists(localPath))
+            {
+                try
+                {
+                    using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath));
+                    var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(f)}", content);
+                    if (resp.IsSuccessStatusCode) filesUploaded++;
+                }
+                catch { }
+            }
+        }
+
+        // 4) Push merged remaps back to peer
+        int pushed = localAll.Length;
+        using (var pushContent = new StringContent(JsonSerializer.Serialize(new { remaps = localAll }, jsonOpts), System.Text.Encoding.UTF8, "application/json"))
+            await http.PostAsync(peerUrl + "/api/remaps/import", pushContent);
+
+        table.Touch();
+        return Results.Ok(new
+        {
+            ok = true,
+            peerName,
+            peerUrl,
+            pulled,
+            pushed,
+            filesDownloaded,
+            filesUploaded,
+            totalRemaps = remaps.Count,
+            view = await BuildRemapsViewAsync(),
+        });
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { error = $"Could not sync with {peerUrl}: {ex.Message}" });
+    }
 });
 
 // ---- Live Session Audio Recorder (Documents/OpenMix Recordings) ----
@@ -1991,7 +2290,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -2266,3 +2565,32 @@ static class WinIcon
         catch { }
     }
 }
+
+sealed record GamepadRumbleRequest(float Strong = 0.5f, float Weak = 0.35f, int DurationMs = 70);
+sealed record RemapSetRequest(
+    string? Uid = null,
+    string? OriginalCid = null,
+    string? TargetCid = null,
+    string? CustomName = null,
+    string? CustomArtist = null,
+    string? CustomImage = null,
+    string? CustomAudioCid = null,
+    string? CustomAudioFile = null,
+    string? CustomWildLead = null,
+    string? CustomWildLoop = null,
+    string? CustomWildBeat = null,
+    string? CustomWildBass = null,
+    string? CustomTransitionFile = null,
+    string? CustomType = null,
+    float? CustomBpm = null,
+    string? CustomKey = null,
+    string? CustomMode = null,
+    int? CustomPower = null,
+    string? CustomGenres = null,
+    string? CustomYear = null,
+    string[]? CustomInstruments = null);
+sealed record RemapResetRequest(string? Uid = null);
+sealed record UploadFileRequest(string? FileName = null, string? DataBase64 = null);
+sealed record RemapImportRequest(OpenMix.Host.CardRemap[]? Remaps = null);
+sealed record RemapSyncRequest(string? PeerUrl = null);
+sealed record RemapExportPayload(string? DeviceName = null, OpenMix.Host.CardRemap[]? Remaps = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);

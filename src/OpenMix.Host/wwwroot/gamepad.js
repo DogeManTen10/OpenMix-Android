@@ -1,9 +1,15 @@
-// OpenMix — Native PS5 DualSense & Xbox Controller Engine (WebView2 / Chromium Gamepad API)
-// Zero CPU when idle: activates only when a controller connects and pauses cleanly on disconnect.
+// OpenMix — PS5 DualSense & Xbox Controller Engine
+// Uses BOTH native Windows DualSense/DS4/XInput bridge (/api/gamepad/state on PC) AND browser Gamepad API
+// (with DirectInput DualSense/DS4 normalization & auto-detect polling) so PS5 & Xbox controllers always work over USB or Bluetooth!
 (() => {
   let rafId = 0;
-  let activeGpIdx = -1;
+  let activeGpIdx = -1; // >=0 for browser Gamepad API, -2 for native Windows HID/XInput bridge
+  let nativePad = null; // latest snapshot from /api/gamepad/state
+  let nativePollBusy = false;
+  let lastNativeFetchAt = 0;
+  let nativeAvailable = true;
   let kind = 'xbox'; // 'ps' | 'xbox'
+  let padLabel = 'Xbox Controller';
   let slot = 0;
   let gridIdx = 0;
   let helpOpen = false;
@@ -22,8 +28,18 @@
   }
   function rumblePulse(strong, durationMs, weak) {
     const mode = getRumbleMode();
-    if (mode === 'off' || activeGpIdx < 0) return;
+    if (mode === 'off' || activeGpIdx === -1) return;
     const scale = mode === 'light' ? 0.45 : 1.0;
+    const sMag = Math.max(0, Math.min(1, (strong || 0) * scale));
+    const wMag = Math.max(0, Math.min(1, (weak != null ? weak : (strong || 0) * 0.65) * scale));
+    const dur = Math.max(25, Math.min(280, durationMs || 70));
+
+    // Native Windows HID DualSense / XInput rumble
+    if (activeGpIdx === -2) {
+      postJson('/api/gamepad/rumble', { strong: sMag, weak: wMag, durationMs: dur }).catch(() => {});
+      return;
+    }
+
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = pads[activeGpIdx];
     const act = gp && (gp.vibrationActuator || (gp.hapticActuators && gp.hapticActuators[0]));
@@ -32,12 +48,12 @@
       if (typeof act.playEffect === 'function') {
         act.playEffect('dual-rumble', {
           startDelay: 0,
-          duration: Math.max(25, Math.min(280, durationMs || 70)),
-          strongMagnitude: Math.max(0, Math.min(1, (strong || 0) * scale)),
-          weakMagnitude: Math.max(0, Math.min(1, (weak != null ? weak : (strong || 0) * 0.65) * scale)),
+          duration: dur,
+          strongMagnitude: sMag,
+          weakMagnitude: wMag,
         }).catch(() => {});
       } else if (typeof act.pulse === 'function') {
-        act.pulse(Math.max(0, Math.min(1, (strong || 0) * scale)), durationMs || 70);
+        act.pulse(sMag, dur);
       }
     } catch {}
   }
@@ -52,6 +68,52 @@
     const s = String(id || '').toLowerCase();
     if (s.includes('dualsense') || s.includes('dualshock') || s.includes('playstation') || s.includes('054c') || s.includes('wireless controller')) return 'ps';
     return 'xbox';
+  }
+
+  // Normalize non-standard DirectInput DualSense / DualShock 4 browser mappings to standard W3C button & axis order
+  function readBrowserGamepad(gp) {
+    const rawBtns = gp.buttons || [];
+    const rawAxes = gp.axes || [];
+    const isPs = detectKind(gp.id) === 'ps';
+    const nonStdPs = isPs && gp.mapping !== 'standard' && rawBtns.length >= 10;
+
+    if (!nonStdPs) {
+      const btns = new Array(16).fill(false);
+      for (let i = 0; i < Math.min(16, rawBtns.length); i++)
+        btns[i] = !!(rawBtns[i] && (rawBtns[i].pressed || rawBtns[i].value > 0.55));
+      const lt = rawBtns[6] ? rawBtns[6].value : 0;
+      const rt = rawBtns[7] ? rawBtns[7].value : 0;
+      return {
+        kind: isPs ? 'ps' : 'xbox',
+        name: isPs ? 'PS5 DualSense' : 'Xbox Controller',
+        buttons: btns,
+        triggers: [lt, rt],
+        axes: [rawAxes[0] || 0, rawAxes[1] || 0, rawAxes[2] || 0, rawAxes[3] || 0],
+      };
+    }
+
+    // Raw DirectInput Sony mapping on Windows: 0=Square, 1=Cross, 2=Circle, 3=Triangle, 4=L1, 5=R1, 6=L2, 7=R2, 8=Create, 9=Options, 10=L3, 11=R3
+    const bp = idx => !!(rawBtns[idx] && (rawBtns[idx].pressed || rawBtns[idx].value > 0.55));
+    const lt = rawAxes.length > 3 ? Math.max(0, (rawAxes[3] + 1) * 0.5) : (bp(6) ? 1 : 0);
+    const rt = rawAxes.length > 4 ? Math.max(0, (rawAxes[4] + 1) * 0.5) : (bp(7) ? 1 : 0);
+    // POV hat on axes[9] in Chromium DirectInput (-1=Up, -0.43=Right, +0.14=Down, +0.71=Left, >1.1=Center)
+    let dUp = bp(12), dDown = bp(13), dLeft = bp(14), dRight = bp(15);
+    if (rawAxes.length > 9) {
+      const pov = rawAxes[9];
+      if (pov <= 1.05 && pov >= -1.05) {
+        if (Math.abs(pov - (-1.0)) < 0.2 || Math.abs(pov - (-0.714)) < 0.16 || Math.abs(pov - 1.0) < 0.16) dUp = true;
+        if (Math.abs(pov - (-0.428)) < 0.18 || Math.abs(pov - (-0.714)) < 0.16 || Math.abs(pov - (-0.143)) < 0.16) dRight = true;
+        if (Math.abs(pov - 0.143) < 0.18 || Math.abs(pov - (-0.143)) < 0.16 || Math.abs(pov - 0.428) < 0.16) dDown = true;
+        if (Math.abs(pov - 0.714) < 0.18 || Math.abs(pov - 0.428) < 0.16 || Math.abs(pov - 1.0) < 0.16) dLeft = true;
+      }
+    }
+    return {
+      kind: 'ps',
+      name: 'PS5 DualSense',
+      buttons: [bp(1), bp(2), bp(0), bp(3), bp(4), bp(5), bp(6) || lt > 0.35, bp(7) || rt > 0.35, bp(8), bp(9), bp(10), bp(11), dUp, dDown, dLeft, dRight],
+      triggers: [lt, rt],
+      axes: [rawAxes[0] || 0, rawAxes[1] || 0, rawAxes[2] || 0, rawAxes[5] != null ? rawAxes[5] : (rawAxes[3] || 0)],
+    };
   }
 
   function ensureStyle() {
@@ -97,7 +159,7 @@
   function renderHud() {
     ensureStyle();
     let hud = document.getElementById('om-gp-hud');
-    if (activeGpIdx < 0) {
+    if (activeGpIdx === -1) {
       if (hud) hud.remove();
       clearFocusRings();
       return;
@@ -137,7 +199,7 @@
     const el = document.createElement('div');
     el.id = 'om-gp-help';
     el.innerHTML = `<div class="box">
-      <h3><span>🎮 ${gl.name} Controls</span><span style="font-size:11px;color:#8e98b4">PRESS ${gl.b} OR ${gl.l3} TO CLOSE</span></h3>
+      <h3><span>🎮 ${padLabel || gl.name} Controls</span><span style="font-size:11px;color:#8e98b4">PRESS ${gl.b} OR ${gl.l3} TO CLOSE</span></h3>
       <div class="grid">
         <div class="row"><b>D-Pad ◀ / ▶ · L-Stick</b><span>Select Slot 1–5 / Browse Cards</span></div>
         <div class="row"><b>D-Pad ▲ / ▼ · L-Stick</b><span>Live Slot Volume Fader</span></div>
@@ -164,7 +226,7 @@
   }
 
   function syncFocusRings() {
-    if (activeGpIdx < 0) return;
+    if (activeGpIdx === -1) return;
     const inCards = !!(window.OMDigital && window.OMDigital.isOpen());
     if (inCards) {
       document.querySelectorAll('.gp-slot-focus').forEach(el => el.classList.remove('gp-slot-focus'));
@@ -226,14 +288,12 @@
     if (b === 10 || b === 11) { toggleHelp(); return; }
     if (inHelp) { if (b === 1 || b === 0) toggleHelp(); return; }
 
-    // DropBeat Dual-Saber Mode: Left Stick -> Red Left Saber, Right Stick -> Blue Right Saber; Options(9) exits!
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) {
       if (b === 9 || b === 8 || b === 1) { window.OMDropBeat.close(); return; }
       if (b === 3) { document.getElementById('db-mix')?.click(); return; }
       return;
     }
 
-    // 3D Vinyl Crate Browser controls
     if (window.OMVinylCrate && window.OMVinylCrate.isOpen()) {
       if (b === 1) { window.OMVinylCrate.close(); return; }
       if (b === 14) { window.OMVinylCrate.step(-1); rumblePulse(0.2, 35, 0.35); return; }
@@ -242,9 +302,7 @@
       return;
     }
 
-    // Create / View (btn 8) -> Live Audio Recorder toggle
     if (b === 8) { window.OMRecord?.toggle(); return; }
-    // Options / Menu (btn 9) -> Pause menu toggle
     if (b === 9) {
       const pauseBtn = document.querySelector('[data-a="menu"], [data-a="resume"]');
       if (pauseBtn) pauseBtn.click();
@@ -304,31 +362,59 @@
     }
   }
 
-  function poll() {
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    const gp = (activeGpIdx >= 0 && pads[activeGpIdx]) ? pads[activeGpIdx] : [...pads].find(Boolean);
-    if (!gp) {
-      activeGpIdx = -1;
-      rafId = 0;
-      if (lastFx) { lastFx = ''; postJson('/api/studio', { action: 'fxpad', fx: '' }); }
-      renderHud();
-      return;
-    }
-    activeGpIdx = gp.index;
+  function fetchNativeState(force) {
+    if (!nativeAvailable || nativePollBusy) return;
     const now = performance.now();
+    const interval = activeGpIdx === -2 ? 16 : 900;
+    if (!force && now - lastNativeFetchAt < interval) return;
+    lastNativeFetchAt = now;
+    nativePollBusy = true;
+    fetch('/api/gamepad/state')
+      .then(r => {
+        if (r.status === 404) { nativeAvailable = false; return null; }
+        return r.ok ? r.json() : null;
+      })
+      .then(d => {
+        if (!d) return;
+        const wasConnected = activeGpIdx === -2;
+        if (d.connected) {
+          nativePad = d;
+          if (!wasConnected) {
+            activeGpIdx = -2;
+            kind = d.kind === 'ps' ? 'ps' : 'xbox';
+            padLabel = d.name || g().name;
+            toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
+            renderHud();
+            syncFocusRings();
+            if (!rafId) rafId = requestAnimationFrame(poll);
+          } else {
+            kind = d.kind === 'ps' ? 'ps' : 'xbox';
+            padLabel = d.name || g().name;
+          }
+        } else if (wasConnected) {
+          nativePad = null;
+          activeGpIdx = -1;
+          if (lastFx) { lastFx = ''; postJson('/api/studio', { action: 'fxpad', fx: '' }); }
+          renderHud();
+          toast('CONTROLLER DISCONNECTED');
+        }
+      })
+      .catch(() => {})
+      .finally(() => { nativePollBusy = false; });
+  }
 
-    // Edge-triggered button checks
-    const btns = gp.buttons || [];
+  function processPadSnapshot(snap) {
+    const now = performance.now();
+    const btns = snap.buttons || [];
     for (let i = 0; i < Math.min(16, btns.length); i++) {
-      if (i === 6 || i === 7) continue; // Analog triggers handled below
-      const down = !!(btns[i] && (btns[i].pressed || btns[i].value > 0.55));
+      if (i === 6 || i === 7) continue;
+      const down = !!btns[i];
       if (down && !prevBtn[i]) handleButtonPress(i);
       prevBtn[i] = down;
     }
 
-    // Momentary DSP FX on L2 (btn 6) & R2 (btn 7) + DualSense/Xbox tactile trigger rumble texture
-    const lt = btns[6] ? btns[6].value : 0;
-    const rt = btns[7] ? btns[7].value : 0;
+    const lt = (snap.triggers && snap.triggers[0]) || 0;
+    const rt = (snap.triggers && snap.triggers[1]) || 0;
     const wantFx = (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
     if (wantFx !== lastFx) {
       lastFx = wantFx;
@@ -336,7 +422,7 @@
       if (wantFx) rumblePulse(0.32, 65, 0.55);
       renderHud();
     }
-    // Live Beat-Synced Audio Haptic Rumble (Kick/Bass transients + subtle FX texture while holding triggers)
+
     if (getRumbleMode() !== 'off') {
       const vu = window.__neoAudio && window.__neoAudio.shown;
       if (vu && vu.length >= 5) {
@@ -354,17 +440,15 @@
       }
     }
 
-    // Dual-Stick Beat Saber control when DropBeat Saber is active!
+    const axes = snap.axes || [0, 0, 0, 0];
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) {
-      window.OMDropBeat.setSaberStick?.('left', gp.axes[0] || 0, gp.axes[1] || 0);
-      if (gp.axes.length >= 4) window.OMDropBeat.setSaberStick?.('right', gp.axes[2] || 0, gp.axes[3] || 0);
+      window.OMDropBeat.setSaberStick?.('left', axes[0] || 0, axes[1] || 0);
+      window.OMDropBeat.setSaberStick?.('right', axes[2] || 0, axes[3] || 0);
       renderHud();
-      rafId = requestAnimationFrame(poll);
       return;
     }
 
-    // Left stick navigation / volume fader
-    const lx = gp.axes[0] || 0, ly = gp.axes[1] || 0;
+    const lx = axes[0] || 0, ly = axes[1] || 0;
     const inCards = !!(window.OMDigital && window.OMDigital.isOpen());
     const inSs = !!(window.OMScreensaver && window.OMScreensaver.isOpen());
     if (Math.abs(lx) > 0.55 && now - lastNavAt > 190) {
@@ -379,9 +463,8 @@
       else if (!inSs) stepSlotVolume(ly < 0 ? 1 : -1);
     }
 
-    // Right stick BPM (Y) & Key (X) nudge when not in Cards drawer
-    if (!inCards && gp.axes.length >= 4) {
-      const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+    if (!inCards) {
+      const rx = axes[2] || 0, ry = axes[3] || 0;
       if (Math.abs(ry) > 0.65 && now - lastRStickAt > 260) {
         lastRStickAt = now;
         const delta = ry < 0 ? 2 : -2;
@@ -397,17 +480,55 @@
 
     renderHud();
     syncFocusRings();
+  }
+
+  function poll() {
+    // 1) Native Windows HID DualSense / XInput bridge takes priority on PC
+    if (activeGpIdx === -2) {
+      fetchNativeState(false);
+      if (nativePad && nativePad.connected) {
+        processPadSnapshot(nativePad);
+        rafId = requestAnimationFrame(poll);
+        return;
+      }
+      activeGpIdx = -1;
+      rafId = 0;
+      renderHud();
+      return;
+    }
+
+    // 2) Browser Gamepad API (Android / fallback)
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    const gp = (activeGpIdx >= 0 && pads[activeGpIdx]) ? pads[activeGpIdx] : [...pads].find(Boolean);
+    if (!gp) {
+      activeGpIdx = -1;
+      rafId = 0;
+      if (lastFx) { lastFx = ''; postJson('/api/studio', { action: 'fxpad', fx: '' }); }
+      renderHud();
+      return;
+    }
+    activeGpIdx = gp.index;
+    const snap = readBrowserGamepad(gp);
+    kind = snap.kind;
+    padLabel = snap.name;
+    processPadSnapshot(snap);
     rafId = requestAnimationFrame(poll);
   }
 
-  function startIfConnected() {
+  function scanForControllers() {
+    if (activeGpIdx === -2) return;
+    // Check native PC bridge first (works for PS5 DualSense USB & Bluetooth even if WebView2 ignores it!)
+    fetchNativeState(false);
+    if (activeGpIdx === -2) return;
+    // Also check Browser Gamepad API (Android + fallback)
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const gp = [...pads].find(Boolean);
     if (!gp) return;
     activeGpIdx = gp.index;
     kind = detectKind(gp.id);
+    padLabel = g().name;
     if (!rafId) {
-      toast(`🎮 ${g().name.toUpperCase()} CONNECTED`);
+      toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
       renderHud();
       syncFocusRings();
       rafId = requestAnimationFrame(poll);
@@ -415,20 +536,24 @@
   }
 
   window.addEventListener('gamepadconnected', e => {
+    if (activeGpIdx === -2) return; // Native HID bridge already owns the pad (prevents double inputs!)
     activeGpIdx = e.gamepad.index;
     kind = detectKind(e.gamepad.id);
-    toast(`🎮 ${g().name.toUpperCase()} CONNECTED`);
+    padLabel = g().name;
+    toast(`🎮 ${padLabel.toUpperCase()} CONNECTED`);
     renderHud();
     syncFocusRings();
     if (!rafId) rafId = requestAnimationFrame(poll);
   });
 
   window.addEventListener('gamepaddisconnected', () => {
+    if (activeGpIdx === -2) return;
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     const next = [...pads].find(Boolean);
     if (next) {
       activeGpIdx = next.index;
       kind = detectKind(next.id);
+      padLabel = g().name;
       renderHud();
     } else {
       activeGpIdx = -1;
@@ -439,7 +564,8 @@
     }
   });
 
-  // Check on boot in case controller was already plugged in before window opened
-  setTimeout(startIfConnected, 900);
-  window.OMGamepad = { isConnected: () => activeGpIdx >= 0, kind: () => kind, toggleHelp, pulse: rumblePulse };
+  // Continuous low-overhead controller scan so plugging in / waking a PS5 or Xbox pad anytime connects immediately
+  setTimeout(scanForControllers, 500);
+  setInterval(scanForControllers, 900);
+  window.OMGamepad = { isConnected: () => activeGpIdx !== -1, kind: () => kind, toggleHelp, pulse: rumblePulse };
 })();
