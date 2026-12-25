@@ -79,28 +79,32 @@
 
 ## Apps in This Suite
 
-### 1. OpenMix Android (`src/OpenMix.Android`)
+### 1. OpenMix PC (`src/OpenMix.Host`)
+Everything built for Android — ported cleanly back to a native **Windows 10/11 desktop app** (Photino WebView2 + Windows Bluetooth LE board + NAudio playback + LAN Wi-Fi phone host):
+- **Native Windows Controls** — press **`F11`** (or click **`⛶ FULLSCREEN (F11)`** in Settings) for instant native fullscreen, and switch the live Windows title-bar & taskbar icon on the fly across **10 curated app icons** right from Settings.
+- **6 Curated UI Themes (Classic DropMix Default)** — fresh installs start in **Classic DropMix**, with instant live switching to **OpenMix Neo**, **Material 3 Expressive**, **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**.
+- **7 Game Modes + Classic DropMix Mode** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown**, or flip **Classic DropMix Mode** in Settings to keep only the original 4 DropMix modes.
+- **440 Digital Cards + Live Freestyle Studio** — toggle **Digital Cards** in Settings to place any card in the game without a physical board, complete with live-updating Key (Major/Minor) & BPM controls, momentary DSP FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`), audio-reactive card hop, and vocal/bass EQ.
+- **Collection Wild Card Stem Console & Transitions** — inspect any Wild card to view its exact 4 instruments (`Lead`, `Loop`, `Beat`, `Bass`) with background pre-warming for fast solo playback, plus a **`⚡ WILD TRANSITION`** button to play its authentic DropMix transition stinger.
+- **Audio-Reactive Visualizer Screensaver** — theme-matched desktop visualizer (`Gallery Showcase`, `Spectrum Stage`, `Immersive Pulse`) with configurable idle auto-launch (`OFF` / `30s` / `60s` / `90s` / `3m`).
+- **Wi-Fi Phone Multiplayer Host** — friends on the same LAN join from any browser or phone with a scannable Join QR code.
+
+### 2. OpenMix Android (`src/OpenMix.Android`)
 A full standalone DropMix player for Android phones, tablets, and foldables:
 - **Physical DropMix Board via Bluetooth LE** — fast NFC card reads, synced LED lighting, Wild card breakdown transitions, and live board battery monitoring.
 - **Android 16/17 Live Update Status-Bar Chip** — displays real-time board battery level with color-coded progress segments.
-- **Foldable & Flex Mode Support** — automatically adapts when folded halfway into a tabletop DJ deck with 4 live momentary DSP FX pads (`FILTER`, `CRUSH`, `ECHO`, `WAH`) and hinge-snap haptics.
-- **7 Game Modes** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown**.
+- **Foldable & Flex Mode Support** — automatically adapts between folded cover screen, unfolded inner display, and half-folded tabletop DJ deck (with 4 live momentary DSP FX pads and hinge-snap haptics).
+- **7 Game Modes + Classic DropMix Mode** — Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown** (or classic 4-mode view).
 - **Duplicate NFC Card Remapper (Custom Cards) & Custom Wild Cards** — bind any duplicate physical card to custom `.ogg`/`.wav` stems, custom transitions, custom cover art, and full metadata (with 1-tap reset).
-- **Digital Cards** — Enable the setting and unlock a whole digital library of every card in the game 
-- **Collection + On-Device GPU AI Upscaler** — tap any card to preview its audio; hold to expand full-screen with real-time WebGL2 **Anime4K** `2× / 4× / 8×` restoration & sharpening.
-- **Wi-Fi Web Remote** — friends on the same Wi-Fi join at `http://<phone-ip>:5050` with a scrollable all-30-packs Freestyle browser and full multiplayer controls.
+- **440 Digital Cards** — enable in Settings to unlock a full theme-styled digital card drawer for every card in the game.
+- **Collection, Wild Stem Mixer & Full-Screen Card Art Gestures** — swipe left/right between cards, tap any card to preview (auto-pausing Freestyle audio and stopping cleanly if you leave the app), solo any individual Wild instrument (`Lead`, `Loop`, `Beat`, `Bass`) or trigger **`⚡ WILD TRANSITION`** stingers:
+  - **Unfolded:** Single-tap card art (or any Wild stem/transition) to play audio and hide all UI in edge-to-edge immersive mode; **double-tap card art** for pure **silent full-screen art viewing** (no audio); tap anywhere to bring UI back.
+  - **Folded:** Clean pill-free card art view with tap-to-play and Wild stem solo buttons.
+- **All-Theme Audio-Reactive Visualizer Screensaver** — `Gallery Showcase`, `Spectrum Stage`, `Immersive Pulse`, plus an **Unfolded-exclusive `Edge-to-Edge Art`** mode that cycles through all 440 game cards every 60 seconds.
 - **Seamless Phone ↔ Google TV Audio Handoff** — when Google TV connects in Companion Mode, a 1-tap **`📺 TV AUDIO` / `📱 PHONE AUDIO`** pill appears right on the Freestyle top bar, menus, and Settings to hand off audio mid-song on the exact same beat (automatically playing the official OG card on TV if a custom physical card is on the board).
-- **Personalization & 6 Curated UI Themes** — Starts in **Classic DropMix** by default, with 5 additional switchable UI themes (**OpenMix Neo**, **Material 3 Expressive** with live Material You wallpaper colors, **HyperDeck OS** full layout overhaul, **Solar Flare**, and **Vaporwave 1984**), 10 curated app icons, audio-reactive visualizer screensaver (with Unfolded-exclusive **Edge-to-Edge Art** mode), Wild card 4-channel solo stem mixer (`Lead`, `Loop`, `Beat`, `Bass`), adjustable Freestyle card box sizing, and direct mix export to your phone's `Downloads` folder.
-- **Classic DropMix Mode** — toggle in PC, Mobile, or Google TV **Settings** to hide extra modes and keep only the original 4 DropMix modes (**Freestyle**, **Puzzle**, **Party**, and **Clash**).
+- **Personalization** — **6 curated UI themes** (starting on **Classic DropMix** by default, including live Android 12+ Material You wallpaper colors in **Material 3 Expressive**), **10 switchable launcher icons**, adjustable Freestyle card box sizing, audio-reactive card hop, and direct mix export to your phone's `Downloads` folder.
 
-### 4. OpenMix PC (`src/OpenMix.Host`)
-Everything built for Android — ported cleanly back to a native **Windows 10/11 desktop app** (Photino WebView2 + Windows Bluetooth LE board + NAudio playback + LAN Wi-Fi phone host):
-- **All 6 UI Themes & Classic DropMix Default** — launches in **Classic DropMix** on fresh installs, with live switching to **OpenMix Neo**, **Material 3 Expressive**, **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**.
-- **Native Windows Controls** — press **`F11`** (or click **Fullscreen** in Settings) for instant native fullscreen, and change the live Windows title-bar & taskbar icon on the fly across **10 curated icons** right from Settings.
-- **4-Channel Wild Card Solo Stem Console** — inspect any Wild card in the Collection to view its exact 4 instruments (`Lead`, `Loop`, `Beat`, `Bass`) with instant background pre-warming and 1-click isolated single-stem playback.
-- **Audio-Reactive Visualizer Screensaver & 440 Digital Cards** — full desktop visualizer (`Gallery Showcase`, `Spectrum Stage`, `Immersive Pulse`), optional local HD art (`card_hd/` for Collection zoom & Visualizer, `hd_icons/` for crisp 512×512 Collection pack icons), live Freestyle Studio FX pads & key/tempo controls, and seamless Wi-Fi browser multiplayer.
-
-### 2. OpenMix Wear (`src/OpenMix.Wear`)
+### 3. OpenMix Wear (`src/OpenMix.Wear`)
 A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 / 4 / 5 / 6 watches (`armeabi-v7a` + `arm64-v8a`):
 - **Google TV & Phone Auto-Discovery** — finds both your **OpenMix Google TV** and **OpenMix Phone** automatically over Wi-Fi (directed-subnet UDP `:5051` + fast `/24` LAN `:5050` sweep) with a 1-tap **`📺 Switch TV / Phone`** picker in the Quick DJ Menu.
 - **Pure Always-On Card Display** with live volume-gauge bezel rings and tempo-synced breathing.
@@ -120,7 +124,7 @@ A 100% native, pure gesture-controlled circular AMOLED companion for Wear OS 3 /
 | **Shake Wrist** | Trigger a DropMix transition |
 | **Long Press** | Quick DJ Menu (Crown BPM Dial, Mixes & Collection, Reset All `0 dB`, Surprise Mix, Pause, settings) |
 
-### 3. OpenMix Google TV (`src/OpenMix.TV`)
+### 4. OpenMix Google TV (`src/OpenMix.TV`)
 A hybrid **Standalone + Seamless Phone Companion** living-room TV app for Google TV & Android TV (`armeabi-v7a` + `arm64-v8a`, Leanback banner included):
 - **Hybrid Standalone + Beat-Locked Companion Mode** — runs **Standalone** on your TV (Bluetooth LE DropMix board, 48 kHz HDMI audio, Wi-Fi Web Remote host, Wear OS watch auto-discovery) OR links with **OpenMix Android** over Wi-Fi with pre-warmed, beat-locked **seamless Phone ↔ TV audio handoff** (and automatic OG-card fallback for custom physical cards).
 - **Subwoofer Bass Heaviness DSP (`0` to `+12 dB`)** — real-time 78 Hz tactile low-shelf + gentle 210 Hz anti-mud dip + headroom guard in TV **Settings** so under-seat subwoofers hit deep without muddying vocals or melody.
@@ -130,9 +134,33 @@ A hybrid **Standalone + Seamless Phone Companion** living-room TV app for Google
 
 ---
 
+## 6 Curated UI Themes (PC & Android)
+
+Switch anytime in **Settings → UI Style**:
+
+| Theme | Style | Highlights |
+|---|---|---|
+| **Classic DropMix** *(Default)* | Original | Authentic matte black dot-grid, sharp DropMix cards, and classic trapezoid VU meters |
+| **OpenMix Neo** | Cyber-Club | 360° polar audio-reactive halo, neon vinyl rings, and beveled club monoliths |
+| **Material 3 Expressive** | Android M3 | Live Android 12+ Material You wallpaper palette, M3 shapes, spring physics, squiggly sliders, and tonal audio-reactive wave backdrop |
+| **HyperDeck OS** | Full Overhaul | Crimson Titanium studio layout with bottom-docked navigation, flipped menus, staggered V-wing Freestyle decks, and DAW-strip Digital Cards |
+| **Solar Flare** | Eclipse | Volcanic obsidian glass, live total solar eclipse corona, and blazing plasma flares |
+| **Vaporwave 1984** | Retro | Miami chrome twilight, wireframe mountains, and hot-pink/cyan outrun highway grid |
+
+---
+
+## Optional Local HD Card Art & Pack Icons
+
+OpenMix keeps browsing fast at 120 fps using standard `384×384` thumbnails (`cardassets/card_thumb/`), while automatically upgrading artwork when you place your own locally upscaled assets (e.g., via [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) or [Upscayl](https://upscayl.org/)) into these optional local folders:
+
+- **`cardassets/card_hd/`** (`.webp` / `.jpg` / `.png`) — Automatically served **only** in **Collection Full-Screen Art** and the **Visualizer Screensaver** (`?q=hd`), keeping Freestyle, Mixes, and 440-card scrolling grids instant.
+- **`assets_raw/hd_icons/`** (`.png`) — Automatically prioritized for crisp `512×512` Collection playlist pack icons on both PC and Android.
+
+---
+
 ## Building From Source
 
-Requires **.NET 9 SDK** with the `android` workload (`dotnet workload install android`).
+Requires **.NET 9 SDK** (plus `dotnet workload install android` for Android, Wear OS, and Google TV builds).
 
 ```powershell
 # Build & Publish OpenMix PC (Windows 10/11 self-contained desktop app)
@@ -169,8 +197,8 @@ adb -s <TV_IP>:5555 install --no-incremental -r src/OpenMix.TV/bin/Debug/net9.0-
 
 ## Credits & License
 
-- **Original Windows OpenMix** by **[unisasquatch](https://github.com/unisasquatch/OpenMix)** — Huge credit and thanks to `unisasquatch` for building the core DropMix Bluetooth LE board protocol (`OpenMix.Board`), card database (`OpenMix.Cards`), audio mixing engine (`OpenMix.Audio`), game modes (`OpenMix.Game`), and asset importer (`OpenMix.Importer`) that made this Android & Wear OS suite possible!
-- **Android, Foldable, Web Remote & Wear OS Suite** by **DogeManTen**.
+- **Original Windows OpenMix** by **[unisasquatch](https://github.com/unisasquatch/OpenMix)** — Huge credit and thanks to `unisasquatch` for building the core DropMix Bluetooth LE board protocol (`OpenMix.Board`), card database (`OpenMix.Cards`), audio mixing engine (`OpenMix.Audio`), game modes (`OpenMix.Game`), and asset importer (`OpenMix.Importer`) that made this suite possible!
+- **Windows PC UI Port, Android, Foldable, Google TV, Web Remote & Wear OS Suite** by **DogeManTen**.
 - **On-device Collection Art Upscaling** powered by MIT-licensed [Anime4K](https://github.com/bloc97/Anime4K) WebGL2 shaders.
 - See [`docs/BOARD.md`](docs/BOARD.md), [`docs/PROVENANCE.md`](docs/PROVENANCE.md), and [`THIRD_PARTY.md`](THIRD_PARTY.md) for technical documentation and third-party notices.
 - Licensed under **GNU General Public License v3.0** — see [`LICENSE`](LICENSE).
