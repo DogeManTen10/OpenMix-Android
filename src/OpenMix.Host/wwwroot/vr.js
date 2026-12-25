@@ -855,21 +855,46 @@ async function initXrButton() {
     xrNote.textContent = 'SteamVR / OpenXR Headset Ready! Put on your PSVR2 and click Enter VR.';
   }
   enterBtn.onclick = async () => {
+    if (xrSession) {
+      try { await xrSession.end(); } catch {}
+      return;
+    }
+    enterBtn.disabled = true;
+    xrNote.textContent = 'Starting SteamVR / OpenXR session…';
     try {
-      const sess = await navigator.xr.requestSession('immersive-vr', {
-        optionalFeatures: ['local-floor', 'bounded-floor', 'hand-tracking'],
-      });
+      const gl = renderer.getContext();
+      if (gl && typeof gl.makeXRCompatible === 'function') {
+        await gl.makeXRCompatible();
+      }
+      let sess = null;
+      try {
+        renderer.xr.setReferenceSpaceType('local-floor');
+        sess = await navigator.xr.requestSession('immersive-vr', {
+          optionalFeatures: ['local-floor'],
+        });
+      } catch (e1) {
+        renderer.xr.setReferenceSpaceType('local');
+        sess = await navigator.xr.requestSession('immersive-vr');
+      }
       xrSession = sess;
-      document.body.classList.add('in-xr');
       sess.addEventListener('end', () => {
         xrSession = null;
         document.body.classList.remove('in-xr');
+        enterBtn.disabled = false;
+        enterBtn.textContent = '🥽 ENTER VR (STEAMVR / PSVR2)';
+        xrNote.textContent = 'VR session ended — click Enter VR anytime to jump back in.';
         postApi('/api/discord/activity', { label: '' }).catch(() => {});
       });
       await renderer.xr.setSession(sess);
+      document.body.classList.add('in-xr');
+      enterBtn.disabled = false;
+      enterBtn.textContent = '✕ EXIT VR SESSION';
+      xrNote.textContent = '🥽 LIVE IN VR HEADSET! Put on your PSVR2 — desktop preview pauses while streaming 90/120 Hz to headset.';
       postApi('/api/discord/activity', { label: vrMode === 'saber' ? 'OpenMix VR · DropBeat Saber' : 'OpenMix VR · Freestyle' }).catch(() => {});
     } catch (e) {
-      xrNote.textContent = 'Could not start VR session: ' + (e && e.message ? e.message : e);
+      enterBtn.disabled = false;
+      xrNote.textContent = 'VR start failed: ' + (e && e.message ? e.message : String(e));
+      console.error('WebXR start failed:', e);
     }
   };
 }
@@ -890,10 +915,13 @@ function distPointToSeg(p, a, b) {
   return p.distanceTo(tmpV2.copy(a).addScaledVector(ab, t));
 }
 
-renderer.setAnimationLoop(nowMs => {
-  const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastTime) * 0.001));
-  lastTime = nowMs;
-  const tSec = nowMs * 0.001;
+renderer.setAnimationLoop((nowMs, xrFrame) => {
+  try {
+  const safeNow = (typeof nowMs === 'number' && Number.isFinite(nowMs)) ? nowMs : performance.now();
+  const rawDt = (safeNow - lastTime) * 0.001;
+  const dt = (Number.isFinite(rawDt) && rawDt > 0 && rawDt < 0.25) ? Math.min(0.05, rawDt) : (1 / 90);
+  lastTime = safeNow;
+  const tSec = safeNow * 0.001;
   dmBtnCd = Math.max(0, dmBtnCd - dt);
 
   // Smooth real 5-stem VU meters
@@ -1161,6 +1189,9 @@ renderer.setAnimationLoop(nowMs => {
   }
 
   renderer.render(scene, camera);
+  } catch (err) {
+    console.error('OpenMix VR frame error:', err);
+  }
 });
 
 window.addEventListener('resize', () => {

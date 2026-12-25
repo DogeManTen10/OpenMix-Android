@@ -23,7 +23,8 @@
   #enter-vr:disabled { opacity: .55; cursor: default; transform: none; }
   #xr-note { font: 700 12px/1.4 inherit; letter-spacing: .08em; color: #9eb0d4; text-align: center; background: rgba(6,8,16,.76); padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,.14); }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; font: 700 11.5px/1.3 inherit; letter-spacing: .1em; color: #8c99bc; }
-  body.in-xr #vr-hud { display: none; }
+  body.in-xr #vr-hud .top, body.in-xr #vr-hud .foot { opacity: .45; }
+  body.in-xr #enter-vr { background: #FF1744; border-color: #fff; }
 </style>
 <script>
   // Capture OpenMix host token from URL hash (#t=...) for authenticated API calls
@@ -65,6 +66,6 @@
     <span>BEAT SABER: LEFT HAND = RED SABER · RIGHT HAND = BLUE SABER · SLICE MIX-GENERATED BLOCKS!</span>
   </div>
 </div>
-<script type="module" src="/vr.js?v=1"></script>
+<script type="module" src="/vr.js?v=2"></script>
 </body>
 </html>
