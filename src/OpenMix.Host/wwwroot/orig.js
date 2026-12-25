@@ -5650,81 +5650,74 @@
     rmTimer = setInterval(() => { if (rmOpen) fetchRemaps(); }, 1200);
   }
 
-  // ---- Mobile-only Pro Wireless PC DJ Console (only surfaced in Settings when BOTH OpenMix PC & Mobile are online) ----
-  let pcRemoteWatch = null, pcRemoteVuTimer = null, pcRemoteState = null, pcRemoteRec = null;
-  let pcRemoteFxActive = '', pcRemotePickSlot = -1, pcRemotePickType = 'ALL', pcRemotePickSearch = '';
-  let pcRemoteDrag = null;
+  // ---- Mobile-only Clean PC Remote (only surfaced in Settings when BOTH OpenMix PC & Mobile are online) ----
+  let pcRemoteWatch = null, pcRemoteVuTimer = null, pcRemoteState = null;
+  let pcRemoteSelSlot = -1, pcRemotePickSlot = -1, pcRemotePickType = 'ALL', pcRemotePickSearch = '';
+  let pcRemoteSliderBusy = false;
 
   function ensurePcRemoteStyle() {
     if (document.getElementById('om-pcr-style')) return;
     const st = document.createElement('style');
     st.id = 'om-pcr-style';
     st.textContent = `
-      #pc-remote-layer{position:fixed;inset:0;z-index:9650;background:radial-gradient(ellipse at 50% 0%,#12162a 0%,#05060b 70%);display:flex;flex-direction:column;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none}
-      .pcr-hd{display:flex;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 10px;background:rgba(9,11,20,.92);border-bottom:1.5px solid rgba(0,229,255,.28);flex:none}
-      .pcr-led{width:9px;height:9px;border-radius:50%;background:#39FF9E;box-shadow:0 0 12px #39FF9E;flex:none}
+      #pc-remote-layer{position:fixed;inset:0;z-index:9650;background-color:#05060b;
+        background-image:radial-gradient(circle,#1a1b24 24%,transparent 28%);background-size:22px 22px;
+        display:flex;flex-direction:column;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none}
+      .pcr-hd{display:flex;align-items:center;gap:10px;padding:max(12px,env(safe-area-inset-top)) 14px 12px;background:rgba(7,8,14,.92);border-bottom:1px solid rgba(255,255,255,.12);flex:none}
+      .pcr-led{width:9px;height:9px;border-radius:50%;background:#39FF9E;box-shadow:0 0 10px #39FF9E;flex:none}
       .pcr-title{flex:1;min-width:0}
-      .pcr-title b{display:block;font-size:13px;font-weight:900;letter-spacing:.13em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pcr-title small{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;color:#7defff;margin-top:2px}
-      .pcr-btn{border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#eef4ff;border-radius:999px;padding:7px 11px;font:900 11px/1 inherit;letter-spacing:.09em;cursor:pointer;white-space:nowrap;flex:none;transition:transform .1s,border-color .15s,background .15s}
-      .pcr-btn:active{transform:scale(.93)}
+      .pcr-title b{display:block;font-size:14px;font-weight:900;letter-spacing:.14em}
+      .pcr-title small{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;color:#8fa6c8;margin-top:2px}
+      .pcr-btn{border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#eef4ff;border-radius:999px;padding:8px 13px;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap;flex:none}
+      .pcr-btn:active{transform:scale(.94)}
       .pcr-btn.cyan{border-color:rgba(0,229,255,.55);background:rgba(0,229,255,.14);color:#dffaff}
-      .pcr-btn.rec-on{border-color:#FF2D55;background:rgba(255,45,85,.28);color:#fff;box-shadow:0 0 14px rgba(255,45,85,.55)}
 
-      .pcr-deck{flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;padding:10px 10px 8px;overflow:hidden}
-      .pcr-ch{display:flex;flex-direction:column;min-width:0;min-height:0;background:rgba(12,15,26,.88);border:1.5px solid rgba(255,255,255,.13);border-radius:16px;padding:7px;gap:6px;position:relative;overflow:hidden}
-      .pcr-ch.filled{border-color:color-mix(in srgb,var(--cc,#00E5FF) 60%,transparent);box-shadow:0 0 18px -6px color-mix(in srgb,var(--cc,#00E5FF) 55%,transparent)}
-      .pcr-vu{height:10px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;flex:none;position:relative}
-      .pcr-vu i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,var(--cc,#00E5FF),#fff);box-shadow:0 0 10px var(--cc,#00E5FF);transition:width 45ms linear}
+      .pcr-main{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:14px;max-width:960px;width:100%;margin:0 auto;box-sizing:border-box}
+      .pcr-slots{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;align-items:end}
+      .pcr-slot{display:flex;flex-direction:column;gap:6px;cursor:pointer;min-width:0}
+      .pcr-vu{height:6px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden}
+      .pcr-vu i{display:block;height:100%;width:0%;border-radius:999px;background:var(--sc,#00E5FF);box-shadow:0 0 8px var(--sc,#00E5FF);transition:width 55ms linear}
+      .pcr-box{position:relative;width:100%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#0a0b12;
+        border:2.5px solid color-mix(in srgb,var(--sc,#fff) 55%,transparent);transition:transform .14s ease,border-color .14s ease,box-shadow .14s ease}
+      .pcr-slot.sel .pcr-box{border-color:var(--sc,#fff);box-shadow:0 0 22px -2px var(--sc,#fff);transform:translateY(-4px) scale(1.03)}
+      .pcr-slot.muted .pcr-box img{opacity:.35;filter:grayscale(.7)}
+      .pcr-box img{width:100%;height:100%;object-fit:cover;display:block}
+      .pcr-box .emp{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;font-weight:900;color:rgba(255,255,255,.26)}
+      .pcr-box .mtag{position:absolute;inset:auto 6px 6px;padding:3px 0;border-radius:999px;background:rgba(255,45,85,.88);text-align:center;font-size:9px;font-weight:900;letter-spacing:.1em}
+      .pcr-lbl{text-align:center;font-size:10.5px;font-weight:800;color:#cfd8eb;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-      .pcr-fader{flex:1;min-height:92px;position:relative;border-radius:12px;overflow:hidden;background:#070810;border:1.5px solid rgba(255,255,255,.14);touch-action:none;cursor:ns-resize}
-      .pcr-fader img.art{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.88;pointer-events:none}
-      .pcr-fader .empty{position:absolute;inset:0;display:grid;place-items:center;font-size:10px;font-weight:900;letter-spacing:.14em;color:rgba(255,255,255,.32);text-align:center;padding:6px;pointer-events:none}
-      .pcr-fader .shade{position:absolute;left:0;right:0;top:0;background:rgba(3,4,8,.74);pointer-events:none}
-      .pcr-fader .bar{position:absolute;left:0;right:0;height:4px;margin-top:-2px;background:var(--cc,#fff);box-shadow:0 0 12px 2px var(--cc,#fff);pointer-events:none}
-      .pcr-fader .vpct{position:absolute;right:5px;bottom:4px;padding:2px 6px;border-radius:999px;background:rgba(0,0,0,.78);font-size:9.5px;font-weight:900;letter-spacing:.06em;color:#fff;pointer-events:none}
-      .pcr-fader.dual{display:flex}
-      .pcr-fader .dh{position:relative;flex:1;height:100%;z-index:2;pointer-events:none}
-      .pcr-fader .dh:first-child{border-right:1.5px solid rgba(255,255,255,.35)}
-      .pcr-fader .dh .dlbl{position:absolute;left:50%;bottom:4px;transform:translateX(-50%);padding:2px 5px;border-radius:999px;background:rgba(0,0,0,.82);border:1px solid var(--vc,#fff);font-size:8.5px;font-weight:900;letter-spacing:.08em;color:#fff;white-space:nowrap}
+      /* Single clean control strip for whichever card you tapped */
+      .pcr-panel{background:rgba(12,14,24,.92);border:1.5px solid rgba(255,255,255,.15);border-radius:18px;padding:13px 16px;min-height:76px;display:flex;flex-direction:column;justify-content:center;gap:10px}
+      .pcr-hint{text-align:center;font-size:12.5px;font-weight:700;letter-spacing:.08em;color:#7e8aa6}
+      .pcr-phead{display:flex;align-items:center;gap:10px}
+      .pcr-phead .info{flex:1;min-width:0}
+      .pcr-phead b{display:block;font-size:14px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pcr-phead span{display:block;font-size:11.5px;color:#8e9ab8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pcr-pacts{display:flex;gap:6px;flex:none}
+      .pcr-pacts button{border:1.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#fff;border-radius:999px;padding:7px 12px;font:900 10.5px/1 inherit;letter-spacing:.09em;cursor:pointer}
+      .pcr-pacts button:active{transform:scale(.93)}
+      .pcr-pacts button.on{background:#FF2D55;border-color:#FF2D55}
+      .pcr-sliders{display:flex;gap:14px;align-items:center}
+      .pcr-slrow{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+      .pcr-slrow label{font-size:10.5px;font-weight:900;letter-spacing:.1em;color:var(--vc,#9fb4d8);white-space:nowrap}
+      .pcr-slrow input[type=range]{flex:1;min-width:0;accent-color:var(--vc,#00E5FF);height:6px;cursor:pointer}
 
-      .pcr-meta{flex:none;text-align:center;min-height:26px}
-      .pcr-meta .nm{font-size:10.5px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff}
-      .pcr-meta .ar{font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#8e9ab8}
-      .pcr-acts{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;flex:none}
-      .pcr-ab{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#d7e0f5;border-radius:8px;padding:6px 0;font:900 10px/1 inherit;cursor:pointer;text-align:center}
-      .pcr-ab:active{transform:scale(.9)}
-      .pcr-ab.on{background:#FF2D55;border-color:#FF2D55;color:#fff}
-      .pcr-ab.add{border-color:rgba(0,229,255,.45);color:#7defff}
+      /* Clean 4-pill bottom dock */
+      .pcr-dock{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px max(16px,env(safe-area-inset-bottom));background:rgba(7,8,14,.94);border-top:1px solid rgba(255,255,255,.12)}
+      .pcr-pill{border:1.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;border-radius:999px;padding:13px 18px;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer;white-space:nowrap;transition:transform .1s}
+      .pcr-pill:active{transform:scale(.94)}
+      .pcr-pill.pri{border-color:#00E5FF;background:rgba(0,229,255,.18);color:#e4fcff;flex:1;max-width:210px}
+      .pcr-pill.dm{border:2px solid transparent;background:linear-gradient(#121524,#0a0c16) padding-box,linear-gradient(125deg,#FFF100,#EB0C6D,#00BFF3,#50B048) border-box;flex:1;max-width:200px}
+      .pcr-pill.mut{border-color:#FF2D55;background:rgba(255,45,85,.28)}
 
-      .pcr-perf{flex:none;display:grid;grid-template-columns:1.15fr .85fr 1.15fr;gap:10px;padding:8px 10px max(12px,env(safe-area-inset-bottom));background:rgba(8,10,18,.95);border-top:1.5px solid rgba(255,255,255,.12);align-items:center}
-      .pcr-fxgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px;touch-action:none}
-      .pcr-fx{border:1.5px solid color-mix(in srgb,var(--fc,#00E5FF) 55%,transparent);background:color-mix(in srgb,var(--fc,#00E5FF) 12%,#0d101c);color:#fff;border-radius:12px;padding:12px 6px;font:900 11px/1 inherit;letter-spacing:.12em;text-align:center;cursor:pointer;transition:transform .08s,box-shadow .12s,background .12s}
-      .pcr-fx.on{background:var(--fc,#00E5FF);color:#04060c;transform:scale(.96);box-shadow:0 0 22px var(--fc,#00E5FF)}
-
-      .pcr-mid{display:flex;flex-direction:column;align-items:center;gap:7px}
-      .pcr-dm{width:100%;max-width:168px;padding:14px 10px;border-radius:999px;border:2.5px solid transparent;
-        background:linear-gradient(#121524,#0a0c16) padding-box,linear-gradient(125deg,#FFF100,#EB0C6D,#00BFF3,#50B048) border-box;
-        color:#fff;font:900 13px/1 inherit;letter-spacing:.15em;cursor:pointer;box-shadow:0 0 24px rgba(0,191,243,.32)}
-      .pcr-dm:active{transform:scale(.93);box-shadow:0 0 32px rgba(235,12,109,.65)}
-      .pcr-subrow{display:flex;gap:6px;width:100%;max-width:168px}
-      .pcr-subrow button{flex:1;padding:7px 4px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.07);color:#dbe6ff;font:900 9.5px/1 inherit;letter-spacing:.08em;cursor:pointer}
-      .pcr-subrow button:active{transform:scale(.93)}
-
-      .pcr-rack{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-      .pcr-rk{border:1.5px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#eef4ff;border-radius:11px;padding:10px 6px;font:900 10.5px/1 inherit;letter-spacing:.09em;cursor:pointer;text-align:center}
-      .pcr-rk:active{transform:scale(.93)}
-      .pcr-rk.hi{border-color:rgba(0,229,255,.5);color:#7defff}
-      .pcr-rk.mut{border-color:#FF2D55;background:rgba(255,45,85,.25);color:#fff}
-
-      /* Slide-up 440-Card Dropper Sheet */
-      #pcr-sheet{position:absolute;inset:0;z-index:20;background:rgba(4,6,14,.94);display:flex;flex-direction:column;padding:max(10px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));gap:8px}
+      /* Slide-up 440-Card Picker */
+      #pcr-sheet{position:absolute;inset:0;z-index:20;background:rgba(5,6,12,.96);display:flex;flex-direction:column;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));gap:10px}
       .pcr-sh-hd{display:flex;align-items:center;gap:8px;flex:none}
-      .pcr-sh-hd input{flex:1;min-width:0;padding:9px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.24);background:#0c0f1b;color:#fff;font:700 13px/1.2 inherit;outline:none}
+      .pcr-sh-hd input{flex:1;min-width:0;padding:10px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.24);background:#0c0f1b;color:#fff;font:700 13.5px/1.2 inherit;outline:none}
       .pcr-sh-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;flex:none}
-      .pcr-sh-sl{border:1.5px solid color-mix(in srgb,var(--sc,#fff) 45%,transparent);background:rgba(16,19,34,.9);color:#dbe6ff;border-radius:11px;padding:7px 4px;font:900 10px/1.15 inherit;letter-spacing:.07em;text-align:center;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-      .pcr-sh-sl.on{background:color-mix(in srgb,var(--sc,#fff) 24%,#14182a);border-color:var(--sc,#fff);color:#fff;box-shadow:0 0 14px -2px var(--sc,#fff)}
-      .pcr-sh-sl small{display:block;font-size:8.5px;font-weight:700;opacity:.75;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .pcr-sh-sl{border:1.5px solid color-mix(in srgb,var(--sc,#fff) 45%,transparent);background:rgba(16,19,34,.9);color:#dbe6ff;border-radius:11px;padding:7px 4px;font:900 10px/1.15 inherit;letter-spacing:.07em;text-align:center;cursor:pointer;overflow:hidden}
+      .pcr-sh-sl.on{background:color-mix(in srgb,var(--sc,#fff) 24%,#14182a);border-color:var(--sc,#fff);color:#fff}
+      .pcr-sh-sl small{display:block;font-size:8.5px;font-weight:700;opacity:.72;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .pcr-sh-ty{display:flex;gap:6px;overflow-x:auto;flex:none;scrollbar-width:none;padding:2px 0}
       .pcr-sh-ty::-webkit-scrollbar{display:none}
       .pcr-sh-ty span{padding:7px 12px;border-radius:999px;border:1.5px solid var(--tc,rgba(255,255,255,.24));background:#101322;color:#dbe4f8;font:900 10.5px/1 inherit;letter-spacing:.1em;white-space:nowrap;cursor:pointer}
@@ -5739,15 +5732,10 @@
       .pcr-sc .m span{display:block;font-size:9.5px;color:#9aa6c4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 
       @media (max-width: 600px) {
-        .pcr-deck{gap:5px;padding:7px 6px 6px}
-        .pcr-ch{padding:4px;border-radius:12px}
-        .pcr-acts{grid-template-columns:1fr 1fr;gap:3px}
-        .pcr-perf{grid-template-columns:1fr;gap:7px;padding:7px 8px max(10px,env(safe-area-inset-bottom))}
-        .pcr-fxgrid{grid-template-columns:repeat(4,1fr)}
-        .pcr-mid{flex-direction:row}
-        .pcr-dm{max-width:none;flex:1.2;padding:11px 8px}
-        .pcr-subrow{max-width:none;flex:1}
-        .pcr-rack{grid-template-columns:repeat(4,1fr)}
+        .pcr-slots{gap:6px}
+        .pcr-box{border-radius:10px}
+        .pcr-dock{gap:7px;padding:10px 10px max(14px,env(safe-area-inset-bottom))}
+        .pcr-pill{padding:12px 12px;font-size:11px}
       }
     `;
     document.head.appendChild(st);
@@ -5763,9 +5751,9 @@
   function closePcRemoteModal() {
     clearInterval(pcRemoteWatch); pcRemoteWatch = null;
     clearInterval(pcRemoteVuTimer); pcRemoteVuTimer = null;
-    if (pcRemoteFxActive) { pcRemoteFxActive = ''; pcrAction('fx', { fx: '' }).catch(() => {}); }
+    pcRemoteSelSlot = -1;
     pcRemotePickSlot = -1;
-    pcRemoteDrag = null;
+    pcRemoteSliderBusy = false;
     document.getElementById('pc-remote-layer')?.remove();
     fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; window.OrigUI.render(lastState); }).catch(() => {});
   }
@@ -5787,103 +5775,80 @@
       <div class="pcr-hd">
         <span class="pcr-led"></span>
         <div class="pcr-title">
-          <b>${esc(String(pcName || 'WINDOWS PC').toUpperCase())} DJ DECK</b>
-          <small id="pcr-sub">CONNECTING TO PC…</small>
+          <b>${esc(String(pcName || 'WINDOWS PC').toUpperCase())} REMOTE</b>
+          <small id="pcr-sub">CONNECTING…</small>
         </div>
-        <button class="pcr-btn cyan" id="pcr-cards">🃏 CARDS</button>
-        <button class="pcr-btn" id="pcr-rec">● REC</button>
         <button class="pcr-btn cyan" id="pcr-sync">⇄ SYNC</button>
         <button class="pcr-btn" id="pcr-close">EXIT</button>
       </div>
-      <div class="pcr-deck" id="pcr-deck"></div>
-      <div class="pcr-perf">
-        <div class="pcr-fxgrid" id="pcr-fxgrid">
-          <div class="pcr-fx" data-fx="filter" style="--fc:#00E5FF">FILTER</div>
-          <div class="pcr-fx" data-fx="crush" style="--fc:#FF3D8B">CRUSH</div>
-          <div class="pcr-fx" data-fx="echo" style="--fc:#C64BFF">ECHO</div>
-          <div class="pcr-fx" data-fx="wah" style="--fc:#FFF100">WAH</div>
-        </div>
-        <div class="pcr-mid">
-          <button class="pcr-dm" id="pcr-dm">⚡ DROPMIX</button>
-          <div class="pcr-subrow">
-            <button id="pcr-rand">🎲 MIX</button>
-            <button id="pcr-rst">0 dB</button>
-          </div>
-        </div>
-        <div class="pcr-rack">
-          <button class="pcr-rk" id="pcr-bpm-d">BPM −</button>
-          <button class="pcr-rk" id="pcr-bpm-u">BPM +</button>
-          <button class="pcr-rk" id="pcr-key-d">KEY −</button>
-          <button class="pcr-rk" id="pcr-key-u">KEY +</button>
-          <button class="pcr-rk hi" id="pcr-mode">MAJ / MIN</button>
-          <button class="pcr-rk" id="pcr-pause">⏯ PAUSE</button>
-          <button class="pcr-rk" id="pcr-mute" style="grid-column:span 2">🔊 MASTER AUDIO</button>
-        </div>
+      <div class="pcr-main">
+        <div class="pcr-slots" id="pcr-slots-row"></div>
+        <div class="pcr-panel" id="pcr-panel"></div>
+      </div>
+      <div class="pcr-dock">
+        <button class="pcr-pill pri" id="pcr-cards">🃏 CARDS</button>
+        <button class="pcr-pill dm" id="pcr-dm">⚡ DROPMIX</button>
+        <button class="pcr-pill" id="pcr-rand">🎲</button>
+        <button class="pcr-pill" id="pcr-pause">⏯</button>
+        <button class="pcr-pill" id="pcr-mute">🔊</button>
       </div>`;
     document.body.appendChild(el);
+
+    const renderPanel = () => {
+      const panel = el.querySelector('#pcr-panel'); if (!panel || pcRemoteSliderBusy) return;
+      const slots = (pcRemoteState && pcRemoteState.slots) || [];
+      const s = pcRemoteSelSlot >= 0 ? slots[pcRemoteSelSlot] : null;
+      if (!s || !s.occupied) {
+        panel.innerHTML = `<div class="pcr-hint">Tap any card above to control volume or swap · Tap <b>🃏 CARDS</b> to drop cards on PC</div>`;
+        return;
+      }
+      const dual = s.isDualWild && Array.isArray(s.partVols);
+      const dc = DUAL_COLS[pcRemoteSelSlot] || ['#FFF100', '#00BFF3'];
+      const col = COL[s.type] || SLOT_COLS[pcRemoteSelSlot];
+      const slidersHtml = dual
+        ? `<div class="pcr-slrow" style="--vc:${dc[0]}"><label>${esc((s.partLabels && s.partLabels[0]) || 'L')}</label><input type="range" min="0" max="100" value="${Math.round((s.partVols[0] ?? 0.683) * 100)}" data-slpart="0"></div>
+           <div class="pcr-slrow" style="--vc:${dc[1]}"><label>${esc((s.partLabels && s.partLabels[1]) || 'R')}</label><input type="range" min="0" max="100" value="${Math.round((s.partVols[1] ?? 0.683) * 100)}" data-slpart="1"></div>`
+        : `<div class="pcr-slrow" style="--vc:${col}"><label>VOL</label><input type="range" min="0" max="100" value="${Math.round((s.vol ?? 0.683) * 100)}" data-slpart="all"></div>`;
+      panel.innerHTML = `
+        <div class="pcr-phead">
+          <div class="info"><b>${esc(s.name)}</b><span>${esc(s.artist)} · SLOT ${pcRemoteSelSlot + 1}</span></div>
+          <div class="pcr-pacts">
+            <button class="${s.muted ? 'on' : ''}" data-pa="mute">${s.muted ? 'UNMUTE' : 'MUTE'}</button>
+            <button data-pa="swap">SWAP</button>
+            <button data-pa="clear">CLEAR</button>
+          </div>
+        </div>
+        <div class="pcr-sliders">${slidersHtml}</div>`;
+    };
 
     const renderDeck = () => {
       const st = pcRemoteState;
       const sub = el.querySelector('#pcr-sub');
       if (sub) {
         if (!st) sub.textContent = cleanUrl.replace(/^https?:\/\//i, '');
-        else sub.textContent = `${Math.round(st.bpm || 120)} BPM · ${st.key || 'C'} ${st.minor ? 'MINOR' : 'MAJOR'} · ${String(st.modeTitle || 'FREESTYLE').toUpperCase()}`;
-      }
-      const recBtn = el.querySelector('#pcr-rec');
-      if (recBtn) {
-        const on = !!(pcRemoteRec && pcRemoteRec.recording);
-        recBtn.classList.toggle('rec-on', on);
-        recBtn.textContent = on ? `■ ${Math.floor((pcRemoteRec.seconds || 0) / 60)}:${String(Math.floor((pcRemoteRec.seconds || 0) % 60)).padStart(2, '0')}` : '● REC';
+        else sub.textContent = `${Math.round(st.bpm || 120)} BPM · ${st.key || 'C'} ${st.minor ? 'MINOR' : 'MAJOR'}`;
       }
       const muteBtn = el.querySelector('#pcr-mute');
-      if (muteBtn && st) {
-        const m = !!(st.muted);
-        muteBtn.classList.toggle('mut', m);
-        muteBtn.textContent = m ? '🔇 PC MUTED' : '🔊 MASTER AUDIO';
-      }
+      if (muteBtn && st) { muteBtn.classList.toggle('mut', !!st.muted); muteBtn.textContent = st.muted ? '🔇' : '🔊'; }
       const pauseBtn = el.querySelector('#pcr-pause');
-      if (pauseBtn && st) {
-        pauseBtn.classList.toggle('mut', !!st.paused);
-        pauseBtn.textContent = st.paused ? '▶ RESUME' : '⏯ PAUSE';
-      }
+      if (pauseBtn && st) { pauseBtn.classList.toggle('mut', !!st.paused); pauseBtn.textContent = st.paused ? '▶' : '⏯'; }
 
-      const deck = el.querySelector('#pcr-deck');
-      if (!deck || pcRemoteDrag) return;
+      const row = el.querySelector('#pcr-slots-row'); if (!row) return;
       const slots = (st && st.slots) || [0, 1, 2, 3, 4].map(i => ({ slot: i, occupied: false, vol: 0.683 }));
-      deck.innerHTML = slots.map((s, i) => {
+      if (pcRemoteSelSlot >= 0 && (!slots[pcRemoteSelSlot] || !slots[pcRemoteSelSlot].occupied)) pcRemoteSelSlot = -1;
+
+      row.innerHTML = slots.map((s, i) => {
         const col = (s.occupied && COL[s.type]) || SLOT_COLS[i];
-        const vPct = Math.round((s.vol ?? 0.683) * 100);
-        const topPct = ((1 - (s.vol ?? 0.683)) * 100).toFixed(1) + '%';
-        const dual = s.occupied && s.isDualWild && Array.isArray(s.partVols);
-        let faderInner = '';
-        if (!s.occupied) {
-          faderInner = `<div class="empty">SLOT ${i + 1}<br>${SLOT_NAMES[i]}<br><span style="opacity:.65">TAP +</span></div>`;
-        } else if (dual) {
-          const dc = DUAL_COLS[i] || ['#FFF100', '#00BFF3'];
-          const p0 = ((1 - (s.partVols[0] ?? 0.683)) * 100).toFixed(1) + '%';
-          const p1 = ((1 - (s.partVols[1] ?? 0.683)) * 100).toFixed(1) + '%';
-          const l0 = (s.partLabels && s.partLabels[0]) || 'L', l1 = (s.partLabels && s.partLabels[1]) || 'R';
-          faderInner = `<img class="art" src="/api/pcremote/art/${encodeURIComponent(s.image)}" alt="">
-            <div class="dh" data-dp="0" style="--vc:${dc[0]};--cc:${dc[0]}"><div class="shade" style="height:${p0}"></div><div class="bar" style="top:${p0}"></div><div class="dlbl">${esc(l0)}</div></div>
-            <div class="dh" data-dp="1" style="--vc:${dc[1]};--cc:${dc[1]}"><div class="shade" style="height:${p1}"></div><div class="bar" style="top:${p1}"></div><div class="dlbl">${esc(l1)}</div></div>`;
-        } else {
-          faderInner = `<img class="art" src="/api/pcremote/art/${encodeURIComponent(s.image)}" alt="">
-            <div class="shade" style="height:${topPct}"></div>
-            <div class="bar" style="top:${topPct}"></div>
-            <div class="vpct">${s.muted ? 'MUTED' : vPct + '%'}</div>`;
-        }
-        return `<div class="pcr-ch${s.occupied ? ' filled' : ''}" data-slot="${i}" style="--cc:${col}">
+        return `<div class="pcr-slot${pcRemoteSelSlot === i ? ' sel' : ''}${s.muted ? ' muted' : ''}" data-sidx="${i}" style="--sc:${col}">
           <div class="pcr-vu"><i id="pcr-vu-${i}"></i></div>
-          <div class="pcr-fader${dual ? ' dual' : ''}" data-fslot="${i}" data-dual="${dual ? '1' : '0'}">${faderInner}</div>
-          <div class="pcr-meta"><div class="nm">${s.occupied ? esc(s.name) : 'Empty'}</div><div class="ar">${s.occupied ? esc(s.artist) : SLOT_NAMES[i]}</div></div>
-          <div class="pcr-acts">
-            <button class="pcr-ab${s.muted ? ' on' : ''}" data-pa="mute" data-ps="${i}">M</button>
-            <button class="pcr-ab" data-pa="solo" data-ps="${i}">S</button>
-            <button class="pcr-ab add" data-pa="pick" data-ps="${i}">+</button>
-            <button class="pcr-ab" data-pa="clear" data-ps="${i}">✕</button>
+          <div class="pcr-box">
+            ${s.occupied ? `<img src="/api/pcremote/art/${encodeURIComponent(s.image)}" alt="">` : `<div class="emp">+</div>`}
+            ${s.occupied && s.muted ? `<div class="mtag">MUTED</div>` : ''}
           </div>
+          <div class="pcr-lbl">${s.occupied ? esc(s.name) : SLOT_NAMES[i]}</div>
         </div>`;
       }).join('');
+      renderPanel();
     };
 
     const openCardPicker = slotIdx => {
@@ -5893,21 +5858,21 @@
       sh.id = 'pcr-sheet';
       sh.innerHTML = `
         <div class="pcr-sh-hd">
-          <input id="pcr-q" type="search" placeholder="Search 440 songs, artists, packs…" value="${esc(pcRemotePickSearch)}">
+          <input id="pcr-q" type="search" placeholder="Search songs, artists, packs…" value="${esc(pcRemotePickSearch)}">
           <button class="pcr-btn cyan" id="pcr-sh-x">DONE</button>
         </div>
-        <div class="pcr-sh-slots" id="pcr-slots"></div>
+        <div class="pcr-sh-slots" id="pcr-sh-slots"></div>
         <div class="pcr-sh-ty" id="pcr-ty">${DC_TYPES.map(([t, col, lbl]) => `<span class="${pcRemotePickType === t ? 'on' : ''}" data-pty="${t}" style="--tc:${col}">${lbl}</span>`).join('')}</div>
         <div class="pcr-sh-grid" id="pcr-grid"></div>`;
       el.appendChild(sh);
 
       const drawSlotBar = () => {
-        const sb = sh.querySelector('#pcr-slots'); if (!sb) return;
+        const sb = sh.querySelector('#pcr-sh-slots'); if (!sb) return;
         const pcSlots = (pcRemoteState && pcRemoteState.slots) || [];
         sb.innerHTML = [0, 1, 2, 3, 4].map(i => {
           const s = pcSlots[i];
           const nm = (s && s.occupied && s.name) ? s.name : 'Empty';
-          return `<div class="pcr-sh-sl${pcRemotePickSlot === i ? ' on' : ''}" data-psl="${i}" style="--sc:${SLOT_COLS[i]}">SLOT ${i + 1} · ${SLOT_NAMES[i]}<small>${esc(nm)}</small></div>`;
+          return `<div class="pcr-sh-sl${pcRemotePickSlot === i ? ' on' : ''}" data-psl="${i}" style="--sc:${SLOT_COLS[i]}">${i + 1} · ${SLOT_NAMES[i]}<small>${esc(nm)}</small></div>`;
         }).join('');
       };
 
@@ -5915,7 +5880,7 @@
         const gEl = sh.querySelector('#pcr-grid'); if (!gEl) return;
         const cat = dcCatalog || [];
         const q = pcRemotePickSearch.trim().toLowerCase();
-        let list = cat.filter(c => {
+        const list = cat.filter(c => {
           if (pcRemotePickType !== 'ALL' && pcRemotePickType !== 'SMART' && c.type.toUpperCase() !== pcRemotePickType) return false;
           if (!q) return true;
           return (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q);
@@ -5929,7 +5894,7 @@
       drawGrid();
       sh.querySelector('#pcr-sh-x').onclick = () => { pcRemotePickSlot = -1; sh.remove(); };
       sh.querySelector('#pcr-q').oninput = ev => { pcRemotePickSearch = ev.target.value; drawGrid(); };
-      sh.querySelector('#pcr-slots').onclick = ev => {
+      sh.querySelector('#pcr-sh-slots').onclick = ev => {
         const s = ev.target.closest('[data-psl]'); if (!s) return;
         pcRemotePickSlot = Number(s.dataset.psl);
         haptic('tap');
@@ -5943,107 +5908,57 @@
       };
       sh.querySelector('#pcr-grid').onclick = ev => {
         const card = ev.target.closest('[data-cid]'); if (!card) return;
-        const tgtSlot = pcRemotePickSlot;
+        const tgt = pcRemotePickSlot;
         haptic('heavy');
-        pcrAction('playcard', { slot: tgtSlot, cid: card.dataset.cid }).then(() => { pollPcStatus(); setTimeout(drawSlotBar, 220); });
-        showToast(`DROPPED ON PC SLOT ${tgtSlot + 1}`);
-        pcRemotePickSlot = (tgtSlot + 1) % 5;
+        pcrAction('playcard', { slot: tgt, cid: card.dataset.cid }).then(() => { pollPcStatus(); setTimeout(drawSlotBar, 220); });
+        showToast(`DROPPED ON PC SLOT ${tgt + 1}`);
+        pcRemotePickSlot = (tgt + 1) % 5;
         drawSlotBar();
       };
     };
 
-    // Interactive direct touch volume faders (including split Wild dual-stem faders!)
-    const deckEl = el.querySelector('#pcr-deck');
-    deckEl.addEventListener('pointerdown', ev => {
-      const f = ev.target.closest('.pcr-fader');
-      if (!f) return;
-      const sIdx = Number(f.dataset.fslot);
-      const sObj = pcRemoteState && pcRemoteState.slots && pcRemoteState.slots[sIdx];
-      if (!sObj || !sObj.occupied) { openCardPicker(sIdx); return; }
-      const r = f.getBoundingClientRect();
-      const dual = f.dataset.dual === '1';
-      const part = dual ? ((ev.clientX - r.left) < r.width / 2 ? 0 : 1) : null;
-      const nowT = performance.now();
-      const dtKey = `_dt_${part == null ? 'a' : part}`;
-      if (f[dtKey] && nowT - f[dtKey] < 300) {
-        f[dtKey] = 0; haptic('double');
-        pcrAction('slotvol', part != null ? { slot: sIdx, part, value: 0.683 } : { slot: sIdx, value: 0.683 }).then(() => pollPcStatus());
-        showToast(`PC SLOT ${sIdx + 1} · 0 dB`);
-        return;
-      }
-      f[dtKey] = nowT;
-      const lvl = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
-      pcRemoteDrag = { el: f, slot: sIdx, part, rect: r, lastSent: 0 };
-      try { f.setPointerCapture(ev.pointerId); } catch {}
-      applyPcrDrag(lvl);
-    });
-    const applyPcrDrag = lvl => {
-      if (!pcRemoteDrag) return;
-      const { el: f, slot: sIdx, part } = pcRemoteDrag;
-      const yp = ((1 - lvl) * 100).toFixed(1) + '%';
-      const scope = part != null ? f.querySelector(`.dh[data-dp="${part}"]`) : f;
-      if (scope) {
-        const sh = scope.querySelector('.shade'), b = scope.querySelector('.bar'), vp = scope.querySelector('.vpct');
-        if (sh) sh.style.height = yp;
-        if (b) b.style.top = yp;
-        if (vp) vp.textContent = Math.round(lvl * 100) + '%';
-      }
-      const now = performance.now();
-      if (now - pcRemoteDrag.lastSent >= 55) {
-        pcRemoteDrag.lastSent = now;
-        pcrAction('slotvol', part != null ? { slot: sIdx, part, value: lvl } : { slot: sIdx, value: lvl }).catch(() => {});
-      }
+    // Tap a slot -> empty opens Cards, filled selects it for the simple control bar below
+    el.querySelector('#pcr-slots-row').onclick = ev => {
+      const sl = ev.target.closest('[data-sidx]'); if (!sl) return;
+      const i = Number(sl.dataset.sidx);
+      const s = pcRemoteState && pcRemoteState.slots && pcRemoteState.slots[i];
+      haptic('tap');
+      if (!s || !s.occupied) { openCardPicker(i); return; }
+      pcRemoteSelSlot = (pcRemoteSelSlot === i) ? -1 : i;
+      renderDeck();
     };
-    deckEl.addEventListener('pointermove', ev => {
-      if (!pcRemoteDrag) return;
-      const r = pcRemoteDrag.rect;
-      const lvl = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
-      applyPcrDrag(lvl);
-    });
-    const endPcrDrag = ev => {
-      if (!pcRemoteDrag) return;
-      const r = pcRemoteDrag.rect;
-      const lvl = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / r.height));
-      const { slot: sIdx, part } = pcRemoteDrag;
-      pcRemoteDrag = null;
-      pcrAction('slotvol', part != null ? { slot: sIdx, part, value: lvl } : { slot: sIdx, value: lvl }).then(() => pollPcStatus()).catch(() => {});
-    };
-    deckEl.addEventListener('pointerup', endPcrDrag);
-    deckEl.addEventListener('pointercancel', () => { pcRemoteDrag = null; });
 
-    deckEl.addEventListener('click', ev => {
-      const btn = ev.target.closest('[data-pa]'); if (!btn) return;
-      const pa = btn.dataset.pa, sIdx = Number(btn.dataset.ps);
+    // Selected slot actions + smooth volume slider(s)
+    const panelEl = el.querySelector('#pcr-panel');
+    panelEl.addEventListener('click', ev => {
+      const btn = ev.target.closest('[data-pa]'); if (!btn || pcRemoteSelSlot < 0) return;
+      const pa = btn.dataset.pa, sIdx = pcRemoteSelSlot;
       haptic('tap');
       if (pa === 'mute') pcrAction('muteslot', { slot: sIdx }).then(() => pollPcStatus());
-      else if (pa === 'solo') pcrAction('soloslot', { slot: sIdx }).then(() => pollPcStatus());
-      else if (pa === 'clear') pcrAction('clearslot', { slot: sIdx }).then(() => pollPcStatus());
-      else if (pa === 'pick') openCardPicker(sIdx);
+      else if (pa === 'swap') openCardPicker(sIdx);
+      else if (pa === 'clear') { pcRemoteSelSlot = -1; pcrAction('clearslot', { slot: sIdx }).then(() => pollPcStatus()); }
+    });
+    let slSendT = 0;
+    panelEl.addEventListener('input', ev => {
+      const inp = ev.target.closest('input[data-slpart]'); if (!inp || pcRemoteSelSlot < 0) return;
+      pcRemoteSliderBusy = true;
+      const val = Number(inp.value) / 100;
+      const part = inp.dataset.slpart === 'all' ? null : Number(inp.dataset.slpart);
+      const now = performance.now();
+      if (now - slSendT >= 55) {
+        slSendT = now;
+        pcrAction('slotvol', part != null ? { slot: pcRemoteSelSlot, part, value: val } : { slot: pcRemoteSelSlot, value: val }).catch(() => {});
+      }
+    });
+    panelEl.addEventListener('change', ev => {
+      const inp = ev.target.closest('input[data-slpart]'); if (!inp || pcRemoteSelSlot < 0) return;
+      const val = Number(inp.value) / 100;
+      const part = inp.dataset.slpart === 'all' ? null : Number(inp.dataset.slpart);
+      pcRemoteSliderBusy = false;
+      pcrAction('slotvol', part != null ? { slot: pcRemoteSelSlot, part, value: val } : { slot: pcRemoteSelSlot, value: val }).then(() => pollPcStatus()).catch(() => {});
     });
 
-    // Backlit Momentary FX Pads (hold or slide across pads!)
-    const fxGrid = el.querySelector('#pcr-fxgrid');
-    const setFx = fx => {
-      if (fx === pcRemoteFxActive) return;
-      pcRemoteFxActive = fx;
-      fxGrid.querySelectorAll('.pcr-fx').forEach(p => p.classList.toggle('on', p.dataset.fx === fx));
-      if (fx) haptic('heavy');
-      pcrAction('fx', { fx }).catch(() => {});
-    };
-    fxGrid.addEventListener('pointerdown', ev => {
-      const p = ev.target.closest('.pcr-fx'); if (!p) return;
-      try { fxGrid.setPointerCapture(ev.pointerId); } catch {}
-      setFx(p.dataset.fx);
-    });
-    fxGrid.addEventListener('pointermove', ev => {
-      if (!pcRemoteFxActive) return;
-      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.pcr-fx');
-      if (hit) setFx(hit.dataset.fx);
-    });
-    fxGrid.addEventListener('pointerup', () => setFx(''));
-    fxGrid.addEventListener('pointercancel', () => setFx(''));
-
-    // Master Deck & Header buttons
+    // Bottom Dock & Header buttons
     el.querySelector('#pcr-close').onclick = closePcRemoteModal;
     el.querySelector('#pcr-cards').onclick = () => {
       haptic('tap');
@@ -6052,38 +5967,18 @@
       openCardPicker(firstEmpty >= 0 ? firstEmpty : 0);
     };
     el.querySelector('#pcr-dm').onclick = () => { haptic('heavy'); pcrAction('dropmix').then(() => pollPcStatus()); showToast('⚡ PC DROPMIX!'); };
-    el.querySelector('#pcr-rst').onclick = () => { haptic('tap'); pcrAction('resetvols').then(() => pollPcStatus()); showToast('PC VOLUMES · 0 dB'); };
     el.querySelector('#pcr-rand').onclick = () => {
       haptic('heavy');
-      const cat = dcCatalog || [];
-      if (!cat.length) return;
-      const want = [['Lead', 'Wild'], ['Loop', 'Wild'], ['Wild', 'Loop', 'Beat'], ['Beat', 'Wild'], ['Bass', 'Wild']];
-      want.forEach((types, pad) => {
+      const cat = dcCatalog || []; if (!cat.length) return;
+      [['Lead', 'Wild'], ['Loop', 'Wild'], ['Wild', 'Loop', 'Beat'], ['Beat', 'Wild'], ['Bass', 'Wild']].forEach((types, pad) => {
         const pool = cat.filter(c => types.includes(c.type));
-        if (pool.length) {
-          const pick = pool[Math.floor(Math.random() * pool.length)];
-          pcrAction('playcard', { slot: pad, cid: pick.cid }).catch(() => {});
-        }
+        if (pool.length) pcrAction('playcard', { slot: pad, cid: pool[Math.floor(Math.random() * pool.length)].cid }).catch(() => {});
       });
       setTimeout(pollPcStatus, 350);
       showToast('🎲 SURPRISE MIX ON PC!');
     };
-    el.querySelector('#pcr-bpm-d').onclick = () => { haptic('tap'); pcrAction('bpm', { delta: -4 }).then(() => pollPcStatus()); };
-    el.querySelector('#pcr-bpm-u').onclick = () => { haptic('tap'); pcrAction('bpm', { delta: 4 }).then(() => pollPcStatus()); };
-    el.querySelector('#pcr-key-d').onclick = () => { haptic('tap'); pcrAction('key', { delta: -1 }).then(() => pollPcStatus()); };
-    el.querySelector('#pcr-key-u').onclick = () => { haptic('tap'); pcrAction('key', { delta: 1 }).then(() => pollPcStatus()); };
-    el.querySelector('#pcr-mode').onclick = () => { haptic('tap'); pcrAction('mode').then(() => pollPcStatus()); };
     el.querySelector('#pcr-pause').onclick = () => { haptic('tap'); pcrAction('pause').then(() => pollPcStatus()); };
     el.querySelector('#pcr-mute').onclick = () => { haptic('tap'); pcrAction('muteall').then(() => pollPcStatus()); };
-    el.querySelector('#pcr-rec').onclick = () => {
-      haptic('heavy');
-      const on = !!(pcRemoteRec && pcRemoteRec.recording);
-      pcrPost(on ? 'api/record/stop' : 'api/record/start', {}).then(r => r.json()).then(d => {
-        pcRemoteRec = d;
-        renderDeck();
-        showToast(on ? `SAVED ON PC: ${d.fileName || 'WAV'}` : '● RECORDING ON PC…');
-      }).catch(() => {});
-    };
     el.querySelector('#pcr-sync').onclick = () => {
       const b = el.querySelector('#pcr-sync');
       if (b) { b.disabled = true; b.textContent = 'SYNCING…'; }
@@ -6091,7 +5986,7 @@
         if (b) { b.disabled = false; b.textContent = '⇄ SYNC'; }
         if (d && d.ok) {
           if (settingsCache) settingsCache.remapCount = d.totalRemaps || 0;
-          showToast(`⇄ SYNCED ${d.totalRemaps} REMAPS WITH ${String(d.peerName || 'PC').toUpperCase()}`);
+          showToast(`⇄ SYNCED ${d.totalRemaps} REMAPS`);
           uiSfx('button_select');
         } else showToast((d && d.error) || 'SYNC FAILED');
       }).catch(() => {
@@ -6104,14 +5999,10 @@
       fetch('/api/pcremote/api/wear/status').then(r => r.ok ? r.json() : null).then(d => {
         if (d) { pcRemoteState = d; renderDeck(); }
       }).catch(() => {});
-      fetch('/api/pcremote/api/record/status').then(r => r.ok ? r.json() : null).then(d => {
-        if (d) { pcRemoteRec = d; renderDeck(); }
-      }).catch(() => {});
     };
     renderDeck();
     pollPcStatus();
 
-    // Live 18fps VU bars streaming from PC + auto-close if PC goes offline
     pcRemoteVuTimer = setInterval(() => {
       fetch('/api/pcremote/api/wear/vu').then(r => r.ok ? r.json() : null).then(v => {
         if (!v || !Array.isArray(v.levels)) return;
@@ -6120,7 +6011,7 @@
           if (bar) bar.style.width = Math.min(100, Math.round((Number(v.levels[i]) || 0) * 105)) + '%';
         }
       }).catch(() => {});
-    }, 65);
+    }, 75);
 
     pcRemoteWatch = setInterval(() => {
       pollPcStatus();
@@ -6131,7 +6022,7 @@
           closePcRemoteModal();
         }
       }).catch(() => {});
-    }, 1800);
+    }, 2000);
   }
 
   // Keep Mobile Settings live-refreshed every 4.5s while on the Settings screen so PC REMOTE appears/hides live
