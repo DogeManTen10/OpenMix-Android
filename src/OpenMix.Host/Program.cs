@@ -47,6 +47,7 @@ string audioDir = Path.Combine(root, "audio_unpacked");
 var db = CardDatabase.LoadCsv(cardsCsv);
 var table = new Table(db.Cards) { OrphanGrace = TimeSpan.FromSeconds(opt.GraceSeconds) };
 var aiStems = new OpenMix.Host.AiStemService(root, db, table);
+var discordRpc = new OpenMix.Host.DiscordRpcService();
 string lanesData = Path.Combine(root, "data", "lanes");
 string lanesBoard = Path.Combine(lanesData, "lanes_leaderboard.json");
 string partyData = Path.Combine(root, "data", "party");
@@ -521,6 +522,8 @@ string appIcon = "default";
 bool dropBeatMode = false;
 bool vinylCrate3D = false;
 string controllerRumble = "strong";
+bool discordRpcEnabled = true;
+string discordClientId = "";
 var pcAppIcons = new (string Id, string Name)[]
 {
     ("default",        "Classic Dark"),
@@ -589,10 +592,13 @@ try
         if (sr.TryGetProperty("dropBeatMode", out var dbmv)) dropBeatMode = dbmv.GetBoolean();
         if (sr.TryGetProperty("vinylCrate3D", out var v3dv)) vinylCrate3D = v3dv.GetBoolean();
         if (sr.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) controllerRumble = crs.ToLowerInvariant();
+        if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
+        if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is string dcs) discordClientId = dcs.Trim();
     }
 }
 catch { }
 ApplyWindowsAppIcon(appIcon);
+discordRpc.Configure(discordRpcEnabled, discordClientId);
 void ApplySettings()
 {
     bool muteForPause = table.Paused;
@@ -635,6 +641,7 @@ object SettingsView() => new
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
     isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, aiCardCount = aiStems.Count,
+    discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
     version = "OpenMix PC " + (typeof(ContentPaths).Assembly.GetName().Version?.ToString(3) ?? "0.2.0") + " (unofficial; plays content imported from DropMix 1.9.0)"
@@ -674,6 +681,9 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     if (req.DropBeatMode is bool dbm) dropBeatMode = dbm;
     if (req.VinylCrate3D is bool vc3) vinylCrate3D = vc3;
     if (req.ControllerRumble is { Length: > 0 } cr) controllerRumble = cr.Trim().ToLowerInvariant() is "off" or "light" or "strong" ? cr.Trim().ToLowerInvariant() : "strong";
+    if (req.DiscordRpc is bool drp) discordRpcEnabled = drp;
+    if (req.DiscordClientId is string dci) discordClientId = dci.Trim();
+    if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
     if (req.Language is string lg && Loc.Languages.Contains(lg)) { language = lg; table.Touch(); }
     ApplySettings();
     try
@@ -683,7 +693,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
-            dropBeatMode, vinylCrate3D, controllerRumble,
+            dropBeatMode, vinylCrate3D, controllerRumble, discordRpc = discordRpcEnabled, discordClientId,
         }));
     }
     catch { }
@@ -1564,6 +1574,45 @@ if (opt.NoWindow) Console.WriteLine($"Table (host controls): {HostGuard.WindowUr
 Console.WriteLine("If phones can't reach it, allow OpenMix through Windows Firewall (Private networks).");
 Console.WriteLine();
 
+// ---- Discord Rich Presence (PC Native Windows IPC) ----
+string? discordActivityOverride = null;
+void PushDiscordPresence()
+{
+    var m = table.Mode;
+    var master = director?.Master ?? (Tempo: mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
+    string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+    string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
+    var activeCards = Enumerable.Range(0, 5).Select(i => table.Top(i)).Where(c => c != null).Cast<Card>().ToList();
+    string modeLabel = !string.IsNullOrEmpty(discordActivityOverride) ? discordActivityOverride
+        : m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
+    string details = activeCards.Count > 0
+        ? $"{modeLabel} · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}"
+        : $"{modeLabel} · OpenMix PC";
+    string stateTxt = activeCards.Count switch
+    {
+        0 => "Waiting for cards on deck",
+        1 => $"{activeCards[0].Artist} — {activeCards[0].Name}",
+        2 => $"{activeCards[0].Name} × {activeCards[1].Name}",
+        _ => $"{activeCards[0].Name} × {activeCards[1].Name} (+{activeCards.Count - 2} stems)",
+    };
+    discordRpc.UpdatePresence(details, stateTxt);
+}
+_ = Task.Run(async () =>
+{
+    while (true)
+    {
+        try { PushDiscordPresence(); } catch { }
+        await Task.Delay(3500);
+    }
+});
+app.MapGet("/api/discord/status", () => discordRpc.GetStatus());
+app.MapPost("/api/discord/activity", (DiscordActivityRequest req) =>
+{
+    discordActivityOverride = string.IsNullOrWhiteSpace(req.Label) ? null : req.Label.Trim();
+    PushDiscordPresence();
+    return Results.Ok(discordRpc.GetStatus());
+});
+
 // ---- AI Stem Separator (RTX 4090 Demucs -> 4-Stem Custom Wild Cards) ----
 app.MapGet("/api/ai-stems/status", () => aiStems.GetStatus());
 app.MapDelete("/api/ai-stems/{cid}", (string cid) =>
@@ -1990,7 +2039,9 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? DigitalCards = null, string? BgColor = null, bool? BgUseM3 = null, double? CardBoxScale = null,
     int? CardBoxHeight = null, double? VocalBoostDb = null, double? BassBoostDb = null,
     bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
-    bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null);
+    bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null,
+    bool? DiscordRpc = null, string? DiscordClientId = null);
+record DiscordActivityRequest(string? Label);
 record PauseRequest(bool On);
 record LightsRequest(double? Offset);
 record StudioRequest(string? Action, double? Value, int? Slot, int? Part = null, string? Fx = null);

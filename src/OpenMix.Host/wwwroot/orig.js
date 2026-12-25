@@ -2422,6 +2422,60 @@
     };
     renderUs();
   }
+  function openDiscordRpcModal() {
+    document.getElementById('drpc-layer')?.remove();
+    const el = document.createElement('div');
+    el.id = 'drpc-layer';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9620;background:rgba(4,6,14,.86);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
+    const st = settingsCache || {};
+    el.innerHTML = `<div style="width:min(560px,94vw);background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE</b>
+        <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
+      </div>
+      <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12.5px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
+      <div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">Shows your live OpenMix mode, BPM, musical key, and active songs on your Discord profile! Create a free app named <b>OpenMix</b> at <b>discord.com/developers/applications</b> and paste its <b>Application ID</b> below:</div>
+      <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
+        <input id="drpc-id" type="text" value="${esc(st.discordClientId || '')}" placeholder="e.g. 1234567890123456789" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
+      </label>
+      <div style="display:flex;gap:10px">
+        <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:12px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#39FF9E'};background:${st.discordRpc === false ? '#171b2c' : 'rgba(57,255,158,.15)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED ✓'}</button>
+        <button id="drpc-save" style="flex:1;padding:11px 14px;border-radius:12px;border:0;background:#5865F2;color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE &amp; CONNECT</button>
+      </div>
+    </div>`;
+    document.body.appendChild(el);
+    const refresh = async () => {
+      try {
+        const d = await fetch('/api/discord/status').then(r => r.json());
+        const box = el.querySelector('#drpc-stat');
+        if (box) box.innerHTML = `Status: <b style="color:${d.connected ? '#39FF9E' : '#FFD166'}">${esc(d.status || '')}</b>` +
+          (d.details ? `<br><span style="color:#9aa5c4">Activity: ${esc(d.details)} — ${esc(d.state || '')}</span>` : '');
+      } catch {}
+    };
+    refresh();
+    el.querySelector('#drpc-x').onclick = () => el.remove();
+    el.onclick = e => { if (e.target === el) el.remove(); };
+    let enabled = st.discordRpc !== false;
+    el.querySelector('#drpc-tog').onclick = async () => {
+      enabled = !enabled;
+      const cid = el.querySelector('#drpc-id').value.trim();
+      const d = await post('/api/settings', { discordRpc: enabled, discordClientId: cid }).then(r => r.json());
+      settingsCache = d;
+      window.OrigUI.render(lastState);
+      el.querySelector('#drpc-tog').textContent = enabled ? 'RPC ENABLED ✓' : 'ENABLE RPC';
+      el.querySelector('#drpc-tog').style.borderColor = enabled ? '#39FF9E' : 'rgba(255,255,255,.28)';
+      setTimeout(refresh, 500);
+    };
+    el.querySelector('#drpc-save').onclick = async () => {
+      enabled = true;
+      const cid = el.querySelector('#drpc-id').value.trim();
+      const d = await post('/api/settings', { discordRpc: true, discordClientId: cid }).then(r => r.json());
+      settingsCache = d;
+      window.OrigUI.render(lastState);
+      showToast('DISCORD RPC UPDATED');
+      setTimeout(refresh, 650);
+    };
+  }
   function openClassicModeModal() {
     if (!document.getElementById('cm-style')) {
       const s = document.createElement('style'); s.id = 'cm-style';
@@ -2781,8 +2835,9 @@
           <div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>
           <div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>
           <div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-aistem">AI STEM CREATOR<div class="rt">${st.aiCardCount ? `${st.aiCardCount} CARDS ` : (st.isDesktop ? 'RTX GPU ' : 'PC ONLY ')}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
-          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || (st.isDesktop ? 'strong' : 'light')).toUpperCase())}</div></div>
+          ${st.isDesktop ? `<div class="st-row link" data-a="st-aistem">AI STEM CREATOR<div class="rt">${st.aiCardCount ? `${st.aiCardCount} CARDS ` : 'RTX GPU '}<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
+          <div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>
+          <div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>` : ''}
           <div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} <img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)"></div></div>
         </div>
         <div class="st-foot">
@@ -3812,6 +3867,9 @@
       }
       else if (a === 'st-aistem') {
         window.OMAiStems?.open(!!(settingsCache && settingsCache.isDesktop));
+      }
+      else if (a === 'st-discord') {
+        openDiscordRpcModal();
       }
       else if (a === 'st-hap') {
         const next = !(settingsCache && settingsCache.haptics !== false);

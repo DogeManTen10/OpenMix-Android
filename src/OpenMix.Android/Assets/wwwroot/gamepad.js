@@ -226,11 +226,10 @@
     if (b === 10 || b === 11) { toggleHelp(); return; }
     if (inHelp) { if (b === 1 || b === 0) toggleHelp(); return; }
 
-    // DropBeat 5-Lane Rhythm Mode: □(2), △(3), ○(1), ✕(0), R1(5) hit lanes 0..4; Options(9) exits!
+    // DropBeat Dual-Saber Mode: Left Stick -> Red Left Saber, Right Stick -> Blue Right Saber; Options(9) exits!
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) {
-      const dbMap = { 2: 0, 3: 1, 1: 2, 0: 3, 5: 4 };
-      if (dbMap[b] != null) { window.OMDropBeat.hitLane(dbMap[b]); return; }
-      if (b === 9 || b === 8) { window.OMDropBeat.close(); return; }
+      if (b === 9 || b === 8 || b === 1) { window.OMDropBeat.close(); return; }
+      if (b === 3) { document.getElementById('db-mix')?.click(); return; }
       return;
     }
 
@@ -353,6 +352,15 @@
           rumblePulse(Math.min(0.95, 0.32 + kickBass * 0.55), 70, 0.16);
         }
       }
+    }
+
+    // Dual-Stick Beat Saber control when DropBeat Saber is active!
+    if (window.OMDropBeat && window.OMDropBeat.isOpen()) {
+      window.OMDropBeat.setSaberStick?.('left', gp.axes[0] || 0, gp.axes[1] || 0);
+      if (gp.axes.length >= 4) window.OMDropBeat.setSaberStick?.('right', gp.axes[2] || 0, gp.axes[3] || 0);
+      renderHud();
+      rafId = requestAnimationFrame(poll);
+      return;
     }
 
     // Left stick navigation / volume fader
