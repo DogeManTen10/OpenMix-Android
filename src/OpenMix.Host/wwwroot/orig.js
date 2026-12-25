@@ -2836,7 +2836,7 @@
           <div class="pc"><i style="-webkit-mask-image:url('/ui/sys_player');mask-image:url('/ui/sys_player')"></i>${x.count ? x.count : `<i style="width:52px;-webkit-mask-image:url('/ui/sys_infinity_icon');mask-image:url('/ui/sys_infinity_icon')"></i>`}</div></div>`).join('')}</div>`;
       html += menuSlots(state);
     } else if (scr === 'cards') {
-      html += topbar('CARDS', backBtn('main'), `<img src="/ui/sys_text_guide" class="mn-top-ic" alt=""><img src="/ui/sys_settings" class="mn-top-ic" alt="">`);
+      html += topbar('CARDS', backBtn('main'), `<img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide"><img data-a="mn-go" data-to="settings" src="/ui/sys_settings" class="mn-top-ic" alt="settings">`);
       const b = (x, icon, label, to) => `<div class="mn-btn${to ? '' : ' dim'}" ${to ? `data-a="mn-go" data-to="${to}"` : ''} style="left:${x - 165}px;top:300px;width:330px;height:330px">
           <div class="ic" style="width:330px;height:330px;-webkit-mask-image:url('/ui/${icon}');mask-image:url('/ui/${icon}')"></div><div class="lb" style="top:370px;line-height:1.2">${label}</div></div>`;
       html += `<div class="mn-cards-wrap">${b(510, 'sys_deckedit', 'DECK<br>BUILDER', 'deckbuilder') + b(960, 'sys_collection', 'COLLECTION', 'decks') + b(1410, 'sys_register', 'ADD TO<br>COLLECTION', 'claim')}</div>`;
