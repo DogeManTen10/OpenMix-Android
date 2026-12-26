@@ -64,10 +64,9 @@
     const beatPhase = ((ts / 1000) * (bpm / 60)) % 1;
     const pulse = Math.pow(Math.max(0, 1 - beatPhase * 2.1), 2);
 
-    // 1. Deep animated neon background (uses Chameleon adaptive colors if active!)
-    const cham = window.OMChameleon && window.OMChameleon.getColors && window.OMChameleon.getColors();
-    const bg1 = (cham && cham[0]) || '#141B36';
-    const bg2 = (cham && cham[1]) || '#2A0F2E';
+    // 1. Deep animated neon background
+    const bg1 = '#141B36';
+    const bg2 = '#2A0F2E';
     ctx.fillStyle = '#05060d';
     ctx.fillRect(0, 0, W, H);
 

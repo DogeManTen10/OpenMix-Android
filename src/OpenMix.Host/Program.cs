@@ -1037,12 +1037,13 @@ app.MapPost("/api/cards/prewarm", (string? cid) =>
     }
     return Results.Ok(new { ok = true });
 });
-app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? part) =>
+app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? part, int? full) =>
 {
     if (string.IsNullOrWhiteSpace(cid)) { ctx.Response.StatusCode = 400; return; }
     var card = db.ResolveCid(cid.Trim());
     if (card == null) { ctx.Response.StatusCode = 404; return; }
     var ct = ctx.RequestAborted;
+    bool fullLoop = full == 1;
     string? rawPart = part?.Trim().ToLowerInvariant();
     string? wildPart = (card.Type == CardType.Wild && rawPart is "lead" or "loop" or "beat" or "bass" or "transition") ? rawPart : null;
     try
@@ -1050,8 +1051,8 @@ app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? pa
         var cacheDir = Path.Combine(root, "cache", "previews");
         Directory.CreateDirectory(cacheDir);
         string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
-        string cachePath = Path.Combine(cacheDir, safe + (wildPart != null ? "_" + wildPart : "") + "_v3.wav");
-        if (File.Exists(cachePath))
+        string cachePath = Path.Combine(cacheDir, safe + (wildPart != null ? "_" + wildPart : "") + (fullLoop ? "_full.wav" : "_v3.wav"));
+        if (!fullLoop && File.Exists(cachePath))
         {
             ctx.Response.Headers.CacheControl = "public, max-age=86400";
             ctx.Response.ContentType = "audio/wav";
@@ -1101,9 +1102,9 @@ app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? pa
             pdir.OnSlot(0, card, new string?[] { null }, false);
         }
         await Task.Run(() => pmix.WaitIdle(8000), ct);
-        int bars = card.NumBars is > 0 and <= 16 ? card.NumBars : 8;
+        int bars = fullLoop ? (card.NumBars is > 0 and <= 64 ? card.NumBars : 32) : (card.NumBars is > 0 and <= 16 ? card.NumBars : 8);
         double phraseSec = bars * 4.0 * 60.0 / bpm;
-        double seconds = Math.Clamp(phraseSec, 8.0, 20.0);
+        double seconds = fullLoop ? Math.Clamp(phraseSec, 4.0, 120.0) : Math.Clamp(phraseSec, 8.0, 20.0);
         int totalFrames = (int)(seconds * rate);
         int dataBytes = totalFrames * 4;
         var header = new byte[44];
@@ -2704,7 +2705,38 @@ app.MapPost("/api/record/video", async (HttpRequest req) =>
     catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
-// ---- Live Synced Lyrics Lookup (cached lrclib.net proxy) ----
+// ---- Live Synced Lyrics Lookup (Audio-Aligned lyrics_sync.json first, lrclib.net fallback) ----
+string lyricsSyncFile = Path.Combine(root, "data", "lyrics_sync.json");
+DateTime lyricsSyncMtime = DateTime.MinValue;
+Dictionary<string, JsonElement> lyricsSyncMap = new(StringComparer.OrdinalIgnoreCase);
+object lyricsSyncGate = new();
+bool TryGetSyncedAudioLyrics(string? cid, out JsonElement entry)
+{
+    entry = default;
+    if (string.IsNullOrWhiteSpace(cid)) return false;
+    lock (lyricsSyncGate)
+    {
+        try
+        {
+            if (File.Exists(lyricsSyncFile))
+            {
+                var mt = File.GetLastWriteTimeUtc(lyricsSyncFile);
+                if (mt != lyricsSyncMtime)
+                {
+                    lyricsSyncMtime = mt;
+                    using var doc = JsonDocument.Parse(File.ReadAllText(lyricsSyncFile));
+                    var next = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                        foreach (var prop in doc.RootElement.EnumerateObject())
+                            next[prop.Name] = prop.Value.Clone();
+                    lyricsSyncMap = next;
+                }
+            }
+        }
+        catch { }
+        return lyricsSyncMap.TryGetValue(cid.Trim(), out entry);
+    }
+}
 var lyricsCache = new System.Collections.Concurrent.ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
 var lyricsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 lyricsHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "OpenMix/1.0 (https://github.com/DogeManTen10/OpenMix-Android)");
@@ -2730,8 +2762,10 @@ static List<object> ParseLrc(string? lrc)
     }
     return list;
 }
-app.MapGet("/api/lyrics", async (string? artist, string? title) =>
+app.MapGet("/api/lyrics", async (string? cid, string? artist, string? title) =>
 {
+    if (TryGetSyncedAudioLyrics(cid, out var exact))
+        return Results.Ok(exact);
     string a = CleanTrackForLyrics(artist ?? ""), t = CleanTrackForLyrics(title ?? "");
     if (string.IsNullOrWhiteSpace(t)) return Results.Ok(new { ok = false, lines = Array.Empty<object>() });
     string key = $"{a}|{t}";

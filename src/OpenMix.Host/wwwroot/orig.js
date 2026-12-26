@@ -2964,7 +2964,6 @@
       st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM (INTERNET)<div class="rt" style="color:#39FF9E">SHARE LINK ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
-      `<div class="st-row link" data-a="st-chameleon">CHAMELEON ART COLORS<div class="rt">${st.chameleonColors ? 'ON' : 'OFF'}</div></div>`,
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
@@ -4134,16 +4133,6 @@
         post('/api/settings', { liveLyrics: next }).then(r => r.json()).then(d => {
           settingsCache = d;
           showToast(next ? 'LIVE LYRICS: ON' : 'LIVE LYRICS: OFF');
-          window.OrigUI.render(lastState);
-        });
-      }
-      else if (a === 'st-chameleon') {
-        const next = !(settingsCache && settingsCache.chameleonColors);
-        if (settingsCache) settingsCache.chameleonColors = next;
-        haptic('medium');
-        post('/api/settings', { chameleonColors: next }).then(r => r.json()).then(d => {
-          settingsCache = d;
-          showToast(next ? '🎨 CHAMELEON ART COLORS: ON' : 'CHAMELEON ART COLORS: OFF');
           window.OrigUI.render(lastState);
         });
       }

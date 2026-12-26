@@ -141,8 +141,10 @@ internal sealed class AndroidLocalServer : IDisposable
     private bool _discordRpc = true;
     private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
     private bool _liveLyrics = true;
-    private bool _chameleonColors = false;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly object _lyricsSyncGate = new();
+    private DateTime _lyricsSyncMtime = DateTime.MinValue;
+    private Dictionary<string, JsonElement> _lyricsSyncMap = new(StringComparer.OrdinalIgnoreCase);
     private readonly DiscordSocialAndroidRpc _discordSdk = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _discordArtCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly System.Net.Http.HttpClient _artLookupHttp = new() { Timeout = TimeSpan.FromSeconds(3.5) };
@@ -510,7 +512,6 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("discordRpc", out var drpv)) _discordRpc = drpv.GetBoolean();
                 if (r.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) _discordClientId = dcs.Trim();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
-                if (r.TryGetProperty("chameleonColors", out var chv)) _chameleonColors = chv.GetBoolean();
             }
         }
         catch { }
@@ -654,7 +655,6 @@ internal sealed class AndroidLocalServer : IDisposable
                 discordRpc = _discordRpc,
                 discordClientId = _discordClientId,
                 liveLyrics = _liveLyrics,
-                chameleonColors = _chameleonColors,
             }));
         }
         catch { }
@@ -740,7 +740,6 @@ internal sealed class AndroidLocalServer : IDisposable
         discordClientId = _discordClientId,
         discordConnected = _discordSdk.Connected,
         liveLyrics = _liveLyrics,
-        chameleonColors = _chameleonColors,
         isDesktop = false,
         pcConnected = PcConnected,
         pcUrl = PcConnected ? _pcPeerUrl : null,
@@ -1074,7 +1073,6 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
-                if (req.ChameleonColors is bool chb) _chameleonColors = chb;
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -1620,6 +1618,36 @@ internal sealed class AndroidLocalServer : IDisposable
         }
         if (method == "GET" && r == "lyrics")
         {
+            string cidQ = (ctx.Request.QueryString["cid"] ?? "").Trim();
+            if (!string.IsNullOrEmpty(cidQ))
+            {
+                JsonElement hitExact = default;
+                bool hasExact = false;
+                lock (_lyricsSyncGate)
+                {
+                    try
+                    {
+                        string syncPath = IOPath.Combine(_dataDir, "lyrics_sync.json");
+                        if (File.Exists(syncPath))
+                        {
+                            var mt = File.GetLastWriteTimeUtc(syncPath);
+                            if (mt != _lyricsSyncMtime)
+                            {
+                                _lyricsSyncMtime = mt;
+                                using var sdoc = JsonDocument.Parse(File.ReadAllText(syncPath));
+                                var next = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+                                if (sdoc.RootElement.ValueKind == JsonValueKind.Object)
+                                    foreach (var prop in sdoc.RootElement.EnumerateObject())
+                                        next[prop.Name] = prop.Value.Clone();
+                                _lyricsSyncMap = next;
+                            }
+                        }
+                        hasExact = _lyricsSyncMap.TryGetValue(cidQ, out hitExact);
+                    }
+                    catch { }
+                }
+                if (hasExact) { await WriteJsonAsync(ctx, hitExact); return; }
+            }
             string rawA = ctx.Request.QueryString["artist"] ?? "";
             string rawT = ctx.Request.QueryString["title"] ?? "";
             string Clean(string s)
