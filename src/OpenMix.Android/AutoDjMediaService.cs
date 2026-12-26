@@ -261,8 +261,8 @@ public sealed class AutoDjMediaService : Service
                 var pb = new PlaybackState.Builder()
                     .SetActions(actions)!
                     .SetState(np.Playing ? PlaybackStateCode.Playing : PlaybackStateCode.Paused, PlaybackState.PlaybackPositionUnknown, np.Playing ? 1.0f : 0.0f)!;
-                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomSave, "Save Mix", global::Android.Resource.Drawable.BtnStarBigOn).Build()!);
-                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomStop, "Stop Auto-DJ", global::Android.Resource.Drawable.IcMenuCloseClearCancel).Build()!);
+                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomSave, new Java.Lang.String("Save Mix"), global::Android.Resource.Drawable.IcMenuSave).Build()!);
+                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomStop, new Java.Lang.String("Stop Auto-DJ"), global::Android.Resource.Drawable.IcMenuCloseClearCancel).Build()!);
                 _session.SetPlaybackState(pb.Build());
             }
 
@@ -299,7 +299,7 @@ public sealed class AutoDjMediaService : Service
                 Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMediaNext),
                 "Next Mix", MakeActionIntent(ActionNext, 3)).Build());
             nb.AddAction(new Notification.Action.Builder(
-                Icon.CreateWithResource(this, global::Android.Resource.Drawable.BtnStarBigOn),
+                Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuSave),
                 "Save Mix", MakeActionIntent(ActionSave, 4)).Build());
             nb.AddAction(new Notification.Action.Builder(
                 Icon.CreateWithResource(this, global::Android.Resource.Drawable.IcMenuCloseClearCancel),
