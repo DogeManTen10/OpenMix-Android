@@ -513,32 +513,14 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 58px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('OPENMIX', W / 2, 175);
+    ctx.font = '900 58px "DropMix Avenir", "Avenir Next", sans-serif';
+    ctx.fillText('OPENMIX', W / 2, H / 2 - 22);
     ctx.fillStyle = wg;
-    ctx.fillRect(W / 2 - 140, 218, 280, 6);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(W / 2, H / 2, 148, 0, Math.PI * 2);
-    ctx.setLineDash([14, 10]);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(0,229,255,0.78)';
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(0,229,255,0.08)';
-    ctx.fill();
-    ctx.fillStyle = '#00E5FF';
-    ctx.font = '900 24px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('25mm NTAG215', W / 2, H / 2 - 18);
-    ctx.fillStyle = '#FFFFFFCC';
-    ctx.font = '700 19px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('NFC STICKER ZONE', W / 2, H / 2 + 18);
-    ctx.restore();
+    ctx.fillRect(W / 2 - 140, H / 2 + 24, 280, 7);
 
     ctx.fillStyle = '#9BA6C2';
-    ctx.font = '800 20px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('63 × 88 mm · TAP TO PIXEL FOLD NFC', W / 2, H - 110);
+    ctx.font = '800 20px "DropMix Avenir", "Avenir Next", sans-serif';
+    ctx.fillText('63 × 88 mm · CUSTOM DROPMIX CARD', W / 2, H - 110);
     ctx.restore();
   }
 
@@ -694,7 +676,6 @@
     close();
     await Promise.all([fetchRemapsList(), fetchAllDecks()]);
 
-    const isMobile = !(window.OMSettings && window.OMSettings()?.isDesktop);
     const rebuildUi = () => {
       if (!layer) return;
       const isWild = curCard.type === 'Wild';
@@ -740,7 +721,6 @@
       layer.innerHTML = `
         <div class="cp-hd">
           <b>🖨️ DROPMIX CARD PRINTER · 63×88mm (300 DPI)</b>
-          ${isMobile && window.OMPhoneNfc ? `<button class="cp-btn on" id="cp-nfc">📡 WRITE / BIND NFC</button>` : ''}
           <button class="cp-btn pri" id="cp-dl">⬇ DOWNLOAD PNG</button>
           <button class="cp-btn" id="cp-close">✕ CLOSE</button>
         </div>
@@ -749,7 +729,7 @@
             <canvas id="cp-cvs"></canvas>
             <div class="cp-opts">
               <button class="cp-btn on" data-cp-side="front">CARD FRONT</button>
-              <button class="cp-btn" data-cp-side="back">NFC BACK GUIDE</button>
+              <button class="cp-btn" data-cp-side="back">CARD BACK</button>
               <button class="cp-btn" data-cp-side="pair">FRONT + BACK</button>
               <button class="cp-btn" id="cp-bleed">✂️ CROP MARKS</button>
             </div>
@@ -784,8 +764,6 @@
 
       layer.querySelector('#cp-close').onclick = close;
       layer.querySelector('#cp-dl').onclick = downloadPng;
-      const nfcBtn = layer.querySelector('#cp-nfc');
-      if (nfcBtn) nfcBtn.onclick = () => { close(); closePicker(); window.OMPhoneNfc?.openForCard?.(curCard); };
       layer.querySelectorAll('[data-cp-side]').forEach(b => {
         b.onclick = () => { opts.side = b.dataset.cpSide; renderPreview(); };
       });

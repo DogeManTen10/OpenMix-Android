@@ -109,15 +109,6 @@ internal sealed class AndroidLocalServer : IDisposable
     private static readonly HttpClient _pcProxyHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
     public bool PcConnected => !string.IsNullOrEmpty(_pcPeerUrl) && (DateTime.UtcNow - _pcLastSeenUtc).TotalSeconds < 16;
 
-    // Phone NFC Card Reader / Writer + Beam-to-PC state
-    private readonly object _nfcLock = new();
-    private readonly Dictionary<string, string> _nfcBindings = new(StringComparer.OrdinalIgnoreCase);
-    private string _nfcBindingsFile = "";
-    private bool _nfcBeamToPc;
-    private int _nfcTargetSlot = -1; // -1 = AUTO match slot by card type
-    private volatile string? _pendingNfcBindCid;
-    public string? PendingNfcBindCid => _pendingNfcBindCid;
-
     // Settings state
     private double _musicVol = 1.0, _fxVol = 1.0, _crowdVol = 1.0;
     private bool _reminders = true;
@@ -278,8 +269,6 @@ internal sealed class AndroidLocalServer : IDisposable
 
         LoadSettings();
         LoadModePrefs();
-        _nfcBindingsFile = IOPath.Combine(_dataDir, "nfc_cards.json");
-        LoadNfcBindings();
 
         _table.PadChanged += (pad, c) =>
         {
@@ -752,7 +741,6 @@ internal sealed class AndroidLocalServer : IDisposable
         tvCompanionReady = _tvCompanionReady,
         appIcons = AppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
         remapCount = _remaps.Count,
-        nfcBoundCount = _nfcBindings.Count,
         languages = Loc.Languages.ToArray(),
         audio = _mix != null,
         board = _boardStatus.Enabled,
@@ -1509,37 +1497,6 @@ internal sealed class AndroidLocalServer : IDisposable
         if (method == "GET" && r == "discord/status")
         {
             await WriteJsonAsync(ctx, _discordSdk.GetStatus());
-            return;
-        }
-
-        // ---- Phone NFC Card Scanner & Writer (Play Locally or Beam Live to Windows PC) ----
-        if (method == "GET" && r == "nfc/status")
-        {
-            await WriteJsonAsync(ctx, BuildNfcStatusView());
-            return;
-        }
-        if (method == "POST" && r == "nfc/config")
-        {
-            var req = await ReadJsonAsync<NfcConfigRequest>(ctx);
-            lock (_nfcLock)
-            {
-                if (req?.BeamToPc is bool bp) _nfcBeamToPc = bp;
-                if (req?.TargetSlot is int sv) _nfcTargetSlot = Math.Clamp(sv, -1, 4);
-                if (req?.PendingBindCid != null)
-                    _pendingNfcBindCid = string.IsNullOrWhiteSpace(req.PendingBindCid) ? null : req.PendingBindCid.Trim();
-            }
-            await WriteJsonAsync(ctx, BuildNfcStatusView());
-            return;
-        }
-        if (method == "POST" && r == "nfc/unbind")
-        {
-            var req = await ReadJsonAsync<NfcUnbindRequest>(ctx);
-            string uid = (req?.Uid ?? "").Trim();
-            if (!string.IsNullOrEmpty(uid))
-            {
-                lock (_nfcLock) { _nfcBindings.Remove(uid); SaveNfcBindings(); }
-            }
-            await WriteJsonAsync(ctx, BuildNfcStatusView());
             return;
         }
 
@@ -3582,178 +3539,6 @@ internal sealed class AndroidLocalServer : IDisposable
         }
     }
 
-    private void LoadNfcBindings()
-    {
-        try
-        {
-            if (!File.Exists(_nfcBindingsFile)) return;
-            var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(_nfcBindingsFile));
-            if (dict == null) return;
-            lock (_nfcLock)
-            {
-                _nfcBindings.Clear();
-                foreach (var kv in dict)
-                    if (!string.IsNullOrWhiteSpace(kv.Key) && !string.IsNullOrWhiteSpace(kv.Value))
-                        _nfcBindings[kv.Key.Trim().ToUpperInvariant()] = kv.Value.Trim();
-            }
-        }
-        catch { }
-    }
-
-    private void SaveNfcBindings()
-    {
-        try
-        {
-            Dictionary<string, string> copy;
-            lock (_nfcLock) copy = new Dictionary<string, string>(_nfcBindings);
-            File.WriteAllText(_nfcBindingsFile, JsonSerializer.Serialize(copy));
-        }
-        catch { }
-    }
-
-    private object BuildNfcStatusView()
-    {
-        bool available = false, enabled = false;
-        try
-        {
-            var ad = global::Android.Nfc.NfcAdapter.GetDefaultAdapter(_context);
-            available = ad != null;
-            enabled = ad != null && ad.IsEnabled;
-        }
-        catch { }
-
-        List<object> list = new();
-        bool beam; int slot; string pend;
-        lock (_nfcLock)
-        {
-            beam = _nfcBeamToPc;
-            slot = _nfcTargetSlot;
-            pend = _pendingNfcBindCid ?? "";
-            foreach (var kv in _nfcBindings)
-            {
-                var c = _db.ResolveCid(kv.Value);
-                list.Add(new
-                {
-                    uid = kv.Key,
-                    cid = kv.Value,
-                    name = c?.Name ?? kv.Value,
-                    artist = c?.Artist ?? "",
-                    type = c?.Type.ToString() ?? "Lead",
-                    image = c?.ImageName ?? "",
-                });
-            }
-        }
-        return new
-        {
-            available,
-            enabled,
-            beamToPc = beam,
-            pcConnected = PcConnected,
-            pcName = _pcPeerName,
-            targetSlot = slot,
-            pendingBindCid = pend,
-            bindings = list,
-        };
-    }
-
-    public object CompleteNfcBind(string uid, string cid, bool wroteNdef)
-    {
-        uid = uid.Trim().ToUpperInvariant();
-        cid = cid.Trim();
-        lock (_nfcLock)
-        {
-            _nfcBindings[uid] = cid;
-            _pendingNfcBindCid = null;
-            SaveNfcBindings();
-        }
-        var card = _db.ResolveCid(cid);
-        string name = card?.Name ?? cid;
-        return new
-        {
-            kind = "bound",
-            uid,
-            cid,
-            wroteNdef,
-            message = wroteNdef
-                ? $"📡 WROTE & BOUND NFC TAG -> {name.ToUpperInvariant()}!"
-                : $"📡 BOUND NFC TAG UID -> {name.ToUpperInvariant()}!",
-        };
-    }
-
-    private static int AutoSlotForCard(Card c) => c.Type switch
-    {
-        CardType.Lead => 0,
-        CardType.Loop => 1,
-        CardType.Wild => 2,
-        CardType.Beat => 3,
-        CardType.Bass => 4,
-        _             => 2,
-    };
-
-    public async Task<object> HandlePhoneNfcScanAsync(string uid, string? ndefCid)
-    {
-        uid = uid.Trim().ToUpperInvariant();
-        string? cid = ndefCid;
-        bool beam;
-        int slotChoice;
-        lock (_nfcLock)
-        {
-            if (string.IsNullOrWhiteSpace(cid) && _nfcBindings.TryGetValue(uid, out var mapped)) cid = mapped;
-            beam = _nfcBeamToPc;
-            slotChoice = _nfcTargetSlot;
-        }
-
-        if (string.IsNullOrWhiteSpace(cid))
-        {
-            return new
-            {
-                kind = "unbound",
-                uid,
-                message = $"📡 NEW NFC TAG ({uid[^Math.Min(8, uid.Length)..]}) — OPEN SETTINGS → PHONE NFC TO BIND A CARD!",
-            };
-        }
-
-        var card = _db.ResolveCid(cid);
-        if (card == null)
-        {
-            return new { kind = "unknown", uid, cid, message = $"📡 UNKNOWN NFC CARD ({cid})" };
-        }
-
-        int pad = slotChoice is >= 0 and <= 4 ? slotChoice : AutoSlotForCard(card);
-        if (beam && PcConnected && !string.IsNullOrEmpty(_pcPeerUrl))
-        {
-            try
-            {
-                var url = _pcPeerUrl.TrimEnd('/') + "/api/digital/play";
-                var json = JsonSerializer.Serialize(new { cid = card.Cid, pad });
-                using var resp = await _pcProxyHttp.PostAsync(url, new StringContent(json, Encoding.UTF8, "application/json"));
-                if (resp.IsSuccessStatusCode)
-                {
-                    return new
-                    {
-                        kind = "beamed",
-                        uid,
-                        cid = card.Cid,
-                        pad,
-                        message = $"🖥️ BEAMED TO PC: {card.Name.ToUpperInvariant()} → SLOT {pad + 1}!",
-                    };
-                }
-            }
-            catch { }
-        }
-
-        _table.BoardCard(pad, card, true);
-        _table.Touch();
-        return new
-        {
-            kind = "played",
-            uid,
-            cid = card.Cid,
-            pad,
-            message = $"📡 NFC PLAYED: {card.Name.ToUpperInvariant()} → SLOT {pad + 1}!",
-        };
-    }
-
     private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
@@ -3789,7 +3574,5 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record UploadFileRequest(string? FileName, string? DataBase64);
     private sealed record RemapImportRequest(CardRemap[]? Remaps = null);
     private sealed record RemapSyncRequest(string? PeerUrl = null);
-    private sealed record NfcConfigRequest(bool? BeamToPc = null, int? TargetSlot = null, string? PendingBindCid = null);
-    private sealed record NfcUnbindRequest(string? Uid = null);
     private sealed record RemapExportPayload(string? DeviceName = null, CardRemap[]? Remaps = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
 }

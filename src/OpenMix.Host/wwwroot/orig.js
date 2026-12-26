@@ -112,7 +112,6 @@
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
       ['om-cp-layer', () => window.OMCardPrinter && window.OMCardPrinter.close()],
       ['om-cp-picker', () => window.OMCardPrinter && window.OMCardPrinter.closePicker()],
-      ['om-nfc-layer', () => window.OMPhoneNfc && window.OMPhoneNfc.close()],
       ['om-dh', () => window.OMDropHero && window.OMDropHero.close()],
       ['dc-layer', () => closeDigitalDrawer()],
       ['cs-layer', () => document.getElementById('cs-layer')?.remove()],
@@ -2963,7 +2962,6 @@
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
-      !st.isDesktop ? `<div class="st-row link" data-a="st-nfc">PHONE NFC CARDS<div class="rt" style="color:#50B048">${st.nfcBoundCount ? `${st.nfcBoundCount} BOUND ` : 'READY '}${arr}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>`,
@@ -4074,9 +4072,6 @@
           uiSfx('button_select');
           window.OrigUI.render(lastState);
         }
-      }
-      else if (a === 'st-nfc') {
-        window.OMPhoneNfc?.open?.();
       }
       else if (a === 'st-triggers') {
         const next = !(settingsCache && settingsCache.adaptiveTriggers !== false);
