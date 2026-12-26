@@ -5196,10 +5196,8 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
     {
         try
         {
-            var dm = _context.Resources?.DisplayMetrics;
-            int w = Math.Clamp(dm?.WidthPixels ?? 1080, 720, 2200);
-            int h = Math.Clamp(dm?.HeightPixels ?? 2280, 1080, 2600);
-            if (w > h) (w, h) = (h, w); // Portrait phone wallpaper orientation
+            int w = 1080;
+            int h = 1920;
             using var bmp = global::Android.Graphics.Bitmap.CreateBitmap(w, h, global::Android.Graphics.Bitmap.Config.Argb8888!);
             using var c = new global::Android.Graphics.Canvas(bmp);
             c.DrawColor(global::Android.Graphics.Color.Rgb(6, 7, 14));

@@ -36,7 +36,7 @@ namespace OpenMix.Android;
     Exported = true,
     ScreenOrientation = ScreenOrientation.SensorLandscape,
     ResizeableActivity = true,
-    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden | ConfigChanges.Density,
+    ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden | ConfigChanges.Density | ConfigChanges.UiMode,
     Theme = "@android:style/Theme.NoTitleBar.Fullscreen")]
 [IntentFilter(
     new[] { Intent.ActionView },

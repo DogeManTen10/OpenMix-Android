@@ -35,7 +35,7 @@
   const edgeGlowEl = $('#edge-glow');
   const EDGE_COL = { Lead: '#FFF100', Loop: '#EB0C6D', Beat: '#00BFF3', Bass: '#50B048', Fx: '#c8a6ff' };
   const WILD_CYCLE = ['#EB0C6D', '#FFF100', '#50B048', '#00BFF3'];
-  let globalPrevTops = null, recentPlaced = null;
+  let globalPrevTops = null, recentPlaced = null, settingsCache = null;
   const canUseVisualizer = () => !!(settingsCache && settingsCache.isDesktop) || document.body.classList.contains('fold-tall');
   function fit() {
     const vw = stageWrap.clientWidth || innerWidth, vh = stageWrap.clientHeight || innerHeight;
@@ -2415,7 +2415,7 @@
     const bootUi = localStorage.getItem('om-ui-style') || 'classic';
     applyUiStyleTheme({ uiStyle: bootUi });
   } catch { applyUiStyleTheme({ uiStyle: 'classic' }); }
-  let settingsCache = null, pauseOpen = false;
+  let pauseOpen = false;
   // Auto-detect when Google TV connects/disconnects in Companion Mode so the TV Audio switch appears live
   setInterval(() => {
     fetch('/api/settings').then(r => r.json()).then(d => {
