@@ -3359,7 +3359,9 @@ app.MapPost("/api/customcard/delete", (CustomStudioDeleteRequest req) =>
 object aiProcLock = new();
 System.Diagnostics.Process? aiProc = null;
 using var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
-string aiDir = Path.Combine(root, "ai");
+string aiDir = new[] { Path.Combine(AppContext.BaseDirectory, "ai"), Path.Combine(root, "ai"), @"D:\OpenMix\ai" }
+    .FirstOrDefault(d => File.Exists(Path.Combine(d, "venv", "Scripts", "python.exe")) && File.Exists(Path.Combine(d, "ai_server.py")))
+    ?? Path.Combine(AppContext.BaseDirectory, "ai");
 string aiPython = Path.Combine(aiDir, "venv", "Scripts", "python.exe");
 string aiScript = Path.Combine(aiDir, "ai_server.py");
 const string AiBaseUrl = "http://127.0.0.1:5089";

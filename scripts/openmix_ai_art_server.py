@@ -408,8 +408,9 @@ def analyze_audio_file(path):
     try:
         tempo_arr, _ = librosa.beat.beat_track(y=y, sr=sr)
         bpm = float(np.atleast_1d(tempo_arr)[0])
-        if bpm < 55: bpm *= 2.0
-        if bpm > 195: bpm /= 2.0
+        if bpm < 30: bpm = 120.0
+        elif bpm < 55: bpm *= 2.0
+        elif bpm > 195: bpm /= 2.0
     except Exception:
         bpm = 120.0
 
@@ -451,12 +452,13 @@ def analyze_audio_file(path):
         if smin > best_score:
             best_score, best_key, best_mode = smin, key_names[k], "Minor"
 
-    # 7. Real Vocal / Lyric Listening via faster-whisper!
+    # 7. Real Vocal / Lyric Listening via faster-whisper (pass 16kHz float32 array directly to bypass PyAV!)
     lyrics = ""
     wm = get_whisper()
     if wm is not None:
         try:
-            segs, _info = wm.transcribe(path, beam_size=1, vad_filter=True, condition_on_previous_text=False)
+            y16 = librosa.resample(y, orig_sr=sr, target_sr=16000).astype(np.float32)
+            segs, _info = wm.transcribe(y16, beam_size=1, vad_filter=True, condition_on_previous_text=False)
             kept = []
             for seg in segs:
                 t = (seg.text or "").strip()
