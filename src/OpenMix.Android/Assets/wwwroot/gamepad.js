@@ -1056,7 +1056,7 @@
     if (window.__omBack && window.__omBack()) { rumblePulse(0.16, 26, 0.24); return; }
     // 3. Step back to the previous menu (Deck Builder, Add to Collection, Settings, Modes, Cards, Collection, Mixes, Main -> Freestyle)
     const backBtn = document.querySelector(
-      '#sty-close, #upd-x, #drpc-x, #cs-close, #rm-close, #dk-close, #dc-close, ' +
+      '#adj-close, #sty-close, #upd-x, #drpc-x, #cs-close, #rm-close, #dk-close, #dc-close, ' +
       '[data-a="db-back"], [data-a="cl-back"], ' +
       '.mn-top-ic[src="/ui/sys_back"], ' +
       '.mn-top-ic[data-a="mn-go"], .mn-top-ic[data-a="mn-close"], ' +

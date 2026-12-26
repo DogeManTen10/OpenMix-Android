@@ -3355,6 +3355,24 @@ app.MapPost("/api/customcard/delete", (CustomStudioDeleteRequest req) =>
     return Results.Ok(new { ok = true });
 });
 
+// ---- Endless Auto-DJ Engine (PC) ----
+var autoDj = new AutoDjEngine(
+    table,
+    () => director?.Master.Tempo ?? mix?.PlayBpm ?? 120.0,
+    () => { var m = director?.Master ?? (120.0, (int?)null, (bool?)null); return (m.Key, m.Minor); });
+autoDj.StateChanged += () => table.Touch();
+
+app.MapGet("/api/autodj", () => Results.Ok(autoDj.GetStatus()));
+app.MapPost("/api/autodj", (AutoDjRequest? req) =>
+{
+    if (req?.Enabled == true) autoDj.Start(req.PaceBars, req.Genre);
+    else if (req?.Enabled == false) autoDj.Stop();
+    else autoDj.Configure(req?.PaceBars, req?.Genre);
+    return Results.Ok(autoDj.GetStatus());
+});
+app.MapPost("/api/autodj/next", () => { autoDj.NextMix(); return Results.Ok(autoDj.GetStatus()); });
+app.MapPost("/api/autodj/swap", () => { autoDj.SwapOne(); return Results.Ok(autoDj.GetStatus()); });
+
 // ---- Local RTX 4090 AI Audio-to-DropMix-Art Bridge (127.0.0.1:5089) ----
 object aiProcLock = new();
 System.Diagnostics.Process? aiProc = null;
@@ -3725,7 +3743,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { try { lock (aiProcLock) { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } } catch { } onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { try { autoDj.Dispose(); } catch { } try { lock (aiProcLock) { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } } catch { } onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -4192,3 +4210,4 @@ sealed record MixImportSyncRequest(Snapshot[]? Mixes = null);
 sealed record MixSyncRequest(string? PeerUrl = null);
 sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
 sealed record UpdateInstallRequest(string? DownloadUrl = null, string? BuildId = null);
+sealed record AutoDjRequest(bool? Enabled = null, int? PaceBars = null, string? Genre = null);

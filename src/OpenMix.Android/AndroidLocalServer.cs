@@ -40,7 +40,7 @@ internal sealed class BoardStatus
     public int[] UnknownSlots { get; set; } = Array.Empty<int>();
 }
 
-internal sealed class AndroidLocalServer : IDisposable
+internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
 {
     private const string Tag = "OpenMixWeb";
     public const int Port = 5050;
@@ -91,6 +91,15 @@ internal sealed class AndroidLocalServer : IDisposable
     private readonly long[] _padOrder = new long[5];
     private long _padSeq;
     private Card? _lastPlayedCard;
+    private readonly AutoDjEngine _autoDj;
+    private string? _autoDjToastNote;
+    private long _autoDjToastUntilMs;
+    public bool AutoDjEnabled => _autoDj.Enabled;
+    public void RefreshAutoDjNotification()
+    {
+        if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        else AutoDjMediaService.StopService(_context);
+    }
     private double[]? _mixVolumesBefore;
     private int _exporting;
     private readonly List<int> _liveFxIds = new();
@@ -283,6 +292,19 @@ internal sealed class AndroidLocalServer : IDisposable
                 _lastPlayedCard = c;
             }
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
+            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        };
+
+        _autoDj = new AutoDjEngine(
+            _table,
+            () => _director?.Master.Tempo ?? _mix?.PlayBpm ?? 120.0,
+            () => { var m = _director?.Master ?? (120.0, (int?)null, (bool?)null); return (m.Key, m.Minor); });
+        AutoDjMediaService.Attach(this);
+        _autoDj.StateChanged += () =>
+        {
+            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            else AutoDjMediaService.StopService(_context);
+            _table.Touch();
         };
     }
 
@@ -1481,6 +1503,47 @@ internal sealed class AndroidLocalServer : IDisposable
         {
             var req = await ReadJsonAsync<UpdateInstallRequest>(ctx);
             await HandleUpdateInstallAsync(ctx, req, ct);
+            return;
+        }
+        if (method == "GET" && r == "autodj")
+        {
+            await WriteJsonAsync(ctx, _autoDj.GetStatus());
+            return;
+        }
+        if (method == "POST" && r == "autodj")
+        {
+            var req = await ReadJsonAsync<AutoDjRequest>(ctx);
+            if (req?.Enabled == true)
+            {
+                _autoDj.Start(req.PaceBars, req.Genre);
+                if (_context is MainActivity ma) ma.SetExternalAudioPaused(false);
+                AutoDjMediaService.StartOrRefresh(_context);
+            }
+            else if (req?.Enabled == false)
+            {
+                _autoDj.Stop();
+                AutoDjMediaService.StopService(_context);
+            }
+            else
+            {
+                _autoDj.Configure(req?.PaceBars, req?.Genre);
+                if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            }
+            await WriteJsonAsync(ctx, _autoDj.GetStatus());
+            return;
+        }
+        if (method == "POST" && r == "autodj/next")
+        {
+            _autoDj.NextMix();
+            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            await WriteJsonAsync(ctx, _autoDj.GetStatus());
+            return;
+        }
+        if (method == "POST" && r == "autodj/swap")
+        {
+            _autoDj.SwapOne();
+            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            await WriteJsonAsync(ctx, _autoDj.GetStatus());
             return;
         }
         if (method == "GET" && r == "ai/art/status")
@@ -4352,6 +4415,8 @@ internal sealed class AndroidLocalServer : IDisposable
     public void Dispose()
     {
         _cts?.Cancel();
+        try { _autoDj.Dispose(); } catch { }
+        try { AutoDjMediaService.StopService(_context); } catch { }
         try { if (_updReceiver != null) { _context.UnregisterReceiver(_updReceiver); _updReceiver = null; } } catch { }
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
         try { _discordSdk.Dispose(); } catch { }
@@ -4464,4 +4529,107 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record MixSyncRequest(string? PeerUrl = null);
     private sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
     private sealed record UpdateInstallRequest(string? DownloadUrl = null, string? BuildId = null);
+    private sealed record AutoDjRequest(bool? Enabled = null, int? PaceBars = null, string? Genre = null);
+
+    // ---- IAutoDjMediaHost (Pixel / Android Lock-Screen Media Player & Background Controls) ----
+    private string? ResolveCardArtDiskPath(Card? card)
+    {
+        if (card == null || string.IsNullOrWhiteSpace(card.ImageName)) return null;
+        var fn = IOPath.GetFileName(card.ImageName);
+        if (!string.IsNullOrWhiteSpace(fn))
+        {
+            var custom = IOPath.Combine(_customArtDir, fn);
+            if (File.Exists(custom)) return custom;
+        }
+        var safe = IOPath.GetFileNameWithoutExtension(card.ImageName);
+        foreach (var dir in new[] { _hdDir, _pngDir, _thumbDir })
+        {
+            var found = FindArtFile(dir, safe);
+            if (found != null) return found.Value.Path;
+        }
+        return null;
+    }
+
+    public AutoDjNowPlaying GetNowPlaying()
+    {
+        var master = _director?.Master ?? (Tempo: _mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
+        string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
+        string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
+        var ordered = Enumerable.Range(0, 5)
+            .Select(i => (Card: _table.Top(i), Seq: _padOrder[i]))
+            .Where(x => x.Card != null)
+            .OrderByDescending(x => x.Seq)
+            .Select(x => x.Card!)
+            .ToList();
+        var featured = ordered.FirstOrDefault() ?? _lastPlayedCard;
+        string title = ordered.Count switch
+        {
+            0 => "OpenMix Auto-DJ",
+            1 => $"{ordered[0].Name} — {ordered[0].Artist}",
+            2 => $"{ordered[0].Name} × {ordered[1].Name}",
+            _ => $"{ordered[0].Name} × {ordered[1].Name} (+{ordered.Count - 2})",
+        };
+        string genreTag = _autoDj.Genre == "all" ? "" : $" · {_autoDj.Genre.ToUpperInvariant()}";
+        string sub = $"{Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}{genreTag}";
+        string? note = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < _autoDjToastUntilMs ? _autoDjToastNote : null;
+        return new AutoDjNowPlaying(_autoDj.Enabled, !_table.Paused, title, sub, ResolveCardArtDiskPath(featured), note);
+    }
+
+    public void TogglePlayPause() => SetPlaying(_table.Paused);
+
+    public void SetPlaying(bool play)
+    {
+        _table.Paused = !play;
+        if (_context is MainActivity ma) ma.SetExternalAudioPaused(!play);
+        _table.Touch();
+        if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+    }
+
+    public void NextMix() => _autoDj.NextMix();
+    public void SwapOne() => _autoDj.SwapOne();
+
+    public void SaveCurrentMix()
+    {
+        try
+        {
+            var cards = Enumerable.Range(0, 5).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
+            if (cards.Count < 2) return;
+            var (tempo, key, minor) = _director?.Master ?? (_mix?.PlayBpm ?? 120, null, null);
+            var snap = new Snapshot
+            {
+                Time = DateTime.Now,
+                Name = "Auto-DJ Mix",
+                Source = "kStudio",
+                OriginDevice = IsTvDevice() ? "TV" : "Phone",
+                Tempo = Math.Round(tempo),
+                Key = ((MusicKey)(key ?? 0)).ToString(),
+                Mode = minor == true ? "Minor" : "Major",
+                Slots = cards.OrderBy(x => _padOrder[x.Slot]).Select(x =>
+                {
+                    float lv = (float)(_director?.Volume(x.Slot) ?? 0.683);
+                    return MixUtil.BuildSlot(x.Card!, x.Slot, lv, _db);
+                }).ToList(),
+            };
+            bool dup = _mixes.IsDuplicate(snap);
+            if (!dup) _mixes.Add(snap);
+            _director?.PlayClip("snapshot_success");
+            _autoDjToastNote = dup ? "ALREADY SAVED" : "★ SAVED TO MIXES";
+            _autoDjToastUntilMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 4500;
+            if (!dup && PcConnected) _ = Task.Run(() => SyncMixesWithPeerAsync(_pcPeerUrl, _cts?.Token ?? CancellationToken.None, 900));
+            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        }
+        catch { }
+    }
+
+    public void StopAutoDj()
+    {
+        _autoDj.Stop();
+        AutoDjMediaService.StopService(_context);
+        if (_context is MainActivity ma && !ma.IsInForeground)
+        {
+            _table.Paused = true;
+            ma.SetExternalAudioPaused(true);
+        }
+        _table.Touch();
+    }
 }

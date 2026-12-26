@@ -86,12 +86,53 @@ public class MainActivity : Activity, ISensorEventListener
     private readonly object _audioLock = new();
     private AudioTrack? _audioTrack;
     private AudioFocusRequestClass? _audioFocusRequest;
-    private readonly AudioFocusListener _audioFocusListener = new();
+    private AudioFocusListener? _audioFocusListener;
     private volatile bool _audioPaused;
+    private volatile bool _isInForeground;
+    private volatile bool _pausedByAudioFocus;
 
     private sealed class AudioFocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
-        public void OnAudioFocusChange(AudioFocus focusChange) { }
+        private readonly MainActivity _act;
+        public AudioFocusListener(MainActivity act) => _act = act;
+        public void OnAudioFocusChange(AudioFocus focusChange) => _act.HandleAudioFocusChange(focusChange);
+    }
+
+    private void HandleAudioFocusChange(AudioFocus focusChange)
+    {
+        if (_server?.AutoDjEnabled != true) return;
+        if (focusChange == AudioFocus.Loss || focusChange == AudioFocus.LossTransient)
+        {
+            if (_table != null && !_table.Paused)
+            {
+                _pausedByAudioFocus = focusChange == AudioFocus.LossTransient;
+                _table.Paused = true;
+                PauseAudioImmediate();
+                _server?.RefreshAutoDjNotification();
+            }
+        }
+        else if (focusChange == AudioFocus.Gain && _pausedByAudioFocus)
+        {
+            _pausedByAudioFocus = false;
+            if (_table != null) _table.Paused = false;
+            ResumeAudio();
+            _server?.RefreshAutoDjNotification();
+        }
+    }
+
+    internal bool IsInForeground => _isInForeground;
+
+    internal void SetExternalAudioPaused(bool pause)
+    {
+        if (pause)
+        {
+            PauseAudioImmediate();
+        }
+        else
+        {
+            RequestExclusiveAudioFocus();
+            ResumeAudio();
+        }
     }
 
     private void RequestExclusiveAudioFocus()
@@ -108,6 +149,7 @@ public class MainActivity : Activity, ISensorEventListener
                         .SetUsage(AudioUsageKind.Media)!
                         .SetContentType(AudioContentType.Music)!
                         .Build()!;
+                    _audioFocusListener ??= new AudioFocusListener(this);
                     _audioFocusRequest = new AudioFocusRequestClass.Builder(AudioFocus.Gain)
                         .SetAudioAttributes(attrs)!
                         .SetAcceptsDelayedFocusGain(false)!
@@ -501,13 +543,14 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnResume()
     {
         base.OnResume();
+        _isInForeground = true;
         RequestExclusiveAudioFocus();
         if (!_booted)
         {
             TryBootApp();
             if (!_booted) return;
         }
-        ResumeAudio();
+        if (_table?.Paused != true) ResumeAudio();
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.RegisterListener(this, _hingeSensor, SensorDelay.Ui);
         EvaluateFoldPosture(forceNotify: true);
@@ -515,9 +558,13 @@ public class MainActivity : Activity, ISensorEventListener
 
     protected override void OnPause()
     {
-        PauseAudioImmediate();
+        _isInForeground = false;
+        if (_server?.AutoDjEnabled != true)
+        {
+            PauseAudioImmediate();
+            AbandonExclusiveAudioFocus();
+        }
         try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
-        AbandonExclusiveAudioFocus();
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.UnregisterListener(this);
         base.OnPause();
@@ -525,9 +572,13 @@ public class MainActivity : Activity, ISensorEventListener
 
     protected override void OnStop()
     {
-        PauseAudioImmediate();
+        _isInForeground = false;
+        if (_server?.AutoDjEnabled != true)
+        {
+            PauseAudioImmediate();
+            AbandonExclusiveAudioFocus();
+        }
         try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
-        AbandonExclusiveAudioFocus();
         base.OnStop();
     }
 
@@ -1599,6 +1650,7 @@ public class MainActivity : Activity, ISensorEventListener
     protected override void OnDestroy()
     {
         _appCts?.Cancel();
+        AutoDjMediaService.StopService(this);
         CancelBoardBatteryNotification();
         StopAndReleaseAudioImmediate();
         _lightsCts?.Cancel();

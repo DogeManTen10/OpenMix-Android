@@ -463,7 +463,7 @@
       : `<svg viewBox="0 0 48 48" width="42" height="42" fill="#FF2D55"><circle cx="24" cy="24" r="13"/></svg>`;
     const recTimeStr = fRecOn ? `${String(Math.floor(fRecSec / 60)).padStart(2, '0')}:${String(Math.floor(fRecSec % 60)).padStart(2, '0')}` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -3086,6 +3086,7 @@
       `<div class="st-row link" data-a="st-rem">${LU('Menu_Settings_GameplayReminders', 'Hints')}<div class="rt">${st.reminders === false ? 'OFF' : 'ON'}</div></div>`,
       `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
       // Page 2+ — Modes, Tools, Hardware & Companion
+      `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt" style="color:${window.OMAutoDj?.isEnabled?.() ? '#39FF9E' : '#00E5FF'}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'MIX'} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
@@ -4253,6 +4254,10 @@
           window.OrigUI.render(lastState);
         });
       }
+      else if (a === 'st-autodj') {
+        haptic('light');
+        window.OMAutoDj?.open();
+      }
       else if (a === 'st-drophero') {
         window.__menu = null; stage.innerHTML = ''; stage._mode = null;
         if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
@@ -5133,6 +5138,8 @@
       #dc-layer .dc-card .smart-tag.b{background:#FFD000;color:#120d00}
       .o-icon.f-rec-on{background:#FF2D55!important;border-color:#fff!important;box-shadow:0 0 22px #FF2D55!important;animation:om-rec-pulse 1.1s ease-in-out infinite}
       .f-rec-pill{display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(255,45,85,.22);border:2px solid #FF2D55;color:#fff;font:900 24px/1 var(--o-din,sans-serif);letter-spacing:.12em;cursor:pointer;margin-left:10px;box-shadow:0 0 18px rgba(255,45,85,.45)}
+      .adj-top-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;background:rgba(10,16,30,.78);border:2px solid rgba(0,229,255,.55);color:#8beeff;font:900 22px/1 var(--o-din,sans-serif);letter-spacing:.1em;cursor:pointer;margin-left:10px;white-space:nowrap}
+      .adj-top-pill.on{background:linear-gradient(120deg,rgba(0,229,255,.94),rgba(57,255,158,.94));border-color:#fff;color:#040914;box-shadow:0 0 22px rgba(0,229,255,.65)}
       .f-rec-pill i{width:14px;height:14px;border-radius:50%;background:#FF2D55;box-shadow:0 0 10px #FF2D55;animation:om-rec-pulse 1s ease-in-out infinite}
       @keyframes om-rec-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(.94)}}
       #dc-layer .dc-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 34px;display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;align-items:start}
