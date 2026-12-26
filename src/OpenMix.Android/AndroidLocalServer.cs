@@ -304,6 +304,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         {
             if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
             else AutoDjMediaService.StopService(_context);
+            if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
             _table.Touch();
         };
     }
@@ -4455,7 +4456,16 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
             .ToList();
         var activeCards = ordered.Select(x => x.Card!).ToList();
         var recentCard = activeCards.FirstOrDefault() ?? _lastPlayedCard;
-        string modeLabel = m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
+        string modeLabel;
+        if (_autoDj.Enabled)
+        {
+            string gTag = _autoDj.Genre == "all" ? "" : $" · {_autoDj.Genre.ToUpperInvariant()}";
+            modeLabel = _table.Paused ? "Auto-DJ (Paused)" : $"Auto-DJ{gTag}";
+        }
+        else
+        {
+            modeLabel = m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
+        }
         string details = activeCards.Count > 0
             ? $"{modeLabel} · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}"
             : $"{modeLabel} · OpenMix";
@@ -4589,6 +4599,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         if (_context is MainActivity ma) ma.SetExternalAudioPaused(!play);
         _table.Touch();
         if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
     }
 
     public void NextMix() => _autoDj.NextMix();

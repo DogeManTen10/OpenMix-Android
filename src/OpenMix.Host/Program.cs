@@ -1944,6 +1944,7 @@ DateTime mobileRelayUntilUtc = DateTime.MinValue;
 using var pcArtHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(5) };
 Task<string> ResolvePcDiscordArtAsync(Card? card) =>
     OpenMix.Host.DiscordArtResolver.ResolveAsync(card, pcArtHttp, OpenMix.Host.DiscordRpcService.OpenMixIconUrl);
+AutoDjEngine? autoDjRef = null;
 void PushDiscordPresence()
 {
     if (DateTime.UtcNow < mobileRelayUntilUtc && !string.IsNullOrEmpty(mobileRelayDetails))
@@ -1957,7 +1958,14 @@ void PushDiscordPresence()
     string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
     var activeCards = Enumerable.Range(0, 5).Select(i => table.Top(i)).Where(c => c != null).Cast<Card>().ToList();
     var recentCard = lastPlayedCard != null && activeCards.Any(c => c.Cid == lastPlayedCard.Cid) ? lastPlayedCard : activeCards.FirstOrDefault();
+    string autoDjLabel = "";
+    if (autoDjRef?.Enabled == true)
+    {
+        string gTag = autoDjRef.Genre == "all" ? "" : $" · {autoDjRef.Genre.ToUpperInvariant()}";
+        autoDjLabel = table.Paused ? "Auto-DJ (Paused)" : $"Auto-DJ{gTag}";
+    }
     string modeLabel = !string.IsNullOrEmpty(discordActivityOverride) ? discordActivityOverride
+        : !string.IsNullOrEmpty(autoDjLabel) ? autoDjLabel
         : m.Id switch { "freestyle" => "Freestyle", "clash" => "Clash", "party" => "Party", "lanes" => "Puzzle", "overdrive" => "Overdrive", "showdown" => "Showdown", "mixgrid" => "MixGrid", _ => "OpenMix" };
     string details = activeCards.Count > 0
         ? $"{modeLabel} · {Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}"
@@ -3360,7 +3368,8 @@ var autoDj = new AutoDjEngine(
     table,
     () => director?.Master.Tempo ?? mix?.PlayBpm ?? 120.0,
     () => { var m = director?.Master ?? (120.0, (int?)null, (bool?)null); return (m.Key, m.Minor); });
-autoDj.StateChanged += () => table.Touch();
+autoDjRef = autoDj;
+autoDj.StateChanged += () => { table.Touch(); try { PushDiscordPresence(); } catch { } };
 
 app.MapGet("/api/autodj", () => Results.Ok(autoDj.GetStatus()));
 app.MapPost("/api/autodj", (AutoDjRequest? req) =>
