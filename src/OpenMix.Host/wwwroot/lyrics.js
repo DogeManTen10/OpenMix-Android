@@ -204,8 +204,12 @@
     if (!isEnabled() || hiddenByUser) return false;
     if (!st || !lines.length) return false;
     if (document.getElementById('om-dh') || document.getElementById('om-cstudio') || document.getElementById('om-cp-layer') || document.getElementById('dc-layer')) return false;
-    const inSs = !!document.getElementById('om-ss');
-    if (inSs) return true;
+    const ssEl = document.getElementById('om-ss');
+    if (ssEl) {
+      // Never show lyrics over the pure decorative Edge-to-Edge Art screensaver!
+      if (ssEl.classList.contains('m-artframe')) return false;
+      return true;
+    }
     if (window.__menu) return false;
     if (document.body.classList.contains('studio-open')) return false;
     return !st.mode || st.mode.id === 'freestyle';

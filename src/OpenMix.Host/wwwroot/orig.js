@@ -444,8 +444,6 @@
         <div class="fi-acts">
           <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
           <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
-          <button class="fi-btn" data-a="fi-print">🖨 PRINT</button>
-          ${showRemap ? `<button class="fi-btn" data-a="fi-remap">REMAP</button>` : ''}
         </div></div></div></div>` : '');
   }
   function freestyle(state, m) {

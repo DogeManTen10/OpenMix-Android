@@ -118,14 +118,12 @@
       @keyframes ss-art-in{from{opacity:.25;transform:scale(1.04)}to{opacity:1;transform:scale(1)}}
       #om-ss.m-artframe .ss-art-box img{width:100%;height:100%;object-fit:cover;border-radius:0!important}
       #om-ss.m-artframe .ss-meta{display:none}
-      #om-ss.m-artframe .ss-top,
-      #om-ss.m-artframe .ss-dock,
-      #om-ss.m-artframe .ss-hint{transition:opacity .38s ease,transform .38s ease}
-      #om-ss.m-artframe.ss-clean .ss-top,
-      #om-ss.m-artframe.ss-clean .ss-dock,
-      #om-ss.m-artframe.ss-clean .ss-hint{opacity:0;pointer-events:none}
-      #om-ss.m-artframe.ss-clean .ss-top{transform:translateY(-20px)}
-      #om-ss.m-artframe.ss-clean .ss-dock{transform:translateY(24px)}
+      #om-ss.m-artframe .ss-dock{display:none!important}
+      #om-ss.m-artframe .ss-hint{display:none!important}
+      #om-ss.m-artframe .ss-top{transition:opacity .32s ease,transform .32s ease;justify-content:flex-end}
+      #om-ss.m-artframe .ss-top .ss-stat,
+      #om-ss.m-artframe .ss-top > .ss-pill:first-child{display:none}
+      #om-ss.m-artframe.ss-clean .ss-top{opacity:0;pointer-events:none;transform:translateY(-20px)}
 
       /* Bottom 5-Slot TV Gallery Strip */
       #om-ss .ss-dock{position:relative;z-index:2;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;
@@ -252,7 +250,7 @@
     clearTimeout(chromeTimer);
     chromeTimer = setTimeout(() => {
       if (open && el && currentMode().id === 'artframe') el.classList.add('ss-clean');
-    }, 4500);
+    }, 3000);
   }
 
   function clockStr() {
@@ -296,10 +294,9 @@
         ev.stopPropagation();
         const modes = getModes();
         modeIdx = (modeIdx + 1) % modes.length;
-        el.classList.remove('ss-clean');
+        el.classList.toggle('ss-clean', currentMode().id === 'artframe');
         resetArtCycle();
         renderUi();
-        if (currentMode().id === 'artframe') showArtChromeBriefly();
       };
       top.querySelector('#ss-exit').onclick = ev => { ev.stopPropagation(); close(); };
     }
@@ -521,7 +518,7 @@
     };
     renderUi();
     resetArtCycle();
-    if (currentMode().id === 'artframe') showArtChromeBriefly();
+    if (currentMode().id === 'artframe') el.classList.add('ss-clean');
     lastT = performance.now();
     rafId = requestAnimationFrame(drawFrame);
   }

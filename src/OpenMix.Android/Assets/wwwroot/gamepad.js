@@ -1049,9 +1049,19 @@
   }
 
   function handleBackButton() {
-    if (window.__omBack && window.__omBack()) return;
-    const backBtn = document.querySelector('[data-a="back"], [data-a="resume"], #rm-close, #dk-close, #dc-close');
-    if (backBtn && isVisible(backBtn)) backBtn.click();
+    // 1. Close Freestyle card-info popup if open
+    const fiClose = document.querySelector('#ostage .f-info[data-a="f-info-x"], #ostage .dim[data-a="f-info-x"]');
+    if (fiClose && isVisible(fiClose)) { fiClose.click(); rumblePulse(0.16, 26, 0.24); return; }
+    // 2. Close any active modal/overlay/drawer/studio/printer
+    if (window.__omBack && window.__omBack()) { rumblePulse(0.16, 26, 0.24); return; }
+    // 3. Step back to the previous menu (Settings/Modes/Cards/Collection/Mixes/Main -> Freestyle)
+    const backBtn = document.querySelector(
+      '#cs-close, #rm-close, #dk-close, #dc-close, ' +
+      '.mn-top-ic[data-a="mn-go"], .mn-top-ic[data-a="mn-close"], ' +
+      '.o-topbar .l [data-a="mn-go"], .o-topbar .l [data-a="menu"], ' +
+      '[data-a="back"], [data-a="resume"]'
+    );
+    if (backBtn && isVisible(backBtn)) { backBtn.click(); rumblePulse(0.16, 26, 0.24); }
   }
 
   function handleButtonPress(b) {
