@@ -2544,6 +2544,135 @@
     };
     renderUs();
   }
+  function openUpdatesModal() {
+    document.getElementById('upd-layer')?.remove();
+    const el = document.createElement('div');
+    el.id = 'upd-layer';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9625;background:rgba(4,6,14,.88);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
+    el.innerHTML = `<div style="width:min(620px,95vw);max-height:92vh;overflow-y:auto;background:#101322;border:1.5px solid rgba(57,255,158,.45);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.88);display:flex;flex-direction:column;gap:14px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+        <b style="font-size:18px;letter-spacing:.14em;color:#39FF9E">🔄 OPENMIX UPDATES</b>
+        <div style="display:flex;gap:8px">
+          <button id="upd-recheck" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(0,229,255,.45);background:#102230;color:#7ff0ff;font:900 11px/1 inherit;letter-spacing:.08em;cursor:pointer">RECHECK</button>
+          <button id="upd-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
+        </div>
+      </div>
+      <div id="upd-body" style="padding:14px 16px;border-radius:14px;background:#080a14;border:1px solid rgba(255,255,255,.14);font:700 13px/1.5 inherit;color:#cfd6f0">Checking PC on Wi-Fi &amp; GitHub for updates…</div>
+      <div id="upd-prog-wrap" style="display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#0a141d;border:1px solid rgba(0,229,255,.4)">
+        <div style="display:flex;justify-content:space-between;font:800 12px/1 inherit;letter-spacing:.08em;color:#7ff0ff"><span id="upd-prog-msg">Downloading…</span><span id="upd-prog-pct">0%</span></div>
+        <div style="height:10px;border-radius:99px;background:#162332;overflow:hidden"><div id="upd-prog-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#00e5ff,#39ff9e);transition:width .25s"></div></div>
+      </div>
+      <div id="upd-actions" style="display:flex;flex-wrap:wrap;gap:10px"></div>
+    </div>`;
+    document.body.appendChild(el);
+    let pollTimer = null;
+    const close = () => { if (pollTimer) clearInterval(pollTimer); el.remove(); };
+    el.querySelector('#upd-x').onclick = close;
+    el.onclick = e => { if (e.target === el) close(); };
+
+    const bodyEl = el.querySelector('#upd-body');
+    const progWrap = el.querySelector('#upd-prog-wrap');
+    const progMsg = el.querySelector('#upd-prog-msg');
+    const progPct = el.querySelector('#upd-prog-pct');
+    const progBar = el.querySelector('#upd-prog-bar');
+    const actsEl = el.querySelector('#upd-actions');
+
+    const startPolling = () => {
+      if (pollTimer) clearInterval(pollTimer);
+      progWrap.style.display = 'flex';
+      pollTimer = setInterval(async () => {
+        try {
+          const s = await fetch('/api/update/status').then(r => r.json());
+          progMsg.textContent = s.error || s.message || 'Updating…';
+          progPct.textContent = (s.progress || 0) + '%';
+          progBar.style.width = (s.progress || 0) + '%';
+          if (s.state === 'error') {
+            progMsg.style.color = '#ff7b89';
+            clearInterval(pollTimer); pollTimer = null;
+          } else if (s.state === 'prompt_open' || s.state === 'need_permission' || s.state === 'idle') {
+            progMsg.style.color = '#39FF9E';
+            if (s.state !== 'downloading' && s.state !== 'installing') { clearInterval(pollTimer); pollTimer = null; }
+          }
+        } catch { }
+      }, 450);
+    };
+
+    const runCheck = async () => {
+      bodyEl.innerHTML = 'Checking for updates…';
+      actsEl.innerHTML = '';
+      try {
+        const d = await fetch('/api/update/check').then(r => r.json());
+        if (d.isDesktop) {
+          const commitLine = d.githubCommitSha ? `<div style="color:#9aa5c4;font-size:12px;margin-top:6px">GitHub main: <b style="color:#fff">${esc(d.githubCommitSha)}</b> — ${esc(d.githubCommitMsg || '')}</div>` : '';
+          const phoneBox = d.phoneUpdateUrl ? `<div style="margin-top:14px;padding:14px;border-radius:12px;background:#0e1524;border:1px solid rgba(0,229,255,.35);display:flex;align-items:center;gap:14px">
+              <div id="upd-qr" style="background:#fff;padding:6px;border-radius:8px;flex-shrink:0"></div>
+              <div style="min-width:0">
+                <div style="font-size:12px;letter-spacing:.1em;color:#7ff0ff;font-weight:900">📱 UPDATE NOTE 10 / ANDROID OVER WI-FI</div>
+                <div style="font-size:12px;color:#cfd6ea;margin-top:4px;line-height:1.4">Scan this QR or open in Chrome on your phone:<br><b style="color:#39FF9E;word-break:break-all">${esc(d.phoneUpdateUrl)}</b></div>
+                <div style="font-size:11px;color:#8a95b4;margin-top:4px">${d.phoneApkAvailable ? `Ready: ${d.phoneApkSizeMb} MB signed APK` : 'Build Android APK first to serve it here'}</div>
+              </div>
+            </div>` : '';
+          bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span>Installed Version: <b style="color:#fff">v${esc(d.currentVersion || '1.1')}</b></span><span style="color:${d.updateAvailable ? '#39FF9E' : '#7ff0ff'}">${d.updateAvailable ? `UPDATE AVAILABLE (${esc(d.githubLatestTag)})` : 'UP TO DATE ✓'}</span></div>${commitLine}${phoneBox}`;
+          if (d.phoneUpdateUrl && window.qrcode) {
+            const qr = window.qrcode(0, 'M'); qr.addData(d.phoneUpdateUrl); qr.make();
+            const qBox = bodyEl.querySelector('#upd-qr');
+            if (qBox) qBox.innerHTML = qr.createImgTag(3, 0);
+          }
+          actsEl.innerHTML = `<button id="upd-gh" style="flex:1;padding:12px 16px;border-radius:12px;border:0;background:#1f2a44;color:#fff;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">OPEN GITHUB RELEASES ↗</button>`;
+          actsEl.querySelector('#upd-gh').onclick = () => post('/api/update/install', { downloadUrl: d.githubReleaseUrl }).then(() => showToast('OPENED GITHUB RELEASES'));
+        } else {
+          // Android (Pixel Fold / Galaxy Note 10 / TV)
+          const pcLine = d.pcConnected
+            ? (d.pcApkAvailable
+              ? `<div style="margin-top:8px;padding:10px 12px;border-radius:10px;background:#0d1a24;border:1px solid rgba(57,255,158,.4)"><b style="color:#39FF9E">💻 ${esc((d.pcName || 'WINDOWS PC').toUpperCase())} FOUND ON WI-FI</b><div style="font-size:12px;color:#cfd6ea;margin-top:3px">Signed APK ready (${d.pcApkSizeMb} MB)${d.pcNewer ? ' · <b style="color:#FFF100">NEWER BUILD AVAILABLE!</b>' : ' · Ready to install/reinstall'}</div></div>`
+              : `<div style="margin-top:8px;color:#9aa5c4;font-size:12px">PC found on Wi-Fi (${esc(d.pcName || 'PC')}), no Android APK file staged yet.</div>`)
+            : `<div style="margin-top:8px;color:#9aa5c4;font-size:12px">Open OpenMix on your Windows PC (same Wi-Fi) for instant full-speed updates.</div>`;
+          const ghLine = d.githubLatestTag
+            ? `<div style="margin-top:6px;font-size:12px;color:#9aa5c4">GitHub Latest Release: <b style="color:#fff">${esc(d.githubLatestTag)}</b></div>`
+            : (d.githubCommitSha ? `<div style="margin-top:6px;font-size:12px;color:#9aa5c4">GitHub main: <b style="color:#fff">${esc(d.githubCommitSha)}</b> — ${esc(d.githubCommitMsg || '')}</div>` : '');
+          const statusBadge = d.updateAvailable
+            ? `<span style="color:#39FF9E">UPDATE AVAILABLE!</span>`
+            : `<span style="color:#7ff0ff">UP TO DATE ✓</span>`;
+          bodyEl.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><span>Installed: <b style="color:#fff">v${esc(d.currentVersion || '1.1')}</b></span>${statusBadge}</div>${pcLine}${ghLine}`;
+
+          const btns = [];
+          if (d.pcApkAvailable && d.pcDownloadUrl) {
+            btns.push(`<button id="upd-pc" style="flex:1;padding:13px 16px;border-radius:12px;border:0;background:linear-gradient(135deg,#00e5ff,#39ff9e);color:#04120c;font:900 13px/1 inherit;letter-spacing:.1em;cursor:pointer">⬇ ${d.pcNewer ? 'INSTALL UPDATE FROM PC' : 'INSTALL LATEST FROM PC'}</button>`);
+          }
+          if (d.githubApkUrl) {
+            btns.push(`<button id="upd-gh-apk" style="flex:1;padding:13px 16px;border-radius:12px;border:1.5px solid rgba(57,255,158,.5);background:#10261e;color:#39FF9E;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">⬇ INSTALL FROM GITHUB</button>`);
+          }
+          if (!btns.length) {
+            btns.push(`<div style="font-size:12px;color:#8a95b4">Keep OpenMix open on your PC (same Wi-Fi) and tap Recheck to update in-app.</div>`);
+          }
+          actsEl.innerHTML = btns.join('');
+          const triggerInstall = (downloadUrl, buildId) => {
+            post('/api/update/install', { downloadUrl, buildId }).then(r => r.json()).then(res => {
+              if (res.needPermission) {
+                progWrap.style.display = 'flex';
+                progMsg.style.color = '#FFF100';
+                progMsg.textContent = res.message || "Enable 'Allow from this source' for OpenMix, then tap Install again.";
+                progPct.textContent = 'PERM';
+                progBar.style.width = '100%';
+              } else if (res.ok) {
+                startPolling();
+              } else {
+                showToast(res.error || 'Update failed');
+              }
+            }).catch(() => showToast('Update request failed'));
+          };
+          const pcBtn = actsEl.querySelector('#upd-pc');
+          if (pcBtn) pcBtn.onclick = () => triggerInstall(d.pcDownloadUrl, d.pcBuildId || '');
+          const ghBtn = actsEl.querySelector('#upd-gh-apk');
+          if (ghBtn) ghBtn.onclick = () => triggerInstall(d.githubApkUrl, d.githubLatestTag || '');
+        }
+      } catch {
+        bodyEl.innerHTML = '<span style="color:#ff8090">Could not check for updates right now.</span>';
+      }
+    };
+    el.querySelector('#upd-recheck').onclick = runCheck;
+    runCheck();
+  }
   function openDiscordRpcModal() {
     document.getElementById('drpc-layer')?.remove();
     const el = document.createElement('div');
@@ -2973,6 +3102,7 @@
       st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
       `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E">CHECK FOR UPDATES ${arr}</div></div>`,
     ].filter(Boolean);
 
     // Dynamically fit as many rows per column as fit on screen without scrolling, then overflow cleanly to next page!
@@ -3094,10 +3224,14 @@
       const fmtDate = t => { const d = new Date(t); return `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<br>${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
       html += `<div class="mx-list">${mixesCache && !list.length ? '<div class="mx-none">NO SAVED MIXES</div>' : ''}${list.map(x => {
         const hasCustom = (x.slots || []).some(c => c && c.custom);
+        const oLow = String(x.origin || '').toLowerCase();
+        const origTag = oLow === 'phone' ? ' · FROM PHONE'
+          : (oLow === 'tv' ? ' · FROM TV'
+          : (oLow === 'pc' && !(settingsCache && settingsCache.isDesktop) ? ' · FROM PC' : ''));
         return `<div class="mx-row" data-id="${x.id}">
           <div class="mx-slide" data-a="mn-mix" data-id="${x.id}">
             <div class="mx-th">${x.slots.map((c, k) => !c ? `<i style="--c:${GLOW[k][0]}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]};background:${GLOW[k][0]}33;display:grid;place-items:center;font-size:32px;font-weight:900;color:#fff;font-style:normal">✦</i>`).join('')}</div>
-            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}</span>`}</div></div>
+            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}${origTag}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}${origTag}</span>`}</div></div>
           ${x.isDefault ? '' : `<div class="mx-del" data-a="mx-del" data-id="${x.id}">DELETE</div>`}</div>`;
       }).join('')}</div>`;
     } else if (scr === 'guide') {
@@ -4190,6 +4324,10 @@
       }
       else if (a === 'st-discord') {
         openDiscordRpcModal();
+      }
+      else if (a === 'st-updates') {
+        haptic('tap');
+        openUpdatesModal();
       }
       else if (a === 'st-vrlaunch') {
         showToast('🥽 LAUNCHING OPENMIX VR (STEAMVR / PSVR2)…');

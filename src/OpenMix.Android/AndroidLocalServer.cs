@@ -1448,6 +1448,8 @@ internal sealed class AndroidLocalServer : IDisposable
         if (method == "GET" && r == "mixes/export-sync")
         {
             var all = _mixes.UserSnapshots();
+            string myOrigin = IsTvDevice() ? "TV" : "Phone";
+            foreach (var s in all) if (string.IsNullOrWhiteSpace(s.OriginDevice)) s.OriginDevice = myOrigin;
             await WriteJsonAsync(ctx, new
             {
                 deviceName = HostDeviceLabel,
@@ -1460,9 +1462,25 @@ internal sealed class AndroidLocalServer : IDisposable
         if (method == "POST" && r == "mixes/import-sync")
         {
             var req = await ReadJsonAsync<MixImportSyncRequest>(ctx);
-            int added = req?.Mixes is { Length: > 0 } ? _mixes.MergeMany(req.Mixes) : 0;
+            int added = req?.Mixes is { Length: > 0 } ? _mixes.MergeMany(req.Mixes, "PC") : 0;
             if (added > 0) _table.Touch();
             await WriteJsonAsync(ctx, new { ok = true, added, total = _mixes.UserCount });
+            return;
+        }
+        if (method == "GET" && r == "update/check")
+        {
+            await HandleUpdateCheckAsync(ctx, ct);
+            return;
+        }
+        if (method == "GET" && r == "update/status")
+        {
+            await WriteJsonAsync(ctx, GetUpdateStatusPayload());
+            return;
+        }
+        if (method == "POST" && r == "update/install")
+        {
+            var req = await ReadJsonAsync<UpdateInstallRequest>(ctx);
+            await HandleUpdateInstallAsync(ctx, req, ct);
             return;
         }
         if (method == "POST" && r == "mixes/sync")
@@ -2398,9 +2416,11 @@ internal sealed class AndroidLocalServer : IDisposable
                 }
             }
 
-            int pulled = remote.Mixes is { Length: > 0 } ? _mixes.MergeMany(remote.Mixes) : 0;
+            int pulled = remote.Mixes is { Length: > 0 } ? _mixes.MergeMany(remote.Mixes, "PC") : 0;
 
             var localAll = _mixes.UserSnapshots();
+            string myOrigin = IsTvDevice() ? "TV" : "Phone";
+            foreach (var s in localAll) if (string.IsNullOrWhiteSpace(s.OriginDevice)) s.OriginDevice = myOrigin;
             var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             var remoteAudioSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
             foreach (var f in MixUtil.ReferencedCustomArt(localAll, _customArtDir))
@@ -2470,6 +2490,7 @@ internal sealed class AndroidLocalServer : IDisposable
         name = m.Name,
         isDefault,
         source = m.Source,
+        origin = m.OriginDevice,
         time = isDefault ? null : (DateTime?)m.Time,
         key = MixUtil.KeyLabel(m),
         tempo = m.Tempo,
@@ -2505,6 +2526,7 @@ internal sealed class AndroidLocalServer : IDisposable
             Time = DateTime.Now,
             Name = name,
             Source = source,
+            OriginDevice = IsTvDevice() ? "TV" : "Phone",
             Tempo = Math.Round(tempo),
             Key = ((MusicKey)(key ?? 0)).ToString(),
             Mode = minor == true ? "Minor" : "Major",
@@ -3848,9 +3870,413 @@ internal sealed class AndroidLocalServer : IDisposable
         await WriteJsonAsync(ctx, new { ok = true, message = msg, status = BuildWearStatus() });
     }
 
+    // ---- In-App Updater (Local PC Wi-Fi APK + GitHub Releases) ----
+    private readonly object _updLock = new();
+    private string _updState = "idle"; // idle | downloading | installing | need_permission | prompt_open | error
+    private int _updProgress;
+    private double _updDownloadedMb;
+    private double _updTotalMb;
+    private string _updMessage = "";
+    private string _updError = "";
+    private bool _updRunning;
+    private UpdateInstallReceiver? _updReceiver;
+    private const string UpdateInstallAction = "com.DogeManTen.OpenMixAndroid.UPDATE_INSTALL_RESULT";
+
+    private sealed class UpdateInstallReceiver : BroadcastReceiver
+    {
+        private readonly AndroidLocalServer _owner;
+        public UpdateInstallReceiver(AndroidLocalServer owner) => _owner = owner;
+        public override void OnReceive(Context? context, Intent? intent)
+        {
+            if (intent == null) return;
+            int status = intent.GetIntExtra(PackageInstaller.ExtraStatus, (int)PackageInstallStatus.Failure);
+            string msg = intent.GetStringExtra(PackageInstaller.ExtraStatusMessage) ?? "";
+            if (status == (int)PackageInstallStatus.PendingUserAction)
+            {
+                try
+                {
+                    Intent? confirm = OperatingSystem.IsAndroidVersionAtLeast(33)
+                        ? (Intent?)intent.GetParcelableExtra(Intent.ExtraIntent, Java.Lang.Class.FromType(typeof(Intent)))
+                        : (Intent?)intent.GetParcelableExtra(Intent.ExtraIntent);
+                    if (confirm != null)
+                    {
+                        confirm.AddFlags(ActivityFlags.NewTask);
+                        context?.StartActivity(confirm);
+                        _owner.SetUpdateState("prompt_open", 100, "Tap UPDATE on the Android prompt to finish installing!");
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _owner.SetUpdateState("error", 0, "", "Could not open Android installer prompt: " + ex.Message);
+                    return;
+                }
+            }
+            if (status == (int)PackageInstallStatus.Success)
+                _owner.SetUpdateState("idle", 100, "Update installed!");
+            else
+                _owner.SetUpdateState("error", 0, "", string.IsNullOrWhiteSpace(msg) ? $"Install failed (status {status})" : msg);
+        }
+    }
+
+    private void SetUpdateState(string state, int progress, string message, string error = "")
+    {
+        lock (_updLock)
+        {
+            _updState = state;
+            _updProgress = Math.Clamp(progress, 0, 100);
+            _updMessage = message;
+            _updError = error;
+            if (state is "idle" or "error" or "need_permission" or "prompt_open")
+                _updRunning = false;
+        }
+    }
+
+    private bool CanInstallPackages()
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(26))
+                return _context.PackageManager?.CanRequestPackageInstalls() == true;
+            return true;
+        }
+        catch { return true; }
+    }
+
+    private object GetUpdateStatusPayload()
+    {
+        lock (_updLock)
+        {
+            return new
+            {
+                state = _updState,
+                progress = _updProgress,
+                downloadedMb = Math.Round(_updDownloadedMb, 1),
+                totalMb = Math.Round(_updTotalMb, 1),
+                message = _updMessage,
+                error = _updError,
+                canInstallPackages = CanInstallPackages(),
+            };
+        }
+    }
+
+    private (string VersionName, long VersionCode, DateTime LastUpdateUtc) GetInstalledAppInfo()
+    {
+        try
+        {
+            var pi = _context.PackageManager?.GetPackageInfo(_context.PackageName!, 0);
+            if (pi != null)
+            {
+                long code = OperatingSystem.IsAndroidVersionAtLeast(28) ? pi.LongVersionCode : pi.VersionCode;
+                var updated = DateTimeOffset.FromUnixTimeMilliseconds(pi.LastUpdateTime).UtcDateTime;
+                return (pi.VersionName ?? "1.1", code, updated);
+            }
+        }
+        catch { }
+        return ("1.1", 2, DateTime.UtcNow);
+    }
+
+    private async Task HandleUpdateCheckAsync(HttpListenerContext ctx, CancellationToken ct)
+    {
+        var (curVer, curCode, curUpdatedUtc) = GetInstalledAppInfo();
+        string buildMarkerPath = IOPath.Combine(_root, "data", "apk_build_id.txt");
+        string savedBuildId = "";
+        try { if (File.Exists(buildMarkerPath)) savedBuildId = File.ReadAllText(buildMarkerPath).Trim(); } catch { }
+
+        // 1) Check OpenMix PC on local Wi-Fi (instant LAN APK updates!)
+        string? pcUrl = PcConnected ? _pcPeerUrl : null;
+        string pcName = _pcPeerName;
+        if (string.IsNullOrWhiteSpace(pcUrl))
+        {
+            var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+            try
+            {
+                using var udp = new UdpClient { EnableBroadcast = true };
+                var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                    try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+                var deadline = DateTime.UtcNow.AddMilliseconds(1000);
+                while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(pcUrl))
+                {
+                    using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    sub.CancelAfter(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                    try
+                    {
+                        var res = await udp.ReceiveAsync(sub.Token);
+                        var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                        string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                        int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                        string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "Windows PC") : "Windows PC";
+                        bool isDesk = (doc.TryGetProperty("isDesktop", out var dkEl) && dkEl.ValueKind == JsonValueKind.True) || port == 5080;
+                        if (!isDesk || myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                        pcUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                        pcName = hName;
+                        _pcPeerUrl = pcUrl;
+                        _pcPeerName = hName;
+                        _pcLastSeenUtc = DateTime.UtcNow;
+                    }
+                    catch { break; }
+                }
+            }
+            catch { }
+        }
+
+        bool pcApkAvailable = false, pcNewer = false;
+        double pcApkSizeMb = 0;
+        string pcBuildId = "", pcDownloadUrl = "", pcApkVersion = "";
+        DateTime? pcApkUpdatedUtc = null;
+        if (!string.IsNullOrWhiteSpace(pcUrl))
+        {
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                var json = await http.GetStringAsync(pcUrl + "/api/update/info", ct);
+                using var doc = JsonDocument.Parse(json);
+                var r = doc.RootElement;
+                pcApkAvailable = r.TryGetProperty("apkAvailable", out var av) && av.GetBoolean();
+                if (pcApkAvailable)
+                {
+                    pcBuildId = r.TryGetProperty("apkBuildId", out var bid) ? (bid.GetString() ?? "") : "";
+                    pcApkVersion = r.TryGetProperty("apkVersion", out var pv) ? (pv.GetString() ?? "") : "";
+                    pcApkSizeMb = r.TryGetProperty("apkSizeMb", out var sz) ? sz.GetDouble() : 0;
+                    if (r.TryGetProperty("apkUpdatedUtc", out var dt) && dt.ValueKind == JsonValueKind.String && dt.TryGetDateTime(out var dtv))
+                        pcApkUpdatedUtc = DateTime.SpecifyKind(dtv, DateTimeKind.Utc);
+                    pcDownloadUrl = pcUrl.TrimEnd('/') + "/api/update/apk";
+                    pcNewer = (!string.IsNullOrEmpty(pcBuildId) && !string.Equals(savedBuildId, pcBuildId, StringComparison.Ordinal))
+                        && (pcApkUpdatedUtc == null || pcApkUpdatedUtc.Value > curUpdatedUtc.AddSeconds(45));
+                }
+            }
+            catch { }
+        }
+
+        // 2) Check GitHub Releases + latest commit
+        string? ghTag = null, ghReleaseUrl = "https://github.com/DogeManTen10/OpenMix-Android/releases", ghApkUrl = null, ghNotes = null, ghCommitSha = null, ghCommitMsg = null;
+        try
+        {
+            using var gh = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            gh.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
+            try
+            {
+                var relResp = await gh.GetAsync("https://api.github.com/repos/DogeManTen10/OpenMix-Android/releases/latest", ct);
+                if (relResp.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await relResp.Content.ReadAsStringAsync(ct));
+                    var r = doc.RootElement;
+                    ghTag = r.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
+                    ghReleaseUrl = r.TryGetProperty("html_url", out var u) ? (u.GetString() ?? ghReleaseUrl) : ghReleaseUrl;
+                    ghNotes = r.TryGetProperty("body", out var b) ? b.GetString() : null;
+                    if (r.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var a in assets.EnumerateArray())
+                        {
+                            var name = a.TryGetProperty("name", out var nm) ? (nm.GetString() ?? "") : "";
+                            if (name.EndsWith(".apk", StringComparison.OrdinalIgnoreCase) && a.TryGetProperty("browser_download_url", out var dl))
+                            {
+                                ghApkUrl = dl.GetString();
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+            try
+            {
+                var cmResp = await gh.GetAsync("https://api.github.com/repos/DogeManTen10/OpenMix-Android/commits/main", ct);
+                if (cmResp.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await cmResp.Content.ReadAsStringAsync(ct));
+                    var r = doc.RootElement;
+                    if (r.TryGetProperty("sha", out var s) && s.GetString() is string sha && sha.Length >= 7) ghCommitSha = sha[..7];
+                    if (r.TryGetProperty("commit", out var cm) && cm.TryGetProperty("message", out var m))
+                        ghCommitMsg = (m.GetString() ?? "").Split('\n')[0];
+                }
+            }
+            catch { }
+        }
+        catch { }
+
+        bool ghNewer = !string.IsNullOrWhiteSpace(ghTag) && !string.Equals(ghTag.TrimStart('v', 'V'), curVer, StringComparison.OrdinalIgnoreCase);
+        string bestSource = pcApkAvailable && (pcNewer || string.IsNullOrWhiteSpace(ghApkUrl)) ? "pc" : (!string.IsNullOrWhiteSpace(ghApkUrl) ? "github" : "");
+        string bestDownloadUrl = bestSource == "pc" ? pcDownloadUrl : (ghApkUrl ?? "");
+        string bestBuildId = bestSource == "pc" ? pcBuildId : (ghTag ?? "");
+
+        await WriteJsonAsync(ctx, new
+        {
+            isDesktop = false,
+            currentVersion = curVer,
+            currentVersionCode = curCode,
+            currentUpdatedUtc = curUpdatedUtc,
+            pcConnected = !string.IsNullOrWhiteSpace(pcUrl),
+            pcName,
+            pcUrl,
+            pcApkAvailable,
+            pcNewer,
+            pcApkVersion,
+            pcApkSizeMb,
+            pcApkUpdatedUtc,
+            pcBuildId,
+            pcDownloadUrl,
+            githubLatestTag = ghTag,
+            githubReleaseUrl = ghReleaseUrl,
+            githubApkUrl = ghApkUrl,
+            githubNotes = ghNotes,
+            githubCommitSha = ghCommitSha,
+            githubCommitMsg = ghCommitMsg,
+            canInstallPackages = CanInstallPackages(),
+            updateAvailable = pcNewer || ghNewer,
+            bestSource,
+            bestDownloadUrl,
+            bestBuildId,
+        });
+    }
+
+    private async Task HandleUpdateInstallAsync(HttpListenerContext ctx, UpdateInstallRequest? req, CancellationToken ct)
+    {
+        string url = req?.DownloadUrl?.Trim() ?? "";
+        if (string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(_pcPeerUrl))
+            url = _pcPeerUrl.TrimEnd('/') + "/api/update/apk";
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            await WriteJsonAsync(ctx, new { error = "No update download URL available. Open OpenMix on your PC on the same Wi-Fi first." }, 400);
+            return;
+        }
+
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) && !CanInstallPackages())
+        {
+            try
+            {
+                var permIntent = new Intent(global::Android.Provider.Settings.ActionManageUnknownAppSources,
+                    global::Android.Net.Uri.Parse("package:" + _context.PackageName));
+                permIntent.AddFlags(ActivityFlags.NewTask);
+                _context.StartActivity(permIntent);
+            }
+            catch { }
+            SetUpdateState("need_permission", 0, "Enable 'Allow from this source' for OpenMix, then return and tap Install Update again.");
+            await WriteJsonAsync(ctx, new { ok = false, needPermission = true, message = "Enable 'Allow from this source' for OpenMix, then tap Install Update again." });
+            return;
+        }
+
+        lock (_updLock)
+        {
+            if (_updRunning)
+            {
+                _ = WriteJsonAsync(ctx, new { ok = true, alreadyRunning = true, status = GetUpdateStatusPayload() });
+                return;
+            }
+            _updRunning = true;
+            _updState = "downloading";
+            _updProgress = 0;
+            _updDownloadedMb = 0;
+            _updTotalMb = 0;
+            _updMessage = "Connecting to update server…";
+            _updError = "";
+        }
+
+        string buildId = req?.BuildId?.Trim() ?? "";
+        _ = Task.Run(() => DownloadAndInstallApkAsync(url, buildId, _cts?.Token ?? CancellationToken.None));
+        await WriteJsonAsync(ctx, new { ok = true, started = true });
+    }
+
+    private async Task DownloadAndInstallApkAsync(string url, string buildId, CancellationToken ct)
+    {
+        string apkPath = IOPath.Combine(_context.CacheDir!.AbsolutePath, "openmix_update.apk");
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
+            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                SetUpdateState("error", 0, "", $"Download failed (HTTP {(int)resp.StatusCode})");
+                return;
+            }
+            long total = resp.Content.Headers.ContentLength ?? 0;
+            lock (_updLock)
+            {
+                _updTotalMb = total / (1024.0 * 1024.0);
+                _updMessage = "Downloading OpenMix update…";
+            }
+
+            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+            await using (var dst = new FileStream(apkPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+            {
+                var buf = new byte[65536];
+                long got = 0;
+                int n;
+                while ((n = await src.ReadAsync(buf, 0, buf.Length, ct)) > 0)
+                {
+                    await dst.WriteAsync(buf, 0, n, ct);
+                    got += n;
+                    lock (_updLock)
+                    {
+                        _updDownloadedMb = got / (1024.0 * 1024.0);
+                        _updProgress = total > 0 ? (int)Math.Clamp((got * 95L) / total, 1, 95) : 50;
+                        _updMessage = total > 0
+                            ? $"Downloading… {_updDownloadedMb:F0} / {_updTotalMb:F0} MB"
+                            : $"Downloading… {_updDownloadedMb:F0} MB";
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(buildId))
+            {
+                try
+                {
+                    Directory.CreateDirectory(IOPath.Combine(_root, "data"));
+                    File.WriteAllText(IOPath.Combine(_root, "data", "apk_build_id.txt"), buildId);
+                }
+                catch { }
+            }
+
+            SetUpdateState("installing", 97, "Preparing Android installer…");
+
+            // Register BroadcastReceiver once for PackageInstaller confirmation callback
+            if (_updReceiver == null)
+            {
+                _updReceiver = new UpdateInstallReceiver(this);
+                var filter = new IntentFilter(UpdateInstallAction);
+                if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                    _context.RegisterReceiver(_updReceiver, filter, ReceiverFlags.NotExported);
+                else
+                    _context.RegisterReceiver(_updReceiver, filter);
+            }
+
+            var installer = _context.PackageManager!.PackageInstaller;
+            var sessionParams = new PackageInstaller.SessionParams(PackageInstallMode.FullInstall);
+            var apkLen = new FileInfo(apkPath).Length;
+            sessionParams.SetSize(apkLen);
+            int sessionId = installer.CreateSession(sessionParams);
+            using (var session = installer.OpenSession(sessionId))
+            {
+                using (var outStream = session.OpenWrite("openmix_update.apk", 0, apkLen))
+                using (var inStream = File.OpenRead(apkPath))
+                {
+                    await inStream.CopyToAsync(outStream, 65536, ct);
+                    session.Fsync(outStream);
+                }
+
+                var cbIntent = new Intent(UpdateInstallAction);
+                cbIntent.SetPackage(_context.PackageName);
+                PendingIntentFlags flags = PendingIntentFlags.UpdateCurrent;
+                if (OperatingSystem.IsAndroidVersionAtLeast(31))
+                    flags |= PendingIntentFlags.Mutable;
+                var pending = PendingIntent.GetBroadcast(_context, sessionId, cbIntent, flags)!;
+                session.Commit(pending.IntentSender);
+            }
+            SetUpdateState("prompt_open", 100, "Opening Android Update prompt…");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"In-app update failed: {ex}");
+            SetUpdateState("error", 0, "", "Update failed: " + ex.Message);
+        }
+    }
+
     public void Dispose()
     {
         _cts?.Cancel();
+        try { if (_updReceiver != null) { _context.UnregisterReceiver(_updReceiver); _updReceiver = null; } } catch { }
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
         try { _discordSdk.Dispose(); } catch { }
         try { _recorder.Stop(); } catch { }
@@ -3961,4 +4387,5 @@ internal sealed class AndroidLocalServer : IDisposable
     private sealed record MixImportSyncRequest(Snapshot[]? Mixes = null);
     private sealed record MixSyncRequest(string? PeerUrl = null);
     private sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
+    private sealed record UpdateInstallRequest(string? DownloadUrl = null, string? BuildId = null);
 }

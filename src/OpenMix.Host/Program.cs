@@ -1286,6 +1286,7 @@ table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < 5) { padOrd
 object MixSummary(string id, Snapshot m, bool isDefault) => new
 {
     id, name = m.Name, isDefault, source = m.Source,
+    origin = m.OriginDevice,
     time = isDefault ? null : (DateTime?)m.Time,              // shipped defaults show no date (loaded with the epoch)
     key = MixUtil.KeyLabel(m), tempo = m.Tempo,
     slots = Enumerable.Range(0, 5).Select(i =>
@@ -1393,10 +1394,12 @@ async Task<(bool Ok, string? PeerName, string? PeerUrl, int Pulled, int Pushed, 
         }
 
         // 2) Merge peer mixes locally
-        int pulled = remote.Mixes is { Length: > 0 } ? mixes.MergeMany(remote.Mixes) : 0;
+        string peerOrigin = peerName.Contains("TV", StringComparison.OrdinalIgnoreCase) ? "TV" : "Phone";
+        int pulled = remote.Mixes is { Length: > 0 } ? mixes.MergeMany(remote.Mixes, peerOrigin) : 0;
 
         // 3) Upload missing local custom art & audio referenced by local mixes
         var localAll = mixes.UserSnapshots();
+        foreach (var s in localAll) if (string.IsNullOrWhiteSpace(s.OriginDevice)) s.OriginDevice = "PC";
         var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         var remoteAudioSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
         foreach (var f in MixUtil.ReferencedCustomArt(localAll, customArtDir))
@@ -1463,6 +1466,7 @@ app.MapGet("/api/mixes", () => mixes.All().Select(x => MixSummary(x.Id, x.S, x.D
 app.MapGet("/api/mixes/export-sync", () =>
 {
     var all = mixes.UserSnapshots();
+    foreach (var s in all) if (string.IsNullOrWhiteSpace(s.OriginDevice)) s.OriginDevice = "PC";
     return Results.Ok(new
     {
         deviceName = "Windows PC",
@@ -1474,7 +1478,7 @@ app.MapGet("/api/mixes/export-sync", () =>
 
 app.MapPost("/api/mixes/import-sync", (MixImportSyncRequest req) =>
 {
-    int added = req.Mixes is { Length: > 0 } ? mixes.MergeMany(req.Mixes) : 0;
+    int added = req.Mixes is { Length: > 0 } ? mixes.MergeMany(req.Mixes, "Phone") : 0;
     if (added > 0) table.Touch();
     return Results.Ok(new { ok = true, added, total = mixes.UserCount });
 });
@@ -1513,7 +1517,7 @@ app.MapPost("/api/mixes/save", () =>
     };
     var snap = new Snapshot
     {
-        Time = DateTime.Now, Name = name, Source = source, Tempo = Math.Round(tempo),
+        Time = DateTime.Now, Name = name, Source = source, OriginDevice = "PC", Tempo = Math.Round(tempo),
         Key = ((OpenMix.Cards.MusicKey)(key ?? 0)).ToString(), Mode = minor == true ? "Minor" : "Major",
         Slots = cards.OrderBy(x => padOrder[x.Slot]).Select(x =>
         {
@@ -2833,6 +2837,178 @@ app.MapPost("/api/remaps/sync", async (RemapSyncRequest? req) =>
     }
 });
 
+// ---- In-App Updater + Local Wi-Fi Android APK Server (for Pixel Fold, Note 10, etc.) ----
+string? FindLatestAndroidApk()
+{
+    var candidates = new[]
+    {
+        Path.Combine(AppContext.BaseDirectory, "updates", "OpenMix-Android.apk"),
+        Path.Combine(root, "updates", "OpenMix-Android.apk"),
+        @"d:\OpenMix Andriod\src\OpenMix.Android\bin\Release\net9.0-android\com.DogeManTen.OpenMixAndroid-Signed.apk",
+    };
+    return candidates
+        .Where(File.Exists)
+        .Select(p => new FileInfo(p))
+        .OrderByDescending(f => f.LastWriteTimeUtc)
+        .FirstOrDefault()?.FullName;
+}
+
+app.MapGet("/api/update/info", () =>
+{
+    var apkPath = FindLatestAndroidApk();
+    var lanIp = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
+    string dlPage = $"http://{lanIp}:{opt.Port}/update";
+    if (apkPath == null)
+    {
+        return Results.Ok(new
+        {
+            pcVersion = "1.1",
+            apkAvailable = false,
+            apkVersion = "1.1",
+            apkBuildId = "",
+            apkSizeMb = 0.0,
+            apkUpdatedUtc = (DateTime?)null,
+            apkUrl = "",
+            downloadPageUrl = dlPage,
+        });
+    }
+    var fi = new FileInfo(apkPath);
+    string buildId = $"{fi.LastWriteTimeUtc:yyyyMMdd-HHmmss}-{fi.Length}";
+    return Results.Ok(new
+    {
+        pcVersion = "1.1",
+        apkAvailable = true,
+        apkVersion = "1.1",
+        apkBuildId = buildId,
+        apkSizeMb = Math.Round(fi.Length / (1024.0 * 1024.0), 1),
+        apkUpdatedUtc = fi.LastWriteTimeUtc,
+        apkUrl = $"http://{lanIp}:{opt.Port}/api/update/apk",
+        downloadPageUrl = dlPage,
+    });
+});
+
+app.MapGet("/api/update/apk", () =>
+{
+    var apkPath = FindLatestAndroidApk();
+    if (apkPath == null) return Results.NotFound(new { error = "No Android APK found on this PC." });
+    return Results.File(apkPath, "application/vnd.android.package-archive", "OpenMix-Android.apk", enableRangeProcessing: true);
+});
+
+app.MapGet("/update", () =>
+{
+    var apkPath = FindLatestAndroidApk();
+    var fi = apkPath != null ? new FileInfo(apkPath) : null;
+    string sizeText = fi != null ? $"{Math.Round(fi.Length / (1024.0 * 1024.0), 1)} MB · Updated {fi.LastWriteTime:MMM d, yyyy h:mm tt}" : "No APK built yet on PC";
+    string btnHtml = fi != null
+        ? "<a class=\"btn\" href=\"/api/update/apk\">⬇ DOWNLOAD OPENMIX ANDROID APK</a>"
+        : "<div class=\"warn\">Build the Android APK on PC first, then refresh this page.</div>";
+    string html = $@"<!doctype html>
+<html lang=""en""><head><meta charset=""utf-8""><meta name=""viewport"" content=""width=device-width,initial-scale=1"">
+<title>OpenMix Android Updater</title>
+<style>
+  body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#08080e;color:#fff;font-family:system-ui,-apple-system,sans-serif;padding:24px;box-sizing:border-box}}
+  .card{{width:min(460px,100%);background:#131320;border:2px solid rgba(57,255,158,.45);border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.6)}}
+  h1{{margin:0 0 8px;font-size:26px;letter-spacing:.12em;text-transform:uppercase}}
+  .sub{{color:#a7b0c8;font-size:14px;margin-bottom:22px;line-height:1.5}}
+  .btn{{display:block;padding:18px 20px;border-radius:14px;background:linear-gradient(135deg,#00e5ff,#39ff9e);color:#04120c;font-weight:900;font-size:17px;letter-spacing:.08em;text-decoration:none;margin:14px 0}}
+  .meta{{font-size:12px;color:#7f8aa8;margin-top:8px}}
+  .steps{{text-align:left;background:#0c0c14;border:1px solid #ffffff1a;border-radius:12px;padding:14px 16px;margin-top:20px;font-size:13px;color:#cfd6ea;line-height:1.6}}
+  .warn{{padding:14px;border-radius:12px;background:#3a1414;color:#ff9b9b;font-weight:700}}
+</style></head><body>
+<div class=""card"">
+  <h1>OPENMIX UPDATER</h1>
+  <div class=""sub"">Direct Wi-Fi update from your Windows PC — works on Galaxy Note 10, Pixel Fold, and any Android device.</div>
+  {btnHtml}
+  <div class=""meta"">{System.Net.WebUtility.HtmlEncode(sizeText)}</div>
+  <div class=""steps"">
+    <b>How to install:</b><br>
+    1. Tap the green <b>Download</b> button above.<br>
+    2. Open the downloaded <b>OpenMix-Android.apk</b>.<br>
+    3. Tap <b>Update</b> (allow Chrome to install unknown apps if prompted).<br>
+    4. After installing, future updates work 1-tap inside <b>Settings → Check for Updates</b>!
+  </div>
+</div></body></html>";
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapGet("/api/update/check", async () =>
+{
+    var apkPath = FindLatestAndroidApk();
+    var fi = apkPath != null ? new FileInfo(apkPath) : null;
+    var lanIp = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
+    string phoneUpdateUrl = $"http://{lanIp}:{opt.Port}/update";
+    string? ghTag = null, ghUrl = "https://github.com/DogeManTen10/OpenMix-Android/releases", ghNotes = null, ghCommitSha = null, ghCommitMsg = null;
+    DateTime? ghCommitDate = null;
+    try
+    {
+        using var gh = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        gh.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
+        try
+        {
+            var relResp = await gh.GetAsync("https://api.github.com/repos/DogeManTen10/OpenMix-Android/releases/latest");
+            if (relResp.IsSuccessStatusCode)
+            {
+                using var doc = JsonDocument.Parse(await relResp.Content.ReadAsStringAsync());
+                var r = doc.RootElement;
+                ghTag = r.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
+                ghUrl = r.TryGetProperty("html_url", out var u) ? (u.GetString() ?? ghUrl) : ghUrl;
+                ghNotes = r.TryGetProperty("body", out var b) ? b.GetString() : null;
+            }
+        }
+        catch { }
+        try
+        {
+            var cmResp = await gh.GetAsync("https://api.github.com/repos/DogeManTen10/OpenMix-Android/commits/main");
+            if (cmResp.IsSuccessStatusCode)
+            {
+                using var doc = JsonDocument.Parse(await cmResp.Content.ReadAsStringAsync());
+                var r = doc.RootElement;
+                if (r.TryGetProperty("sha", out var s) && s.GetString() is string sha && sha.Length >= 7) ghCommitSha = sha[..7];
+                if (r.TryGetProperty("commit", out var cm))
+                {
+                    if (cm.TryGetProperty("message", out var m)) ghCommitMsg = (m.GetString() ?? "").Split('\n')[0];
+                    if (cm.TryGetProperty("author", out var au) && au.TryGetProperty("date", out var dt) && dt.TryGetDateTime(out var dtv)) ghCommitDate = dtv;
+                }
+            }
+        }
+        catch { }
+    }
+    catch { }
+
+    return Results.Ok(new
+    {
+        isDesktop = true,
+        currentVersion = "1.1",
+        githubLatestTag = ghTag,
+        githubReleaseUrl = ghUrl,
+        githubNotes = ghNotes,
+        githubCommitSha = ghCommitSha,
+        githubCommitMsg = ghCommitMsg,
+        githubCommitDate = ghCommitDate,
+        phoneUpdateUrl,
+        phoneApkAvailable = fi != null,
+        phoneApkSizeMb = fi != null ? Math.Round(fi.Length / (1024.0 * 1024.0), 1) : 0.0,
+        phoneApkUpdatedUtc = fi?.LastWriteTimeUtc,
+        updateAvailable = !string.IsNullOrWhiteSpace(ghTag) && !string.Equals(ghTag.TrimStart('v', 'V'), "1.1", StringComparison.OrdinalIgnoreCase),
+    });
+});
+
+app.MapPost("/api/update/install", (UpdateInstallRequest? req) =>
+{
+    var url = string.IsNullOrWhiteSpace(req?.DownloadUrl) ? "https://github.com/DogeManTen10/OpenMix-Android/releases" : req.DownloadUrl.Trim();
+    if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) && !url.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { error = "Invalid update URL." });
+    try
+    {
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+        return Results.Ok(new { ok = true, opened = url });
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { error = "Could not open update link: " + ex.Message });
+    }
+});
+
 // ---- Live Session Audio Recorder (Documents/OpenMix Recordings) ----
 string recFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OpenMix Recordings");
 app.MapGet("/api/record/status", () => new
@@ -3843,3 +4019,4 @@ sealed record RemapExportPayload(string? DeviceName = null, OpenMix.Host.CardRem
 sealed record MixImportSyncRequest(Snapshot[]? Mixes = null);
 sealed record MixSyncRequest(string? PeerUrl = null);
 sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
+sealed record UpdateInstallRequest(string? DownloadUrl = null, string? BuildId = null);

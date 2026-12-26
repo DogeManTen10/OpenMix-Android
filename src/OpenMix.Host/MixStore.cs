@@ -97,7 +97,7 @@ public sealed class MixStore
         lock (_lock) return _user.Any(e => MixUtil.SameSnapshot(e, snap));
     }
 
-    public int MergeMany(IEnumerable<Snapshot> incoming)
+    public int MergeMany(IEnumerable<Snapshot> incoming, string? defaultOrigin = null)
     {
         if (incoming == null) return 0;
         int added = 0;
@@ -115,9 +115,17 @@ public sealed class MixStore
                         existing.Name = raw.Name.Trim();
                         dirty = true;
                     }
+                    if (string.IsNullOrWhiteSpace(existing.OriginDevice) && !string.IsNullOrWhiteSpace(raw.OriginDevice))
+                    {
+                        existing.OriginDevice = raw.OriginDevice.Trim();
+                        dirty = true;
+                    }
                     continue;
                 }
-                _user.Add(MixUtil.CloneSnapshot(raw));
+                var cloned = MixUtil.CloneSnapshot(raw);
+                if (string.IsNullOrWhiteSpace(cloned.OriginDevice) && !string.IsNullOrWhiteSpace(defaultOrigin))
+                    cloned.OriginDevice = defaultOrigin;
+                _user.Add(cloned);
                 added++;
                 dirty = true;
             }
@@ -149,6 +157,7 @@ public sealed class Snapshot
     [XmlElement("mMode")] public string Mode { get; set; } = "Major";
     [XmlElement("mTempo")] public double Tempo { get; set; } = 120;
     [XmlElement("mSnapshotSource")] public string Source { get; set; } = "kLocal";
+    [XmlElement("mOriginDevice")] public string? OriginDevice { get; set; }
 }
 
 public sealed class SnapshotSlot
@@ -395,6 +404,7 @@ public static class MixUtil
         Mode = s.Mode ?? "Major",
         Tempo = s.Tempo,
         Source = s.Source ?? "kLocal",
+        OriginDevice = s.OriginDevice,
         Slots = (s.Slots ?? new()).Select(sl => new SnapshotSlot
         {
             CardId = sl.CardId ?? "",
