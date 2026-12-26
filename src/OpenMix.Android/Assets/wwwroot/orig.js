@@ -3224,10 +3224,7 @@
       const fmtDate = t => { const d = new Date(t); return `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<br>${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
       html += `<div class="mx-list">${mixesCache && !list.length ? '<div class="mx-none">NO SAVED MIXES</div>' : ''}${list.map(x => {
         const hasCustom = (x.slots || []).some(c => c && c.custom);
-        const oLow = String(x.origin || '').toLowerCase();
-        const origTag = oLow === 'phone' ? ' · FROM PHONE'
-          : (oLow === 'tv' ? ' · FROM TV'
-          : (oLow === 'pc' && !(settingsCache && settingsCache.isDesktop) ? ' · FROM PC' : ''));
+        const origTag = x.fromTag ? ` · ${esc(x.fromTag).toUpperCase()}` : '';
         return `<div class="mx-row" data-id="${x.id}">
           <div class="mx-slide" data-a="mn-mix" data-id="${x.id}">
             <div class="mx-th">${x.slots.map((c, k) => !c ? `<i style="--c:${GLOW[k][0]}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]};background:${GLOW[k][0]}33;display:grid;place-items:center;font-size:32px;font-weight:900;color:#fff;font-style:normal">✦</i>`).join('')}</div>

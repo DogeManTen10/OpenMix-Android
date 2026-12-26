@@ -1287,6 +1287,8 @@ object MixSummary(string id, Snapshot m, bool isDefault) => new
 {
     id, name = m.Name, isDefault, source = m.Source,
     origin = m.OriginDevice,
+    fromTag = string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) ? "FROM PHONE"
+            : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) ? "FROM TV" : "",
     time = isDefault ? null : (DateTime?)m.Time,              // shipped defaults show no date (loaded with the epoch)
     key = MixUtil.KeyLabel(m), tempo = m.Tempo,
     slots = Enumerable.Range(0, 5).Select(i =>

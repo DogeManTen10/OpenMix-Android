@@ -2491,6 +2491,9 @@ internal sealed class AndroidLocalServer : IDisposable
         isDefault,
         source = m.Source,
         origin = m.OriginDevice,
+        fromTag = string.Equals(m.OriginDevice, "PC", StringComparison.OrdinalIgnoreCase) ? "FROM PC"
+                : string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) && IsTvDevice() ? "FROM PHONE"
+                : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) && !IsTvDevice() ? "FROM TV" : "",
         time = isDefault ? null : (DateTime?)m.Time,
         key = MixUtil.KeyLabel(m),
         tempo = m.Tempo,
