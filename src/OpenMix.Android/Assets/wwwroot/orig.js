@@ -2034,23 +2034,28 @@
     .mn-top-ic { height: 54px; cursor: pointer; }
     .cn-ic { display: grid; place-items: center; height: 54px; color: #fff; cursor: pointer; }
     .cn-ic svg { pointer-events: none; }
-    .col-wrap { position: absolute; left: 0; right: 0; top: 140px; height: 800px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+    .col-wrap { position: absolute; left: 0; right: 0; top: 136px; height: 804px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .col-wrap::-webkit-scrollbar { display: none; }
-    .col-row { display: flex; gap: 60px; padding: 0 80px; height: 100%; align-items: flex-start; }
-    .col-stats { flex: none; width: 520px; padding-top: 10px; }
-    .col-stats h3 { margin: 0; font-size: 36px; font-weight: 800; letter-spacing: .1em; } .col-stats h4 { margin: 0 0 30px; font-size: 34px; font-weight: 400; letter-spacing: .1em; color: #b6b6c6; }
-    .col-stats .st { display: flex; align-items: center; gap: 30px; margin-bottom: 40px; }
-    .col-stats .st i { width: 170px; height: 220px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .col-stats .st b { font-family: var(--o-din); font-size: 110px; font-weight: 700; } .col-stats .st small { font-family: var(--o-din); font-size: 50px; color: #aaa; }
-    .col-grp { flex: none; padding-top: 10px; contain: layout style; }
-    .col-grp h3 { margin: 0; font-size: 36px; font-weight: 800; letter-spacing: .12em; } .col-grp h4 { margin: 0 0 28px; font-size: 32px; font-weight: 400; letter-spacing: .12em; color: #9a9aac; }
-    .col-tiles { display: flex; gap: 54px; }
-    .col-tile { position: relative; width: 360px; cursor: pointer; text-align: center; }
-    .col-tile .card { position: relative; width: 360px; height: 470px; }
+    .col-row { display: flex; width: max-content; min-width: 100%; gap: 64px; padding: 0 72px; height: 100%; align-items: flex-start; box-sizing: border-box; }
+    .col-stats { flex: none; width: 500px; padding-top: 8px; }
+    .col-stats h3 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .12em; } .col-stats h4 { margin: 0 0 28px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #b6b6c6; }
+    .col-stats .st { display: flex; align-items: center; gap: 30px; margin-bottom: 38px; }
+    .col-stats .st i { width: 164px; height: 214px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .col-stats .st b { font-family: var(--o-din); font-size: 108px; font-weight: 700; } .col-stats .st small { font-family: var(--o-din); font-size: 48px; color: #aaa; }
+    .col-season { flex: none; display: flex; flex-direction: column; padding-top: 8px; }
+    .col-season-h { width: 100%; height: 42px; margin-bottom: 2px; }
+    .col-season-h span { display: inline-block; position: sticky; left: 72px; font-size: 32px; font-weight: 800; letter-spacing: .12em; color: #fff; white-space: nowrap; line-height: 40px; }
+    .col-season-grps { display: flex; gap: 56px; align-items: flex-start; }
+    .col-grp { flex: none; display: flex; flex-direction: column; min-width: max-content; }
+    .col-grp-h { width: 100%; height: 40px; margin-bottom: 18px; }
+    .col-grp-h span { display: inline-block; position: sticky; left: 72px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #c4c4d4; white-space: nowrap; line-height: 38px; }
+    .col-tiles { display: flex; gap: 46px; }
+    .col-tile { position: relative; width: 320px; cursor: pointer; text-align: center; }
+    .col-tile .card { position: relative; width: 320px; height: 492px; }
     .col-tile .card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%); -webkit-mask: url('/ui/icon_collection_deck_full') center / 100% 100% no-repeat; mask: url('/ui/icon_collection_deck_full') center / 100% 100% no-repeat; }
-    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 220px; height: 220px; margin: -110px 0 0 -110px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .col-tile .nm { margin-top: 14px; font-size: 34px; font-weight: 800; letter-spacing: .1em; color: #fff; }
-    .col-tile .ct { font-size: 26px; letter-spacing: .1em; color: #a6a6b8; }
+    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 236px; height: 236px; margin: -118px 0 0 -118px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .col-tile .nm { margin-top: 14px; font-size: 29px; font-weight: 800; letter-spacing: .12em; color: #fff; }
+    .col-tile .ct { font-size: 22px; letter-spacing: .1em; color: #9a9aac; margin-top: 2px; }
     .col-tile:active { transform: scale(.97); }
   </style>`);
 
@@ -3415,20 +3420,40 @@
       html = settingsHtml();
     } else if (scr === 'decks') {
       // Collection, used as the deck manager: lit decks are the ones virtual hands draw from
-      if (!decksCache || Date.now() - decksAt > 8000) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
+      if (!decksCache || Date.now() - decksAt > 2500) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
       const d = decksCache;
       html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
-        const s1 = LT('Season_1', 'Series 1').toUpperCase(), s2 = LT('Season_2', 'Series 2').toUpperCase(), packs = LT('Item_Playlist', 'Playlists').toUpperCase();
-        const KIND = { Starter: [s1, LT('Item_Starter', 'Starter').toUpperCase()], Playlist: [s1, packs], Discovery: [s1, 'DISCOVERY PACKS'], 'Season 2': [s2, packs], Bonus: ['BAFFLER', 'BONUS CARDS'], Promo: ['PROMO', 'CARDS'] };
+        const s1 = LT('Season_1', 'Season 1').toUpperCase(), s2 = LT('Season_2', 'Season 2').toUpperCase();
+        const KIND = {
+          Starter: [s1, 'STARTER PACK'],
+          Playlist: [s1, 'PLAYLIST PACKS'],
+          Discovery: [s1, 'DISCOVERY PACKS'],
+          'Season 2': [s2, 'PLAYLIST PACKS'],
+          Bonus: ['BAFFLER', 'BONUS CARDS'],
+          Promo: ['PROMO', 'CARDS'],
+          Custom: ['OPENMIX', 'CUSTOM CARDS'],
+        };
         const kinds = [...new Set(d.decks.map(x => x.kind))];
-        const groups = kinds.map(k => {
-          const g = d.decks.filter(x => x.kind === k), [h3, h4] = KIND[k] || [k.toUpperCase(), ''];
-          return `<div class="col-grp"><h3>${esc(h3)}</h3><h4>${esc(h4)}</h4><div class="col-tiles">${g.map(x => `<div class="col-tile on" data-a="mn-deck" data-icon="${x.icon}">
-              <div class="card"><i style="-webkit-mask-image:url('/ui/${x.icon}');mask-image:url('/ui/${x.icon}')"></i></div>
-              <div class="nm">${esc(x.name).toUpperCase()}</div><div class="ct">${x.count} CARDS</div></div>`).join('')}</div></div>`;
-        }).join('');
+        const seasons = [];
+        for (const k of kinds) {
+          const g = d.decks.filter(x => x.kind === k);
+          const [h3, h4] = KIND[k] || [k.toUpperCase(), ''];
+          let sec = seasons.length && seasons[seasons.length - 1].h3 === h3 ? seasons[seasons.length - 1] : null;
+          if (!sec) { sec = { h3, groups: [] }; seasons.push(sec); }
+          sec.groups.push({ h4, decks: g });
+        }
+        const groups = seasons.map(sec => `<div class="col-season">
+            <div class="col-season-h"><span>${esc(sec.h3)}</span></div>
+            <div class="col-season-grps">${sec.groups.map(gr => `<div class="col-grp">
+              <div class="col-grp-h"><span>${esc(gr.h4)}</span></div>
+              <div class="col-tiles">${gr.decks.map(x => {
+                const mk = packMaskCss(x.icon);
+                return `<div class="col-tile on" data-a="mn-deck" data-icon="${esc(x.icon)}">
+                  <div class="card"><i style="-webkit-mask-image:${mk};mask-image:${mk}"></i></div>
+                  <div class="nm">${esc(x.name).toUpperCase()}</div><div class="ct">${x.count} CARD${x.count === 1 ? '' : 'S'}</div></div>`;
+              }).join('')}</div></div>`).join('')}</div></div>`).join('');
         html += `<div class="col-wrap"><div class="col-row"><div class="col-stats"><div class="col-hdr"><h3>MY COLLECTION</h3><h4>${d.decks.length} PACKS · ${total} CARDS</h4></div>
             <div class="st"><i style="background:linear-gradient(135deg,#EB0C6D 0%,#FFF100 34%,#50B048 67%,#00BFF3 100%);-webkit-mask-image:url('/ui/sys_collection_card_outline');mask-image:url('/ui/sys_collection_card_outline')"></i><div><b>${total}</b><small>/${total}</small></div></div>
             <div class="st o-click" data-a="mn-go" data-to="badges" title="Badges"><i style="width:150px;height:170px;-webkit-mask-image:url('/ui/icon_badgecount');mask-image:url('/ui/icon_badgecount')"></i><div><b>${badgesCache ? badgesCache.reduce((a, g) => a + g.unlocked, 0) : '…'}</b><small>/${badgesCache ? badgesCache.reduce((a, g) => a + g.badges.length, 0) : 224}</small></div></div>
@@ -4704,6 +4729,9 @@
   // ---- OG DropMix Collection Pack Browser + Expanded Card Art Lightbox ----
   const DK_KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
   const DK_WILD_GRAD = 'linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%)';
+  const OM_CUSTOM_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' fill-rule='evenodd' d='M52 44C82 44 96 66 96 100 96 134 82 156 52 156 22 156 8 134 8 100 8 66 22 44 52 44ZM52 70C38 70 32 82 32 100 32 118 38 130 52 130 66 130 72 118 72 100 72 82 66 70 52 70Z'/%3E%3Cpath fill='%23000' d='M104 156V44h25l19 52 19-52h25v112h-23V94l-14 38h-14l-14-38v62z'/%3E%3C/svg%3E")`;
+  const OM_FALLBACK_ART = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23EB0C6D'/%3E%3Cstop offset='34%25' stop-color='%23FFF100'/%3E%3Cstop offset='67%25' stop-color='%2350B048'/%3E%3Cstop offset='100%25' stop-color='%2300BFF3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='300' height='300' fill='%230d0d14'/%3E%3Cpath fill='url(%23g)' fill-rule='evenodd' d='M88 86C124 86 142 112 142 150 142 188 124 214 88 214 52 214 34 188 34 150 34 112 52 86 88 86ZM88 116C71 116 64 130 64 150 64 170 71 184 88 184 105 184 112 170 112 150 112 130 105 116 88 116Z'/%3E%3Cpath fill='url(%23g)' d='M154 214V86h30l23 62 23-62h30v128h-28v-72l-17 44h-16l-17-44v72z'/%3E%3C/svg%3E`;
+  const packMaskCss = icon => icon === 'om_custom' ? OM_CUSTOM_MASK : `url('/ui/${esc(icon)}')`;
   function ensureDeckModalStyle() {
     if (document.getElementById('dk-style')) return;
     const s = document.createElement('style'); s.id = 'dk-style';
@@ -4853,7 +4881,7 @@
   }
   async function openDeckModal(icon) {
     ensureDeckModalStyle();
-    if (!decksCache || !decksCache.decks || !decksCache.decks.some(x => x.icon === icon && Array.isArray(x.cards))) {
+    if (icon === 'om_custom' || !decksCache || !decksCache.decks || !decksCache.decks.some(x => x.icon === icon && Array.isArray(x.cards))) {
       try { decksCache = await fetch('/api/decks').then(r => r.json()); decksAt = Date.now(); } catch { }
     }
     const findDeck = () => (decksCache && decksCache.decks || []).find(x => x.icon === icon);
@@ -4955,13 +4983,16 @@
         const glow = isWild ? '#00BFF366' : (col + '55');
         const keyTxt = c.key && c.key !== 'None' ? `${DK_KEYN[c.key] || c.key.replace('♭', 'b')} ${(c.mode || '').toUpperCase()}`.trim() : '';
         const isPlay = !!dkAudioCid && dkAudioCid === c.cid;
-        const thumbUrl = `/art/${encodeURIComponent(c.image)}`;
-        const rawUrl = `${thumbUrl}?q=hd`;
+        const hasImg = !!(c.image && String(c.image).trim());
+        const thumbUrl = hasImg ? `/art/${encodeURIComponent(c.image)}` : OM_FALLBACK_ART;
+        const rawUrl = hasImg ? `${thumbUrl}?q=hd` : OM_FALLBACK_ART;
         let hdToggle = true; // true = native 2K AI HD, false = 384px thumb compare
         const slideCls = lastSlideDir > 0 ? ' slide-l' : lastSlideDir < 0 ? ' slide-r' : '';
         lastSlideDir = 0;
         const dkName = (deckObj && deckObj.name) || c.deck || '';
         const dkIcon = (deckObj && deckObj.icon) || c.icon || '';
+        const genresArr = Array.isArray(c.genres) ? c.genres.filter(Boolean) : [];
+        const instArr = Array.isArray(c.instruments) ? c.instruments.filter(Boolean) : [];
         z.innerHTML = `<button class="dz-nav dz-prev" id="dz-prev">‹</button>
           <div class="dz-wrap${slideCls}">
             <button class="dz-x" id="dz-x">✕</button>
@@ -4974,13 +5005,14 @@
               <h2>${esc(c.name)}</h2>
               <h3>${esc(c.artist)}</h3>
               <div class="dz-row"><img src="/ui/${CARD_SPR[c.type] || 'sys_wild_card'}" alt=""><span>${esc(c.type === 'Fx' ? 'FX' : c.type)}${c.power ? ` · LEVEL ${c.power}` : ''}</span></div>
-              ${dkIcon ? `<div class="dz-row"><i style="-webkit-mask-image:url('/ui/${esc(dkIcon)}');mask-image:url('/ui/${esc(dkIcon)}')"></i><span>${esc(dkName)}</span></div>` : (dkName ? `<div class="dz-row"><span>${esc(dkName)}</span></div>` : '')}
+              ${dkIcon ? `<div class="dz-row"><i style="-webkit-mask-image:${packMaskCss(dkIcon)};mask-image:${packMaskCss(dkIcon)}"></i><span>${esc(dkName)}</span></div>` : (dkName ? `<div class="dz-row"><span>${esc(dkName)}</span></div>` : '')}
               <div class="dz-row" style="flex-wrap:wrap;gap:8px">
                 ${c.bpm ? `<span class="dz-tag">${Math.round(c.bpm)} BPM</span>` : ''}
                 ${keyTxt ? `<span class="dz-tag">${esc(keyTxt)}</span>` : ''}
                 ${c.year ? `<span class="dz-tag">${esc(c.year)}</span>` : ''}
-                <button type="button" class="dz-tag" id="dz-print" style="cursor:pointer;border-color:#00E5FF88;color:#8CF4FF;pointer-events:auto">🖨 PRINT 63×88mm</button>
+                ${genresArr.map(g => `<span class="dz-tag">${esc(String(g).toUpperCase())}</span>`).join('')}
               </div>
+              ${c.type !== 'Wild' && instArr.length ? `<div class="dz-row" style="flex-wrap:wrap;gap:6px">${instArr.map(inst => `<span class="dz-tag" style="border-color:#ffffff33;color:#e6ecff">🎵 ${esc(inst)}</span>`).join('')}</div>` : ''}
               ${c.type === 'Wild' ? (() => {
                 const ins = Array.isArray(c.instruments) ? c.instruments : [];
                 const stems = [
@@ -4995,14 +5027,13 @@
                   return `<button type="button" class="dz-stem${act ? ' playing' : ''}" data-cid="${esc(c.cid)}" data-part="${st.part}" style="--sc:${st.col}"><div class="st-top"><span class="st-l">${st.label}</span><span class="st-ic">▶</span><span class="st-eq"><i></i><i></i><i></i><i></i></span></div><span class="st-i">${esc(st.inst)}</span></button>`;
                 }).join('')}<button type="button" class="dz-stem dz-trans${trAct ? ' playing' : ''}" data-cid="${esc(c.cid)}" data-part="transition" style="--sc:#00BFF3"><div class="st-tr-l"><span class="st-l">⚡ WILD TRANSITION</span><span class="st-i">· Play Stinger</span></div><span class="st-ic">▶</span><span class="st-eq"><i></i><i></i><i></i><i></i></span></button></div></div>`;
               })() : ''}
+              ${c.isCustom ? `<div class="dz-sm">CUSTOM REMAP${c.uid ? ` · UID ${esc(c.uid)}` : ''}${c.originalName ? ` · BASE: ${esc(c.originalName)}` : ''}${c.hasCustomAudio ? ' · CUSTOM AUDIO' : ''}</div>` : ''}
               ${c.illustrator ? `<div class="dz-sm">ILLUSTRATOR: ${esc(c.illustrator)}</div>` : ''}
               <div class="dz-sm">${idx + 1} / ${cards.length} · SWIPE LEFT / RIGHT TO BROWSE</div>
             </div>
           </div>
           <button class="dz-nav dz-next" id="dz-next">›</button>`;
         const artEl = z.querySelector('#dz-art');
-        const prBtn = z.querySelector('#dz-print');
-        if (prBtn) prBtn.onclick = ev => { ev.stopPropagation(); window.OMCardPrinter?.open(c); };
         const imgEl = z.querySelector('#dz-img');
         const aiEl = z.querySelector('#dz-ai');
         let aiRunId = 0;
@@ -5201,25 +5232,26 @@
       });
       el.innerHTML = `<div class="dk-hd">
           <div class="dk-back" id="dk-close"><img src="/ui/sys_back" alt="back"></div>
-          <div class="dk-badge"><i style="-webkit-mask-image:url('/ui/${esc(cur.icon)}');mask-image:url('/ui/${esc(cur.icon)}')"></i></div>
-          <div class="dk-ttl"><b>${esc(cur.name).toUpperCase()}</b><span>${esc(cur.kind || '').toUpperCase()} · ${cards.length} CARDS · TAP TO PLAY · HOLD TO EXPAND ART</span></div>
+          <div class="dk-badge"><i style="-webkit-mask-image:${packMaskCss(cur.icon)};mask-image:${packMaskCss(cur.icon)}"></i></div>
+          <div class="dk-ttl"><b>${esc(cur.name).toUpperCase()}</b><span>${esc(cur.kind || '').toUpperCase()} · ${cards.length} CARD${cards.length === 1 ? '' : 'S'} · TAP TO PLAY · HOLD TO EXPAND ART</span></div>
         </div>
-        <div class="dk-grid" id="dk-grid">${cards.map((c, idx) => {
+        <div class="dk-grid" id="dk-grid">${cards.length ? cards.map((c, idx) => {
           const isWild = c.type === 'Wild';
           const col = DC_COLORS[c.type] || '#fff';
           const barBg = isWild ? DK_WILD_GRAD : col;
           const pips = isWild ? '<b>WILD</b>' : c.type === 'Fx' ? '<b>FX</b>'
             : Array.from({ length: Math.max(1, c.power || 1) }, () => '<i></i>').join('');
           const kStr = c.key && c.key !== 'None' ? (DK_KEYN[c.key] || c.key.replace('♭', 'b')) : '';
+          const imgSrc = c.image && String(c.image).trim() ? `/art/${encodeURIComponent(c.image)}` : OM_FALLBACK_ART;
           return `<div class="dk-card${dkAudioCid === c.cid ? ' playing' : ''}" data-idx="${idx}" data-cid="${esc(c.cid)}" style="--dk-c:${col}88">
-            <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt=""><span class="dk-ptag"><i></i><i></i><i></i>PLAYING</span><div class="pips" style="--cc:${col}">${pips}</div><button class="dk-exp" data-exp="${idx}" title="Full Screen Art">⛶</button></div>
+            <div class="im"><img src="${imgSrc}" loading="lazy" decoding="async" alt=""><span class="dk-ptag"><i></i><i></i><i></i>PLAYING</span><div class="pips" style="--cc:${col}">${pips}</div><button class="dk-exp" data-exp="${idx}" title="Full Screen Art">⛶</button></div>
             <div class="bar" style="background:${barBg}"></div>
             <div class="meta">
               <div class="nm">${esc(c.name)}</div>
               <div class="ar">${esc(c.artist)}</div>
               <div class="sub">${esc((c.type || '').toUpperCase())}${c.bpm ? ` · ${Math.round(c.bpm)} BPM` : ''}${kStr ? ` · ${esc(kStr)}` : ''}</div>
             </div></div>`;
-        }).join('')}</div>`;
+        }).join('') : `<div style="grid-column:1/-1;text-align:center;padding:56px 24px;color:#9a9ab0;letter-spacing:.08em"><div style="font-size:20px;font-weight:800;color:#fff;margin-bottom:10px">NO CUSTOM CARDS YET</div><div style="font-size:14px;line-height:1.5">Remap any card in Settings → Card Remapper (or sync from PC/Phone) and your custom cards with full metadata will appear right here.</div></div>`}</div>`;
       el.querySelector('#dk-close').onclick = () => { stopDeckPreview(); haptic('tap'); uiSfx('button_select'); el.remove(); };
       const grid = el.querySelector('#dk-grid');
       let lpTimer = null, didHold = false, px0 = 0, py0 = 0;

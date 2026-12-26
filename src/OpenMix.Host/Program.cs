@@ -1052,10 +1052,23 @@ app.MapPost("/api/cards/prewarm", (string? cid) =>
     }
     return Results.Ok(new { ok = true });
 });
+Card? ResolveCardOrRemap(string? cid)
+{
+    if (string.IsNullOrWhiteSpace(cid)) return null;
+    var trimmed = cid.Trim();
+    if (trimmed.StartsWith("remap_", StringComparison.OrdinalIgnoreCase)
+        && ulong.TryParse(trimmed[6..], System.Globalization.NumberStyles.HexNumber, null, out var uid)
+        && remaps.Get(uid) is { } remap)
+    {
+        return remaps.BuildEffectiveCard(remap, db);
+    }
+    return db.ResolveCid(trimmed);
+}
+
 app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? part, int? full) =>
 {
     if (string.IsNullOrWhiteSpace(cid)) { ctx.Response.StatusCode = 400; return; }
-    var card = db.ResolveCid(cid.Trim());
+    var card = ResolveCardOrRemap(cid);
     if (card == null) { ctx.Response.StatusCode = 404; return; }
     var ct = ctx.RequestAborted;
     bool fullLoop = full == 1;
@@ -1066,7 +1079,13 @@ app.MapGet("/api/cards/preview", async (HttpContext ctx, string? cid, string? pa
         var cacheDir = Path.Combine(root, "cache", "previews");
         Directory.CreateDirectory(cacheDir);
         string safe = string.Concat(card.Cid.Select(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' ? c : '_'));
-        string cachePath = Path.Combine(cacheDir, safe + (wildPart != null ? "_" + wildPart : "") + (fullLoop ? "_full.wav" : "_v3.wav"));
+        string revTag = "";
+        if (cid.Trim().StartsWith("remap_", StringComparison.OrdinalIgnoreCase))
+        {
+            string sig = $"{card.AudioId}|{card.Tempo}|{card.Key}|{card.Mode}|{card.CustomTransitionPath}|{string.Join(",", (card.CustomParts ?? new Dictionary<string, string>()).OrderBy(k => k.Key).Select(k => k.Key + "=" + k.Value))}";
+            revTag = "_" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(sig)))[..8];
+        }
+        string cachePath = Path.Combine(cacheDir, safe + revTag + (wildPart != null ? "_" + wildPart : "") + (fullLoop ? "_full.wav" : "_v3.wav"));
         if (!fullLoop && File.Exists(cachePath))
         {
             ctx.Response.Headers.CacheControl = "public, max-age=86400";
@@ -4024,6 +4043,85 @@ else
 
 // ---------------- helpers ----------------
 
+static string[] FormatCardGenresArr(string[]? gs) =>
+    gs == null || gs.Length == 0
+        ? Array.Empty<string>()
+        : gs.Select(g => (g.StartsWith("genre_", StringComparison.OrdinalIgnoreCase) ? g[6..] : g).Replace('_', ' ').Trim())
+            .Where(g => g.Length > 0)
+            .ToArray();
+
+object[] BuildCustomRemapCards()
+{
+    var list = new List<object>();
+    foreach (var r in remaps.All())
+    {
+        var orig = db.ResolveCid(r.OriginalCid) ?? (r.OriginalCti != 0 ? db.Resolve(new Cti(r.OriginalCti)) : null);
+        var eff = remaps.BuildEffectiveCard(r, db);
+        if (eff != null)
+        {
+            bool hasCustomAudio = !string.IsNullOrWhiteSpace(r.CustomAudioFile)
+                || !string.IsNullOrWhiteSpace(r.CustomWildLead)
+                || !string.IsNullOrWhiteSpace(r.CustomWildLoop)
+                || !string.IsNullOrWhiteSpace(r.CustomWildBeat)
+                || !string.IsNullOrWhiteSpace(r.CustomWildBass)
+                || !string.IsNullOrWhiteSpace(r.CustomAudioCid);
+            list.Add(new
+            {
+                cid = $"remap_{r.Uid}",
+                uid = r.Uid,
+                originalCid = r.OriginalCid,
+                originalName = orig?.Name ?? "",
+                targetCid = r.TargetCid ?? "",
+                name = eff.Name,
+                artist = eff.Artist,
+                type = eff.Type.ToString(),
+                power = eff.Power,
+                image = eff.ImageName,
+                bpm = Math.Round(eff.Tempo),
+                key = eff.Key.ToString(),
+                mode = eff.Mode.ToString(),
+                genres = FormatCardGenresArr(eff.Genres),
+                illustrator = string.IsNullOrWhiteSpace(eff.Illustrator) ? "" : eff.Illustrator,
+                year = eff.Year ?? "",
+                instruments = eff.Instruments ?? Array.Empty<string>(),
+                owned = true,
+                isCustom = true,
+                hasCustomAudio,
+            });
+        }
+        else
+        {
+            var gs = string.IsNullOrWhiteSpace(r.CustomGenres)
+                ? Array.Empty<string>()
+                : r.CustomGenres.Split(new[] { ',', ';', '/', '·' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            list.Add(new
+            {
+                cid = $"remap_{r.Uid}",
+                uid = r.Uid,
+                originalCid = r.OriginalCid,
+                originalName = orig?.Name ?? "",
+                targetCid = r.TargetCid ?? "",
+                name = string.IsNullOrWhiteSpace(r.CustomName) ? $"Custom Card {r.Uid[^4..]}" : r.CustomName.Trim(),
+                artist = string.IsNullOrWhiteSpace(r.CustomArtist) ? "Custom Remap" : r.CustomArtist.Trim(),
+                type = string.IsNullOrWhiteSpace(r.CustomType) ? "Lead" : r.CustomType.Trim(),
+                power = r.CustomPower ?? 1,
+                image = r.CustomImage ?? "",
+                bpm = r.CustomBpm.HasValue ? Math.Round(r.CustomBpm.Value) : 120d,
+                key = string.IsNullOrWhiteSpace(r.CustomKey) ? "None" : r.CustomKey.Trim(),
+                mode = string.IsNullOrWhiteSpace(r.CustomMode) ? "Major" : r.CustomMode.Trim(),
+                genres = gs,
+                illustrator = "",
+                year = r.CustomYear ?? "",
+                instruments = r.CustomInstruments ?? Array.Empty<string>(),
+                owned = true,
+                isCustom = true,
+                hasCustomAudio = !string.IsNullOrWhiteSpace(r.CustomAudioFile),
+            });
+        }
+    }
+    return list.ToArray();
+}
+
 object DecksView()
 {
     var active = decks.Decks.Where(d => table.IsDeckActive(d.Icon)).ToList();
@@ -4039,23 +4137,38 @@ object DecksView()
                 {
                     cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
                     image = c.ImageName, bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(),
+                    genres = FormatCardGenresArr(c.Genres),
                     illustrator = c.Illustrator, year = c.Year, instruments = c.Instruments,
                     owned = owned.Contains(c.Cid),
                 }).ToArray(),
             StringComparer.OrdinalIgnoreCase);
+    var customCards = BuildCustomRemapCards();
+    var deckList = decks.Decks.Select(d => (object)new
+    {
+        d.Icon, d.Name, d.Kind, d.Season, d.Count,
+        active = table.IsDeckActive(d.Icon),
+        owned = ownedBy.GetValueOrDefault(d.Icon),
+        cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
+    }).ToList();
+    deckList.Add(new
+    {
+        Icon = "om_custom",
+        Name = "Custom Cards",
+        Kind = "Custom",
+        Season = "Custom",
+        Count = customCards.Length,
+        active = true,
+        owned = customCards.Length,
+        cards = customCards,
+    });
     return new
     {
-        decks = decks.Decks.Select(d => new
-        {
-            d.Icon, d.Name, d.Kind, d.Season, d.Count,
-            active = table.IsDeckActive(d.Icon),
-            owned = ownedBy.GetValueOrDefault(d.Icon),
-            cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
-        }),
+        decks = deckList.ToArray(),
         ownedCount = table.AllCards.Count(c => owned.Contains(c.Cid)),
         totalCards = table.AllCards.Count,
         activeCount = active.Count,
         cardCount = table.ActiveCards.Count,
+        customCount = customCards.Length,
         all = table.ActiveDecks == null,
     };
 }

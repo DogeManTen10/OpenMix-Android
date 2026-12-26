@@ -180,7 +180,7 @@ body.ui-hyper.scr-collection .col-wrap {
   overflow-x: hidden !important; overflow-y: auto !important;
 }
 body.ui-hyper.fold-tall.scr-collection .col-wrap { top: calc(18px - var(--pad-y, 0px)) !important; bottom: calc(140px - var(--pad-y, 0px)) !important; }
-body.ui-hyper.scr-collection .col-row { flex-direction: column !important; gap: 32px !important; padding: 12px 54px 64px !important; height: auto !important; align-items: stretch !important; }
+body.ui-hyper.scr-collection .col-row { flex-direction: column !important; width: auto !important; min-width: 0 !important; gap: 32px !important; padding: 12px 54px 64px !important; height: auto !important; align-items: stretch !important; }
 body.ui-hyper.scr-collection .col-stats {
   width: auto !important; display: flex !important; flex-wrap: wrap; align-items: center;
   gap: 20px 44px; padding: 24px 36px !important; border-radius: 26px !important;
@@ -194,7 +194,13 @@ body.ui-hyper.scr-collection .col-stats .st i { width: 64px !important; height: 
 body.ui-hyper.scr-collection .col-stats .st b { font-size: 66px !important; color: #FF2E4C; }
 body.ui-hyper.scr-collection .col-stats .st small { font-size: 30px !important; color: #9BA3B8; }
 body.ui-hyper.scr-collection .col-stats .col-tip { display: none !important; }
-body.ui-hyper.scr-collection .col-grp { padding-top: 0 !important; }
+body.ui-hyper.scr-collection .col-season { padding-top: 0 !important; gap: 10px !important; }
+body.ui-hyper.scr-collection .col-season-h { height: auto !important; margin: 0 0 8px !important; }
+body.ui-hyper.scr-collection .col-season-h span { position: static !important; font-family: var(--o-din, sans-serif); font-size: 36px; color: #FF2E4C; }
+body.ui-hyper.scr-collection .col-season-grps { flex-direction: column !important; gap: 28px !important; align-items: stretch !important; }
+body.ui-hyper.scr-collection .col-grp { padding-top: 0 !important; min-width: 0 !important; }
+body.ui-hyper.scr-collection .col-grp-h { height: auto !important; margin: 0 0 14px !important; }
+body.ui-hyper.scr-collection .col-grp-h span { position: static !important; font-size: 26px; color: #9BA3B8; }
 body.ui-hyper.scr-collection .col-grp h3 { display: inline-block; margin: 0 16px 16px 0; font-family: var(--o-din, sans-serif); font-size: 34px; color: #FF2E4C; }
 body.ui-hyper.scr-collection .col-grp h4 { display: inline-block; margin: 0 0 16px; font-size: 26px; color: #9BA3B8; }
 body.ui-hyper.scr-collection .col-tiles { display: grid !important; grid-template-columns: repeat(3, 1fr) !important; gap: 20px !important; }

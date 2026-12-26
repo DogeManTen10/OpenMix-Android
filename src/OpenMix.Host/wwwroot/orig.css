@@ -401,6 +401,8 @@ body.fold-tall .col-wrap {
 }
 body.fold-tall .col-row {
   flex-direction: column;
+  width: auto;
+  min-width: 0;
   gap: 44px;
   padding: 28px 64px 90px;
   height: auto;
@@ -437,10 +439,36 @@ body.fold-tall .col-stats .st small {
 body.fold-tall .col-stats .col-tip {
   display: none;
 }
+body.fold-tall .col-season {
+  padding-top: 0;
+  gap: 10px;
+}
+body.fold-tall .col-season-h {
+  height: auto;
+  margin-bottom: 4px;
+}
+body.fold-tall .col-season-h span {
+  position: static;
+  font-size: 38px;
+}
+body.fold-tall .col-season-grps {
+  flex-direction: column;
+  gap: 42px;
+  align-items: stretch;
+}
 body.fold-tall .col-grp {
   padding-top: 0;
+  min-width: 0;
   content-visibility: auto;
   contain-intrinsic-size: 560px;
+}
+body.fold-tall .col-grp-h {
+  height: auto;
+  margin-bottom: 20px;
+}
+body.fold-tall .col-grp-h span {
+  position: static;
+  font-size: 32px;
 }
 body.fold-tall .col-tiles {
   display: grid;
@@ -453,11 +481,11 @@ body.fold-tall .col-tile {
 body.fold-tall .col-tile .card {
   width: 100%;
   height: auto;
-  aspect-ratio: 360 / 470;
+  aspect-ratio: 320 / 492;
 }
 body.fold-tall .col-tile .card i {
-  width: 56%;
-  height: 46%;
+  width: 74%;
+  height: 48%;
   margin: 0;
   transform: translate(-50%, -50%);
 }
