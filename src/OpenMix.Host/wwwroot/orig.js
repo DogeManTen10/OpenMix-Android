@@ -112,8 +112,12 @@
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
       ['om-cp-layer', () => window.OMCardPrinter && window.OMCardPrinter.close()],
       ['om-cp-picker', () => window.OMCardPrinter && window.OMCardPrinter.closePicker()],
+      ['om-sclock', () => window.OMSmartClock && window.OMSmartClock.close()],
+      ['om-po-layer', () => window.OMPackOpener && window.OMPackOpener.close()],
+      ['om-cbinder', () => window.OMCardBinder && window.OMCardBinder.close()],
       ['om-dh', () => window.OMDropHero && window.OMDropHero.close()],
       ['dc-layer', () => closeDigitalDrawer()],
+      ['om-b3d', () => window.OMBoard3D && window.OMBoard3D.close()],
       ['cs-layer', () => document.getElementById('cs-layer')?.remove()],
       ['rm-layer', () => closeRemapperModal && closeRemapperModal()],
       ['pc-remote-layer', () => closePcRemoteModal && closePcRemoteModal()],
@@ -2959,12 +2963,15 @@
       `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
       // Page 2+ — Modes, Tools, Hardware & Companion
       `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-packopen">BOOSTER PACKS<div class="rt" style="color:#FF6CE6">RIP FOIL ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-board3d">3D BOARD VIEW<div class="rt" style="color:#39FF9E">DECK 3D ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-clock">AMBIENT CLOCK<div class="rt" style="color:#00E5FF">STAND ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
-      `<div class="st-row link" data-a="st-vinylcrate">3D VINYL CRATE<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>`,
+      `<div class="st-row link" data-a="st-vinylcrate">3D CARD BINDER<div class="rt">${st.vinylCrate3D ? 'ON' : 'OFF'}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
@@ -3096,7 +3103,7 @@
       // Collection, used as the deck manager: lit decks are the ones virtual hands draw from
       if (!decksCache || Date.now() - decksAt > 8000) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
       const d = decksCache;
-      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
+      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="st-packopen" style="margin-right:8px;border-color:#FF6CE6;color:#FF6CE6">✨ PACKS</span><span class="bd-pill" data-a="col-binder" style="margin-right:8px">📒 BINDER</span><span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
         const s1 = LT('Season_1', 'Series 1').toUpperCase(), s2 = LT('Season_2', 'Series 2').toUpperCase(), packs = LT('Item_Playlist', 'Playlists').toUpperCase();
@@ -4023,9 +4030,28 @@
         haptic('heavy');
         post('/api/settings', { vinylCrate3D: next }).then(r => r.json()).then(d => {
           settingsCache = d;
-          showToast(next ? '3D VINYL CRATE ENABLED FOR COLLECTION!' : 'CLASSIC COLLECTION GRID');
+          showToast(next ? '3D CARD BINDER ENABLED FOR COLLECTION!' : 'CLASSIC COLLECTION GRID');
           window.OrigUI.render(lastState);
         });
+      }
+      else if (a === 'col-binder') {
+        haptic('tap');
+        window.OMCardBinder?.open();
+      }
+      else if (a === 'st-packopen') {
+        haptic('medium');
+        window.OMPackOpener?.open();
+      }
+      else if (a === 'st-board3d') {
+        haptic('medium');
+        window.__menu = null; stage.innerHTML = ''; stage._mode = null;
+        if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+        window.OrigUI.render(lastState);
+        window.OMBoard3D?.open();
+      }
+      else if (a === 'st-clock') {
+        haptic('tap');
+        window.OMSmartClock?.open();
       }
       else if (a === 'st-rumble') {
         const order = ['off', 'light', 'strong'];
@@ -4226,8 +4252,8 @@
       else if (a === 'mn-close') { window.__menu = null; stage.innerHTML = ''; stage._mode = null; window.OrigUI.render(lastState); triggerCam('down'); }
       else if (a === 'mn-go') {
         const prev = window.__menu, to = e.target.closest('[data-to]').dataset.to;
-        if (to === 'decks' && settingsCache && settingsCache.vinylCrate3D && window.OMVinylCrate) {
-          window.OMVinylCrate.open();
+        if (to === 'decks' && settingsCache && settingsCache.vinylCrate3D && window.OMCardBinder) {
+          window.OMCardBinder.open();
           return;
         }
         if (to === 'settings') settingsPage = 0;

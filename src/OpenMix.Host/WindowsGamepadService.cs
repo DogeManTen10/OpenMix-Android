@@ -24,6 +24,13 @@ internal sealed class WindowsGamepadService : IDisposable
     private readonly bool[] _buttons = new bool[16];
     private readonly float[] _triggers = new float[2];
     private readonly float[] _axes = new float[4];
+    private bool _touchActive;
+    private float _touchX;
+    private float _touchY;
+    private float _touchVx;
+    private bool _touchPressed;
+    private int _touchFingers;
+    private long _lastTouchSampleMs;
     private long _seq;
 
     // Native rumble + DualSense / DS4 lightbar & player LED state
@@ -80,6 +87,15 @@ internal sealed class WindowsGamepadService : IDisposable
                 buttons = (bool[])_buttons.Clone(),
                 triggers = (float[])_triggers.Clone(),
                 axes = (float[])_axes.Clone(),
+                touch = new
+                {
+                    active = _touchActive,
+                    x = _touchX,
+                    y = _touchY,
+                    vx = _touchVx,
+                    pressed = _touchPressed,
+                    fingers = _touchFingers,
+                },
                 seq = _seq,
             };
         }
@@ -318,6 +334,10 @@ internal sealed class WindowsGamepadService : IDisposable
             Array.Clear(_buttons);
             Array.Clear(_triggers);
             Array.Clear(_axes);
+            _touchActive = false;
+            _touchVx = 0f;
+            _touchPressed = false;
+            _touchFingers = 0;
             _seq++;
         }
     }
@@ -464,6 +484,21 @@ internal sealed class WindowsGamepadService : IDisposable
         byte rid = b[0];
         float lx, ly, rx, ry, lt, rt;
         byte btn1, btn2;
+        bool tpActive = false, tpPressed = false;
+        float tpX = 0.5f, tpY = 0.5f;
+        int tpFingers = 0;
+
+        static bool DecodeTouchPoint(byte[] buf, int off, out float nx, out float ny)
+        {
+            nx = 0.5f; ny = 0.5f;
+            if (off + 3 >= buf.Length) return false;
+            if ((buf[off] & 0x80) != 0) return false; // bit 7 set = inactive
+            int rawX = buf[off + 1] | ((buf[off + 2] & 0x0F) << 8);
+            int rawY = ((buf[off + 2] >> 4) & 0x0F) | (buf[off + 3] << 4);
+            nx = Math.Clamp(rawX / 1919f, 0f, 1f);
+            ny = Math.Clamp(rawY / 1079f, 0f, 1f);
+            return true;
+        }
 
         if (_isDualSense)
         {
@@ -474,6 +509,11 @@ internal sealed class WindowsGamepadService : IDisposable
                 rx = NormAxis(b[3]); ry = NormAxis(b[4]);
                 lt = b[5] / 255f; rt = b[6] / 255f;
                 btn1 = b[8]; btn2 = b[9];
+                tpPressed = (b[10] & 0x02) != 0;
+                bool p0 = DecodeTouchPoint(b, 33, out float x0, out float y0);
+                bool p1 = DecodeTouchPoint(b, 37, out float x1, out float y1);
+                if (p0) { tpActive = true; tpX = x0; tpY = y0; tpFingers++; }
+                if (p1) { if (!p0) { tpActive = true; tpX = x1; tpY = y1; } tpFingers++; }
             }
             else if (rid == 0x31 && len >= 14)
             {
@@ -482,6 +522,14 @@ internal sealed class WindowsGamepadService : IDisposable
                 rx = NormAxis(b[4]); ry = NormAxis(b[5]);
                 lt = b[6] / 255f; rt = b[7] / 255f;
                 btn1 = b[9]; btn2 = b[10];
+                tpPressed = (b[11] & 0x02) != 0;
+                if (len >= 42)
+                {
+                    bool p0 = DecodeTouchPoint(b, 34, out float x0, out float y0);
+                    bool p1 = DecodeTouchPoint(b, 38, out float x1, out float y1);
+                    if (p0) { tpActive = true; tpX = x0; tpY = y0; tpFingers++; }
+                    if (p1) { if (!p0) { tpActive = true; tpX = x1; tpY = y1; } tpFingers++; }
+                }
             }
             else if (rid == 0x01 && len >= 10)
             {
@@ -502,6 +550,14 @@ internal sealed class WindowsGamepadService : IDisposable
             rx = NormAxis(b[3 + off]); ry = NormAxis(b[4 + off]);
             btn1 = b[5 + off]; btn2 = b[6 + off];
             lt = b[8 + off] / 255f; rt = b[9 + off] / 255f;
+            tpPressed = (b[7 + off] & 0x02) != 0;
+            if (len >= 43 + off)
+            {
+                bool p0 = DecodeTouchPoint(b, 35 + off, out float x0, out float y0);
+                bool p1 = DecodeTouchPoint(b, 39 + off, out float x1, out float y1);
+                if (p0) { tpActive = true; tpX = x0; tpY = y0; tpFingers++; }
+                if (p1) { if (!p0) { tpActive = true; tpX = x1; tpY = y1; } tpFingers++; }
+            }
         }
 
         int dpad = btn1 & 0x0F;
@@ -552,6 +608,28 @@ internal sealed class WindowsGamepadService : IDisposable
             _axes[1] = ApplyDeadzone(ly);
             _axes[2] = ApplyDeadzone(rx);
             _axes[3] = ApplyDeadzone(ry);
+
+            long nowMs = Environment.TickCount64;
+            if (tpActive)
+            {
+                if (_touchActive && nowMs > _lastTouchSampleMs)
+                {
+                    float dtSec = Math.Clamp((nowMs - _lastTouchSampleMs) / 1000f, 0.004f, 0.1f);
+                    float instVx = (tpX - _touchX) / dtSec;
+                    _touchVx = _touchVx * 0.65f + instVx * 0.35f;
+                }
+                else _touchVx = 0f;
+                _touchX = tpX;
+                _touchY = tpY;
+                _lastTouchSampleMs = nowMs;
+            }
+            else
+            {
+                _touchVx *= 0.5f;
+            }
+            _touchActive = tpActive;
+            _touchPressed = tpPressed;
+            _touchFingers = tpFingers;
             _seq++;
         }
     }

@@ -51,6 +51,8 @@
   let lastFxDepth = 0;
   let lastFocusSig = '';
   let lastFocusPostAt = 0;
+  let prevTouchPressed = false;
+  let lastScratchAt = 0;
   let lastVolSent = 0;
   let lastRStickAt = 0;
   let lastNavAt = 0;
@@ -239,6 +241,23 @@
       #om-gp-hud .k{display:inline-block;padding:2px 6px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-weight:900;margin-right:2px}
       #om-gp-hud .sep{opacity:.35}
       #om-gp-hud.fx-on{border-color:#FF3D8B;box-shadow:0 0 22px rgba(255,61,139,.55)}
+
+      /* DualSense Capacitive Touchpad Live DJ Scratch & XY FX HUD */
+      #om-gp-xy{position:fixed;left:50%;bottom:62px;transform:translateX(-50%);z-index:9650;pointer-events:none;
+        width:260px;height:124px;border-radius:18px;background:rgba(8,11,20,.9);border:2px solid #00E5FF;
+        box-shadow:0 12px 40px rgba(0,0,0,.85),0 0 28px rgba(0,229,255,.4);display:none;overflow:hidden;
+        font-family:var(--o-avenir,system-ui,sans-serif)}
+      #om-gp-xy.on{display:block}
+      #om-gp-xy .zones{position:absolute;inset:0;display:grid;grid-template-columns:1fr 1fr 1fr;opacity:.22}
+      #om-gp-xy .zones i:nth-child(1){background:linear-gradient(180deg,#00E5FF,#0044ff)}
+      #om-gp-xy .zones i:nth-child(2){background:linear-gradient(180deg,#C64BFF,#4a1080)}
+      #om-gp-xy .zones i:nth-child(3){background:linear-gradient(180deg,#FF2D78,#8a0038)}
+      #om-gp-xy .lbls{position:absolute;left:0;right:0;top:7px;display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;
+        font:900 9.5px/1 inherit;letter-spacing:.12em;color:#fff;text-shadow:0 1px 6px #000}
+      #om-gp-xy .sub{position:absolute;left:0;right:0;bottom:7px;text-align:center;font:800 9.5px/1 inherit;letter-spacing:.12em;color:#a8efff}
+      #om-gp-xy .finger{position:absolute;width:26px;height:26px;border-radius:50%;transform:translate(-50%,-50%);
+        background:radial-gradient(circle,#fff 0 5px,#00E5FF 6px,rgba(0,229,255,.15) 100%);
+        box-shadow:0 0 0 2px #fff,0 0 22px 6px #00E5FF}
 
       #om-gp-help{position:fixed;inset:0;z-index:9700;background:rgba(4,6,14,.82);display:grid;place-items:center;padding:24px;
         font-family:var(--o-avenir,system-ui,sans-serif);color:#fff}
@@ -524,12 +543,41 @@
     setTimeout(syncVisuals, 30);
   }
 
+  function updateTouchpadHud(tp, fxName) {
+    ensureStyle();
+    let box = document.getElementById('om-gp-xy');
+    if (!tp || !tp.active) {
+      if (box) box.classList.remove('on');
+      return;
+    }
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'om-gp-xy';
+      box.innerHTML = `<div class="zones"><i></i><i></i><i></i></div>
+        <div class="lbls"><span>FILTER</span><span>ECHO</span><span>SCRATCH / CRUSH</span></div>
+        <div class="finger" id="om-gp-xy-f"></div>
+        <div class="sub" id="om-gp-xy-sub">DUALSENSE TOUCHPAD DJ · CLICK = DROPMIX</div>`;
+      document.body.appendChild(box);
+    }
+    box.classList.add('on');
+    const f = box.querySelector('#om-gp-xy-f');
+    if (f) {
+      f.style.left = (Math.max(0.04, Math.min(0.96, tp.x || 0.5)) * 100).toFixed(1) + '%';
+      f.style.top = (Math.max(0.14, Math.min(0.86, tp.y || 0.5)) * 100).toFixed(1) + '%';
+    }
+    const sub = box.querySelector('#om-gp-xy-sub');
+    if (sub) sub.textContent = `DUALSENSE DJ · ${(fxName || 'TOUCHPAD').toUpperCase()} · CLICK = DROPMIX`;
+  }
+
   function getContext() {
     if (helpOpen) return 'help';
     if (window.OMDropHero && window.OMDropHero.isOpen()) return 'hero';
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) return 'saber';
+    if (window.OMPackOpener && window.OMPackOpener.isOpen()) return 'menu';
+    if (window.OMBoard3D && window.OMBoard3D.isOpen()) return 'menu';
+    if (window.OMSmartClock && window.OMSmartClock.isOpen()) return 'menu';
     if (window.OMScreensaver && window.OMScreensaver.isOpen()) return 'ss';
-    if (window.OMVinylCrate && window.OMVinylCrate.isOpen()) return 'vinyl';
+    if (window.OMCardBinder && window.OMCardBinder.isOpen()) return 'binder';
     if (window.OMDigital && window.OMDigital.isOpen()) return 'cards';
     if (getTopModalContainer()) return 'menu';
     if (getFreestyleSlots().length === 5) return 'freestyle';
@@ -1004,11 +1052,10 @@
       return;
     }
 
-    if (ctx === 'vinyl') {
-      if (b === 1) { window.OMVinylCrate.close(); return; }
-      if (b === 14) { window.OMVinylCrate.step(-1); rumblePulse(0.2, 35, 0.35); return; }
-      if (b === 15) { window.OMVinylCrate.step(1); rumblePulse(0.2, 35, 0.35); return; }
-      if (b === 0) { window.OMVinylCrate.togglePlay(); rumblePulse(0.35, 55, 0.4); return; }
+    if (ctx === 'binder') {
+      if (b === 1) { window.OMCardBinder.close(); return; }
+      if (b === 14 || b === 4) { window.OMCardBinder.step(-1); rumblePulse(0.18, 30, 0.3); return; }
+      if (b === 15 || b === 5) { window.OMCardBinder.step(1); rumblePulse(0.18, 30, 0.3); return; }
       return;
     }
 
@@ -1265,9 +1312,36 @@
       trigVolDirty = null;
     }
 
-    // Live DSP FX on L2 / R2 ONLY in Freestyle when Studio is CLOSED (so Studio triggers control card volume cleanly!)
-    const wantFx = (ctx !== 'freestyle' || isStudioOpen()) ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
-    lastFxDepth = wantFx ? Math.max(lt, rt) : 0;
+    // Live DSP FX on DualSense Capacitive Touchpad OR L2/R2 triggers in Freestyle!
+    const tp = snap.touch;
+    let tpFx = '', tpDepth = 0;
+    if (ctx === 'freestyle' && tp) {
+      if (tp.pressed && !prevTouchPressed) {
+        postJson('/api/button', {});
+        toast('⚡ TOUCHPAD DROPMIX SLAM!');
+        rumblePulse(0.85, 110, 0.75);
+      }
+      prevTouchPressed = !!tp.pressed;
+      if (tp.active) {
+        tpFx = tp.x < 0.34 ? 'filter' : tp.x > 0.66 ? 'crush' : 'echo';
+        tpDepth = Math.max(0.35, Math.min(1, 1 - (tp.y || 0.3) * 0.75));
+        // Rapid horizontal back-and-forth thumb rub = live vinyl scratch SFX + tactile scratch rumble!
+        if (Math.abs(tp.vx || 0) > 1.8 && now - lastScratchAt > 170) {
+          lastScratchAt = now;
+          postJson('/api/uisfx', { name: 'card_removed_scratch' }).catch(() => {});
+          postJson('/api/gamepad/sfx', { kind: 'remove' }).catch(() => {});
+          rumblePulse(0.28, 42, 0.62);
+        }
+      }
+      updateTouchpadHud(tp, tpFx);
+    } else {
+      prevTouchPressed = !!(tp && tp.pressed);
+      updateTouchpadHud(null, '');
+    }
+
+    const trigFx = (ctx !== 'freestyle' || isStudioOpen()) ? '' : (lt > 0.35 && rt > 0.35) ? 'echo' : lt > 0.35 ? 'filter' : rt > 0.35 ? 'crush' : '';
+    const wantFx = tpFx || trigFx;
+    lastFxDepth = tpFx ? tpDepth : (trigFx ? Math.max(lt, rt) : 0);
     if (wantFx !== lastFx) {
       lastFx = wantFx;
       postJson('/api/studio', { action: 'fxpad', fx: wantFx });
