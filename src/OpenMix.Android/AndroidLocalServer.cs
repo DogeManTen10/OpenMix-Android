@@ -40,7 +40,7 @@ internal sealed class BoardStatus
     public int[] UnknownSlots { get; set; } = Array.Empty<int>();
 }
 
-internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenMixWidgetHost, ILiveWallpaperSource
+internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenMixWidgetHost
 {
     private const string Tag = "OpenMixWeb";
     public const int Port = 5050;
@@ -154,9 +154,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
     private string _discordRedirectUri = DiscordSocialAndroidRpc.OAuthRedirectUri;
     private string _discordWebhookUrl = "";
-    private string _autoWallpaperMode = "off"; // "off" | "home" | "lock" | "both"
-    private CancellationTokenSource? _autoWallCts;
-    private string _lastAutoWallHash = "";
     private bool _liveLyrics = true;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lyricsSyncGate = new();
@@ -304,7 +301,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
             OpenMixAppWidgetProvider.RefreshAll(_context);
             AutoDjTileService.RequestRefresh(_context);
-            ScheduleAutoWallpaperSync();
         };
 
         _autoDj = new AutoDjEngine(
@@ -314,7 +310,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         AutoDjMediaService.Attach(this);
         OpenMixAppWidgetProvider.Attach(this);
         AutoDjTileService.Attach(this);
-        OpenMixLiveWallpaperService.Attach(this, _hdDir);
         _autoDj.StateChanged += () =>
         {
             if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
@@ -322,7 +317,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
             OpenMixAppWidgetProvider.RefreshAll(_context);
             AutoDjTileService.RequestRefresh(_context);
-            ScheduleAutoWallpaperSync();
             _table.Touch();
         };
     }
@@ -358,6 +352,18 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         var ct = _cts.Token;
         _ = Task.Run(async () => await DiscordSocialLoopAsync(ct), ct);
         _ = Task.Run(async () => await UpdateNotifyLoopAsync(ct), ct);
+        // Idle HD card art cycler for the Android Home-Screen Widget when nothing is playing
+        _ = Task.Run(async () =>
+        {
+            OpenMixAppWidgetProvider.RefreshAll(_context);
+            while (!ct.IsCancellationRequested)
+            {
+                try { await Task.Delay(20000, ct); } catch { break; }
+                bool anyCards = Enumerable.Range(0, 5).Any(i => _table.Top(i) != null);
+                if (!anyCards)
+                    OpenMixAppWidgetProvider.RefreshAll(_context, advanceIdleCycle: true);
+            }
+        }, ct);
 
         _ = Task.Run(async () =>
         {
@@ -568,7 +574,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) _discordClientId = dcs.Trim();
                 if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
                 if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
-                if (r.TryGetProperty("autoWallpaperMode", out var awm) && awm.GetString() is { Length: > 0 } awms) _autoWallpaperMode = awms.Trim().ToLowerInvariant();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
             }
         }
@@ -714,7 +719,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 discordClientId = _discordClientId,
                 discordRedirectUri = _discordRedirectUri,
                 discordWebhookUrl = _discordWebhookUrl,
-                autoWallpaperMode = _autoWallpaperMode,
                 liveLyrics = _liveLyrics,
             }));
         }
@@ -802,7 +806,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         discordRedirectUri = _discordRedirectUri,
         discordWebhookUrl = _discordWebhookUrl,
         discordConnected = _discordSdk.Connected,
-        autoWallpaperMode = _autoWallpaperMode,
         handoffPeerCount = _peers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 22),
         liveLyrics = _liveLyrics,
         isDesktop = false,
@@ -1152,12 +1155,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                     _discordRedirectUri = string.IsNullOrWhiteSpace(dri) ? DiscordSocialAndroidRpc.OAuthRedirectUri : dri.Trim();
                 if (req.DiscordWebhookUrl is string dwu)
                     _discordWebhookUrl = dwu.Trim();
-                if (req.AutoWallpaperMode is string awm)
-                {
-                    var norm = awm.Trim().ToLowerInvariant();
-                    _autoWallpaperMode = norm is "home" or "lock" or "both" ? norm : "off";
-                    if (_autoWallpaperMode != "off") ScheduleAutoWallpaperSync(immediate: true);
-                }
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null || req.DiscordRedirectUri is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
@@ -1838,16 +1835,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 else await WriteJsonAsync(ctx, new { ok = false, error = "Activity unavailable" }, 500);
             }
             catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500); }
-            return;
-        }
-        if (method == "POST" && r == "media/livewallpaper")
-        {
-            if (_context is MainActivity ma)
-            {
-                var lres = ma.OpenLiveWallpaperPicker();
-                await WriteJsonAsync(ctx, new { ok = lres.Ok, message = lres.Message });
-            }
-            else await WriteJsonAsync(ctx, new { ok = false, error = "Activity unavailable" }, 500);
             return;
         }
         if (method == "POST" && r == "discord/webhook")
@@ -5112,12 +5099,21 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         catch { }
     }
 
-    // ---- IOpenMixWidgetHost & ILiveWallpaperSource ----
+    // ---- IOpenMixWidgetHost (Full 5-Card Mix Strip + Idle HD Art Showcase) ----
     public WidgetSnapshot GetWidgetSnapshot()
     {
         var np = GetNowPlaying();
+        var slots = new List<WidgetSlotArt>(5);
+        for (int i = 0; i < 5; i++)
+        {
+            var c = _table.Top(i);
+            if (c == null) continue;
+            var p = ResolveCardArtDiskPath(c);
+            if (!string.IsNullOrEmpty(p))
+                slots.Add(new WidgetSlotArt(p, CardTypeColorArgb(c.Type.ToString(), i)));
+        }
         string badge = np.Enabled ? "🎧 AUTO-DJ LIVE" : (_table.Paused ? "OPENMIX · PAUSED" : "OPENMIX LIVE");
-        return new WidgetSnapshot(true, np.Enabled, np.Playing, badge, np.Title, np.Subtitle, np.ArtPath);
+        return new WidgetSnapshot(true, np.Enabled, np.Playing, badge, np.Title, np.Subtitle, slots.ToArray());
     }
 
     public void WidgetToggleAutoDj()
@@ -5130,32 +5126,6 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
     public void WidgetNextMix() => _autoDj.NextMix();
     public void WidgetDropMix() { _director?.RandomTransition(); _table.Touch(); }
 
-    public LiveWallpaperDeckState GetLiveWallpaperState()
-    {
-        var paths = new List<string>();
-        var cols = new List<int>();
-        for (int i = 0; i < 5; i++)
-        {
-            var c = _table.Top(i);
-            if (c == null) continue;
-            var p = ResolveCardArtDiskPath(c);
-            if (p != null)
-            {
-                paths.Add(p);
-                cols.Add(CardTypeColorArgb(c.Type.ToString(), i));
-            }
-        }
-        var np = GetNowPlaying();
-        float pulse = 0f;
-        try
-        {
-            var v = _vu?.NowLevels();
-            if (v != null && v.Length > 0) pulse = v.Max();
-        }
-        catch { }
-        return new LiveWallpaperDeckState(paths.ToArray(), cols.ToArray(), np.Title, np.Subtitle, pulse);
-    }
-
     private static int CardTypeColorArgb(string type, int slot) => type.ToLowerInvariant() switch
     {
         "lead" => unchecked((int)0xFFFFF100),
@@ -5165,93 +5135,6 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         "wild" => unchecked((int)0xFFFFFFFF),
         _ => slot switch { 0 => unchecked((int)0xFFFFF100), 1 => unchecked((int)0xFFEB0C6D), 2 => unchecked((int)0xFF00E5FF), 3 => unchecked((int)0xFF2996FF), _ => unchecked((int)0xFF50B048) }
     };
-
-    // ---- Auto-Wallpaper Material You Sync ----
-    private void ScheduleAutoWallpaperSync(bool immediate = false)
-    {
-        if (_autoWallpaperMode == "off" || IsTvDevice()) return;
-        try { _autoWallCts?.Cancel(); } catch { }
-        var cts = new CancellationTokenSource();
-        _autoWallCts = cts;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                if (!immediate) await Task.Delay(5500, cts.Token);
-                if (cts.IsCancellationRequested || _autoWallpaperMode == "off") return;
-                var st = GetLiveWallpaperState();
-                if (st.ArtPaths.Length == 0) return;
-                string hash = string.Join("|", st.ArtPaths) + "|" + _autoWallpaperMode;
-                if (!immediate && hash == _lastAutoWallHash) return;
-                _lastAutoWallHash = hash;
-                byte[]? png = RenderAutoWallpaperPng(st);
-                if (png != null && _context is MainActivity ma)
-                    ma.ApplyPhoneWallpaper(png, _autoWallpaperMode);
-            }
-            catch { }
-        });
-    }
-
-    private byte[]? RenderAutoWallpaperPng(LiveWallpaperDeckState st)
-    {
-        try
-        {
-            int w = 1080;
-            int h = 1920;
-            using var bmp = global::Android.Graphics.Bitmap.CreateBitmap(w, h, global::Android.Graphics.Bitmap.Config.Argb8888!);
-            using var c = new global::Android.Graphics.Canvas(bmp);
-            c.DrawColor(global::Android.Graphics.Color.Rgb(6, 7, 14));
-
-            using var glow = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias);
-            int c0 = st.SlotColors.Length > 0 ? st.SlotColors[0] : unchecked((int)0xFF00E5FF);
-            int c1 = st.SlotColors.Length > 1 ? st.SlotColors[1] : unchecked((int)0xFFEB0C6D);
-            glow.SetShader(new global::Android.Graphics.RadialGradient(w * 0.28f, h * 0.30f, h * 0.55f,
-                global::Android.Graphics.Color.Argb(135, global::Android.Graphics.Color.GetRedComponent(c0), global::Android.Graphics.Color.GetGreenComponent(c0), global::Android.Graphics.Color.GetBlueComponent(c0)),
-                global::Android.Graphics.Color.Transparent, global::Android.Graphics.Shader.TileMode.Clamp!));
-            c.DrawRect(0, 0, w, h, glow);
-            glow.SetShader(new global::Android.Graphics.RadialGradient(w * 0.74f, h * 0.68f, h * 0.55f,
-                global::Android.Graphics.Color.Argb(125, global::Android.Graphics.Color.GetRedComponent(c1), global::Android.Graphics.Color.GetGreenComponent(c1), global::Android.Graphics.Color.GetBlueComponent(c1)),
-                global::Android.Graphics.Color.Transparent, global::Android.Graphics.Shader.TileMode.Clamp!));
-            c.DrawRect(0, 0, w, h, glow);
-            glow.SetShader(null);
-
-            using var paint = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias | global::Android.Graphics.PaintFlags.FilterBitmap);
-            using var border = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias);
-            border.SetStyle(global::Android.Graphics.Paint.Style.Stroke);
-            border.StrokeWidth = Math.Max(5f, w * 0.008f);
-
-            int n = st.ArtPaths.Length;
-            float cardSz = Math.Min(w * 0.58f, h * 0.30f);
-            float spread = cardSz * 0.44f;
-            int mid = n / 2;
-            foreach (int i in Enumerable.Range(0, n).OrderByDescending(k => Math.Abs(k - mid)))
-            {
-                using var art = global::Android.Graphics.BitmapFactory.DecodeFile(st.ArtPaths[i]);
-                if (art == null) continue;
-                float off = i - (n - 1) * 0.5f;
-                c.Save();
-                c.Translate(w * 0.5f + off * spread, h * 0.50f + Math.Abs(off) * 32f);
-                c.Rotate(off * 8.5f);
-                float half = cardSz * 0.5f;
-                var rect = new global::Android.Graphics.RectF(-half, -half, half, half);
-                float rad = cardSz * 0.09f;
-                using var clip = new global::Android.Graphics.Path();
-                clip.AddRoundRect(rect, rad, rad, global::Android.Graphics.Path.Direction.Cw!);
-                c.Save();
-                c.ClipPath(clip);
-                c.DrawBitmap(art, null, rect, paint);
-                c.Restore();
-                border.Color = new global::Android.Graphics.Color(st.SlotColors[i]);
-                c.DrawRoundRect(rect, rad, rad, border);
-                c.Restore();
-            }
-
-            using var ms = new MemoryStream();
-            bmp.Compress(global::Android.Graphics.Bitmap.CompressFormat.Png!, 95, ms);
-            return ms.ToArray();
-        }
-        catch { return null; }
-    }
 
     // ---- Handoff Helpers & Media Gallery Save ----
     private HandoffPayload BuildHandoffSnapshot()

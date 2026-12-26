@@ -563,7 +563,6 @@
     const isDesk = !!st.isDesktop;
     if (isDesk && wallDevice === 'fold_outer') wallDevice = 'pc4k';
     let webhookUrl = st.discordWebhookUrl || '';
-    let autoWallMode = st.autoWallpaperMode || 'off';
     let cardSearch = '';
 
     layer = document.createElement('div');
@@ -639,16 +638,8 @@
                   <button class="ps-btn gold" id="ps-set-home">🖼️ SET HOME</button>
                   <button class="ps-btn gold" id="ps-set-lock">🔒 SET LOCK</button>
                   <button class="ps-btn pri" id="ps-set-both" style="grid-column:1/-1">✨ APPLY HOME &amp; LOCK WALLPAPER</button>
-                  <button class="ps-btn" id="ps-live-wall" style="grid-column:1/-1;border-color:#00E5FF;color:#8beeff">🌌 SET OPENMIX LIVE WALLPAPER SERVICE</button>
                 ` : ''}
               </div>
-              ${!isDesk ? `
-                <div class="ps-sec" style="margin-top:4px">AUTO-WALLPAPER MATERIAL YOU SYNC</div>
-                <div class="ps-chips">
-                  ${[['off', 'OFF'], ['home', 'HOME'], ['lock', 'LOCK'], ['both', 'BOTH']].map(([k, lb]) =>
-                    `<div class="ps-chip${autoWallMode === k ? ' on' : ''}" data-awm="${k}">${lb}</div>`).join('')}
-                </div>
-              ` : ''}
             `}
           </div>
         </div>`;
@@ -720,17 +711,6 @@
         const bH = layer.querySelector('#ps-set-home'); if (bH) bH.onclick = () => applyWall('home');
         const bL = layer.querySelector('#ps-set-lock'); if (bL) bL.onclick = () => applyWall('lock');
         const bB = layer.querySelector('#ps-set-both'); if (bB) bB.onclick = () => applyWall('both');
-        const bLive = layer.querySelector('#ps-live-wall');
-        if (bLive) bLive.onclick = async () => {
-          await postJson('/api/media/livewallpaper', {}).catch(() => {});
-          window.OMToast?.('🌌 PICK "OPENMIX LIVE DECK"');
-        };
-        layer.querySelectorAll('[data-awm]').forEach(ch => ch.onclick = async () => {
-          autoWallMode = ch.dataset.awm;
-          await postJson('/api/settings', { autoWallpaperMode: autoWallMode }).catch(() => {});
-          window.OMToast?.(`AUTO-WALLPAPER SYNC: ${autoWallMode.toUpperCase()}`);
-          drawUi();
-        });
       }
 
       const saveBtn = layer.querySelector('#ps-save');

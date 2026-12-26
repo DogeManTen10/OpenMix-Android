@@ -801,37 +801,6 @@ public class MainActivity : Activity, ISensorEventListener
         }
     }
 
-    internal (bool Ok, string Message) OpenLiveWallpaperPicker()
-    {
-        try
-        {
-            var intent = new Intent(WallpaperManager.ActionChangeLiveWallpaper);
-            intent.PutExtra(
-                WallpaperManager.ExtraLiveWallpaperComponent,
-                new ComponentName(this, Java.Lang.Class.FromType(typeof(OpenMixLiveWallpaperService))));
-            intent.AddFlags(ActivityFlags.NewTask);
-            RunOnUiThread(() =>
-            {
-                try { StartActivity(intent); }
-                catch
-                {
-                    try
-                    {
-                        var fb = new Intent(WallpaperManager.ActionLiveWallpaperChooser);
-                        fb.AddFlags(ActivityFlags.NewTask);
-                        StartActivity(fb);
-                    }
-                    catch { }
-                }
-            });
-            return (true, "Opened Live Wallpaper Picker");
-        }
-        catch (Exception ex)
-        {
-            return (false, ex.Message);
-        }
-    }
-
     internal void OpenExternalUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return;

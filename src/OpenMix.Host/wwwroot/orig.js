@@ -3227,8 +3227,6 @@
       `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt" style="color:${window.OMAutoDj?.isEnabled?.() ? '#39FF9E' : '#00E5FF'}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'MIX'} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt" style="color:#00E5FF">STUDIO ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt" style="color:#39FF9E">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
-      !st.isDesktop ? `<div class="st-row link" data-a="st-livewall">LIVE WALLPAPER<div class="rt" style="color:#7ff0ff">SET DECK ${arr}</div></div>` : '',
-      !st.isDesktop ? `<div class="st-row link" data-a="st-autowall">AUTO-WALLPAPER SYNC<div class="rt">${esc(String(st.autoWallpaperMode || 'off').toUpperCase())}</div></div>` : '',
       !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt" style="color:#FFF100">OPEN ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
@@ -4440,23 +4438,6 @@
       else if (a === 'st-handoff') {
         haptic('tap');
         window.OMHandoff?.open();
-      }
-      else if (a === 'st-livewall') {
-        haptic('tap');
-        post('/api/media/livewallpaper', {}).catch(() => {});
-        showToast('🌌 SELECT "OPENMIX LIVE DECK"');
-      }
-      else if (a === 'st-autowall') {
-        const order = ['off', 'home', 'lock', 'both'];
-        const cur = String((settingsCache && settingsCache.autoWallpaperMode) || 'off').toLowerCase();
-        const next = order[(order.indexOf(cur) + 1) % order.length];
-        if (settingsCache) settingsCache.autoWallpaperMode = next;
-        haptic('medium');
-        post('/api/settings', { autoWallpaperMode: next }).then(r => r.json()).then(d => {
-          settingsCache = d;
-          showToast('AUTO-WALLPAPER SYNC: ' + next.toUpperCase());
-          window.OrigUI.render(lastState);
-        }).catch(() => {});
       }
       else if (a === 'st-tent') {
         haptic('tap');
