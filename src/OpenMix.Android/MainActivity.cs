@@ -1040,9 +1040,10 @@ public class MainActivity : Activity, ISensorEventListener
         var masterVoDir = IOPath.Combine(_root, "assets_raw", "fmod", "master");
         if (Directory.Exists(masterVoDir))
         {
-            _voNames = Directory.GetFiles(masterVoDir, "vo_p1_*.wav")
+            _voNames = Directory.GetFiles(masterVoDir, "vo_p1_*.*")
+                .Where(f => f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
                 .Select(f => IOPath.GetFileNameWithoutExtension(f)[6..].TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'))
-                .Distinct()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(n => n.ToLowerInvariant(), n => n);
         }
 
@@ -1180,10 +1181,14 @@ public class MainActivity : Activity, ISensorEventListener
             if (!Directory.Exists(ftueDir)) return null;
             foreach (var l in new[] { lang, "ENG" })
             {
-                var exact = IOPath.Combine(ftueDir, $"ftue_{l}_{ev}.wav");
-                if (File.Exists(exact)) return exact;
-                var near = Directory.GetFiles(ftueDir, $"ftue_{l}_{ev}*.wav").FirstOrDefault()
-                           ?? Directory.GetFiles(ftueDir, $"ftue_{l}_{ev.Split('_')[0]}_*.wav").FirstOrDefault();
+                var exactOgg = IOPath.Combine(ftueDir, $"ftue_{l}_{ev}.ogg");
+                if (File.Exists(exactOgg)) return exactOgg;
+                var exactWav = IOPath.Combine(ftueDir, $"ftue_{l}_{ev}.wav");
+                if (File.Exists(exactWav)) return exactWav;
+                var near = Directory.GetFiles(ftueDir, $"ftue_{l}_{ev}*.*")
+                               .FirstOrDefault(f => f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                           ?? Directory.GetFiles(ftueDir, $"ftue_{l}_{ev.Split('_')[0]}_*.*")
+                               .FirstOrDefault(f => f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase));
                 if (near != null) return near;
             }
             return null;
@@ -1205,7 +1210,7 @@ public class MainActivity : Activity, ISensorEventListener
                 if (f == null) return 2;
                 if (_director != null)
                     return _director.PlayVoice(IOPath.GetRelativePath(IOPath.Combine(_root, "assets_raw", "fmod", "master"), f)[..^4], "ftue");
-                try { var s = SampleCache.DecodeWav(f); return s.Frames / (double)s.SampleRate; } catch { return 2; }
+                try { var s = SampleCache.DecodeFile(f); return s.Frames / (double)s.SampleRate; } catch { return 2; }
             },
             () => _director?.StopVoice("ftue"));
 

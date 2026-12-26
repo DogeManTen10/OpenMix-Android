@@ -25,12 +25,13 @@
   </ItemGroup>
   <PropertyGroup>
     <TargetFramework>net9.0-android</TargetFramework>
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <SupportedOSPlatformVersion>21</SupportedOSPlatformVersion>
     <OutputType>Exe</OutputType>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationId>com.DogeManTen.OpenMixAndroid</ApplicationId>
-    <ApplicationVersion>2</ApplicationVersion>
+    <ApplicationVersion>3</ApplicationVersion>
     <ApplicationDisplayVersion>1.1</ApplicationDisplayVersion>
     <!-- Keep full System.Text.Json reflection metadata intact in Release APKs -->
     <RunAOTCompilation>false</RunAOTCompilation>

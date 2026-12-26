@@ -520,11 +520,13 @@ public sealed class MixDirector
         lock (_clips)
         {
             if (_clips.TryGetValue(name, out var c)) return c;
-            string p = Path.Combine(FmodDir, name + ".wav");
+            string pOgg = Path.Combine(FmodDir, name + ".ogg");
+            string pWav = Path.Combine(FmodDir, name + ".wav");
+            string? p = File.Exists(pOgg) ? pOgg : File.Exists(pWav) ? pWav : null;
             float[]? d = null;
-            if (File.Exists(p))
+            if (p != null)
             {
-                var s = SampleCache.DecodeWav(p);
+                var s = SampleCache.DecodeFile(p);
                 d = new float[s.Frames * 2];
                 for (int f = 0; f < s.Frames; f++)
                 { float l = s.Data[f * s.Channels], r = s.Channels > 1 ? s.Data[f * s.Channels + 1] : l; d[f * 2] = l; d[f * 2 + 1] = r; }
@@ -592,7 +594,11 @@ public sealed class MixDirector
     /// <summary>A UI sound from the bank: one of name1..N (or the name itself) at random, on the master SFX bus.</summary>
     public void UiSfx(string name)
     {
-        var files = Directory.Exists(FmodDir) ? Directory.GetFiles(FmodDir, name + "*.wav").Select(Path.GetFileNameWithoutExtension).Where(f => f != null).ToArray() : Array.Empty<string?>();
+        var files = Directory.Exists(FmodDir)
+            ? Directory.GetFiles(FmodDir, name + "*")
+                .Where(f => f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase))
+                .Select(Path.GetFileNameWithoutExtension).Where(f => f != null).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+            : Array.Empty<string?>();
         if (files.Length == 0) return;
         PlayClip(files[Random.Shared.Next(files.Length)]!);
     }

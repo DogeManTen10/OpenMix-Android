@@ -102,6 +102,8 @@ public sealed class SampleCache
         return result;
     }
 
+    public static PcmSample DecodeFile(string path) => Decode(path);
+
     static PcmSample Decode(string path)
     {
         if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return DecodeWav(path);
