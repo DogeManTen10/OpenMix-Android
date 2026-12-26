@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/om_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/om_widget_bg">
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="0dp"
+      android:layout_weight="1"
+      android:orientation="horizontal"
+      android:gravity="center_vertical">
+
+    <ImageView
+        android:id="@+id/om_w_art"
+        android:layout_width="58dp"
+        android:layout_height="58dp"
+        android:scaleType="centerCrop"
+        android:src="@mipmap/openmix_icon"
+        android:contentDescription="Mix Art" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:layout_marginStart="11dp"
+        android:orientation="vertical">
+
+      <TextView
+          android:id="@+id/om_w_badge"
+          android:layout_width="wrap_content"
+          android:layout_height="wrap_content"
+          android:text="OPENMIX LIVE"
+          android:textColor="#00E5FF"
+          android:textSize="10sp"
+          android:textStyle="bold"
+          android:letterSpacing="0.12"
+          android:singleLine="true" />
+
+      <TextView
+          android:id="@+id/om_w_title"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="Tap to Mix"
+          android:textColor="#FFFFFF"
+          android:textSize="15sp"
+          android:textStyle="bold"
+          android:maxLines="1"
+          android:ellipsize="end"
+          android:layout_marginTop="2dp" />
+
+      <TextView
+          android:id="@+id/om_w_sub"
+          android:layout_width="match_parent"
+          android:layout_height="wrap_content"
+          android:text="120 BPM · Ready"
+          android:textColor="#A8B4D4"
+          android:textSize="11.5sp"
+          android:maxLines="1"
+          android:ellipsize="end"
+          android:layout_marginTop="2dp" />
+    </LinearLayout>
+  </LinearLayout>
+
+  <LinearLayout
+      android:layout_width="match_parent"
+      android:layout_height="34dp"
+      android:layout_marginTop="8dp"
+      android:orientation="horizontal"
+      android:gravity="center_vertical">
+
+    <TextView
+        android:id="@+id/om_w_autodj"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1.25"
+        android:gravity="center"
+        android:text="AUTO-DJ"
+        android:textColor="#041018"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:background="@drawable/om_widget_btn_pri"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/om_w_play"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.85"
+        android:layout_marginStart="6dp"
+        android:gravity="center"
+        android:text="⏯"
+        android:textColor="#FFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:background="@drawable/om_widget_btn"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/om_w_next"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.95"
+        android:layout_marginStart="6dp"
+        android:gravity="center"
+        android:text="NEXT"
+        android:textColor="#FFFFFF"
+        android:textSize="10.5sp"
+        android:textStyle="bold"
+        android:background="@drawable/om_widget_btn"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/om_w_dm"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="0.95"
+        android:layout_marginStart="6dp"
+        android:gravity="center"
+        android:text="⚡ MIX"
+        android:textColor="#FFF100"
+        android:textSize="10.5sp"
+        android:textStyle="bold"
+        android:background="@drawable/om_widget_btn"
+        android:singleLine="true" />
+  </LinearLayout>
+</LinearLayout>

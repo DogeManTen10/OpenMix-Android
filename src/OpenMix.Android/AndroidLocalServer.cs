@@ -40,7 +40,7 @@ internal sealed class BoardStatus
     public int[] UnknownSlots { get; set; } = Array.Empty<int>();
 }
 
-internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
+internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenMixWidgetHost, ILiveWallpaperSource
 {
     private const string Tag = "OpenMixWeb";
     public const int Port = 5050;
@@ -115,7 +115,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
     private string _pcPeerName = "Windows PC";
     private DateTime _pcLastSeenUtc = DateTime.MinValue;
     private bool _lastPcConnectedState;
+    private sealed record DiscoveredPeer(string Url, string Name, bool IsDesktop, string Mode, DateTime LastSeenUtc);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, DiscoveredPeer> _peers = new(StringComparer.OrdinalIgnoreCase);
     private static readonly HttpClient _pcProxyHttp = new() { Timeout = TimeSpan.FromSeconds(4) };
+    private static readonly HttpClient _webhookHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
     public bool PcConnected => !string.IsNullOrEmpty(_pcPeerUrl) && (DateTime.UtcNow - _pcLastSeenUtc).TotalSeconds < 16;
 
     // Settings state
@@ -149,6 +152,11 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
     private string _controllerRumble = "light";
     private bool _discordRpc = true;
     private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
+    private string _discordRedirectUri = DiscordSocialAndroidRpc.OAuthRedirectUri;
+    private string _discordWebhookUrl = "";
+    private string _autoWallpaperMode = "off"; // "off" | "home" | "lock" | "both"
+    private CancellationTokenSource? _autoWallCts;
+    private string _lastAutoWallHash = "";
     private bool _liveLyrics = true;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lyricsSyncGate = new();
@@ -294,6 +302,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
             }
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
             if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            OpenMixAppWidgetProvider.RefreshAll(_context);
+            AutoDjTileService.RequestRefresh(_context);
+            ScheduleAutoWallpaperSync();
         };
 
         _autoDj = new AutoDjEngine(
@@ -301,11 +312,17 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
             () => _director?.Master.Tempo ?? _mix?.PlayBpm ?? 120.0,
             () => { var m = _director?.Master ?? (120.0, (int?)null, (bool?)null); return (m.Key, m.Minor); });
         AutoDjMediaService.Attach(this);
+        OpenMixAppWidgetProvider.Attach(this);
+        AutoDjTileService.Attach(this);
+        OpenMixLiveWallpaperService.Attach(this, _hdDir);
         _autoDj.StateChanged += () =>
         {
             if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
             else AutoDjMediaService.StopService(_context);
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
+            OpenMixAppWidgetProvider.RefreshAll(_context);
+            AutoDjTileService.RequestRefresh(_context);
+            ScheduleAutoWallpaperSync();
             _table.Touch();
         };
     }
@@ -428,7 +445,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                         foreach (var ep in BroadcastEndpoints(DiscoveryPort))
                             try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
                         var deadline = DateTime.UtcNow.AddMilliseconds(900);
-                        while (DateTime.UtcNow < deadline && !found)
+                        while (DateTime.UtcNow < deadline)
                         {
                             using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
                             sub.CancelAfter(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
@@ -438,19 +455,31 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                                 var doc = JsonDocument.Parse(res.Buffer).RootElement;
                                 string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
                                 int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
-                                string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "Windows PC") : "Windows PC";
+                                string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Device") : "OpenMix Device";
+                                string pMode = doc.TryGetProperty("mode", out var pmEl) ? (pmEl.GetString() ?? "freestyle") : "freestyle";
+                                string remoteIp = res.RemoteEndPoint.Address.ToString();
+                                if (myIps.Contains(ip) || myIps.Contains(remoteIp)) continue;
                                 bool isDesk = (doc.TryGetProperty("isDesktop", out var dkEl) && dkEl.ValueKind == JsonValueKind.True)
                                     || port == 5080
                                     || hName.Contains("PC", StringComparison.OrdinalIgnoreCase)
                                     || hName.Contains("Windows", StringComparison.OrdinalIgnoreCase);
-                                if (!isDesk || myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
-                                _pcPeerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
-                                _pcPeerName = hName;
-                                _pcLastSeenUtc = DateTime.UtcNow;
-                                found = true;
+                                string peerUrl = $"http://{remoteIp}:{port}";
+                                _peers[peerUrl] = new DiscoveredPeer(peerUrl, hName, isDesk, pMode, DateTime.UtcNow);
+                                if (isDesk)
+                                {
+                                    _pcPeerUrl = peerUrl;
+                                    _pcPeerName = hName;
+                                    _pcLastSeenUtc = DateTime.UtcNow;
+                                    found = true;
+                                }
                             }
                             catch { break; }
                         }
+                        // Prune stale peers older than 22s
+                        var nowUtc = DateTime.UtcNow;
+                        foreach (var kv in _peers.ToArray())
+                            if ((nowUtc - kv.Value.LastSeenUtc).TotalSeconds > 22)
+                                _peers.TryRemove(kv.Key, out _);
                     }
                     catch { }
 
@@ -537,6 +566,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                 if (r.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) _controllerRumble = crs.ToLowerInvariant();
                 if (r.TryGetProperty("discordRpc", out var drpv)) _discordRpc = drpv.GetBoolean();
                 if (r.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) _discordClientId = dcs.Trim();
+                if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
+                if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
+                if (r.TryGetProperty("autoWallpaperMode", out var awm) && awm.GetString() is { Length: > 0 } awms) _autoWallpaperMode = awms.Trim().ToLowerInvariant();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
             }
         }
@@ -680,6 +712,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                 controllerRumble = _controllerRumble,
                 discordRpc = _discordRpc,
                 discordClientId = _discordClientId,
+                discordRedirectUri = _discordRedirectUri,
+                discordWebhookUrl = _discordWebhookUrl,
+                autoWallpaperMode = _autoWallpaperMode,
                 liveLyrics = _liveLyrics,
             }));
         }
@@ -764,7 +799,11 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         controllerRumble = _controllerRumble,
         discordRpc = _discordRpc,
         discordClientId = _discordClientId,
+        discordRedirectUri = _discordRedirectUri,
+        discordWebhookUrl = _discordWebhookUrl,
         discordConnected = _discordSdk.Connected,
+        autoWallpaperMode = _autoWallpaperMode,
+        handoffPeerCount = _peers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 22),
         liveLyrics = _liveLyrics,
         isDesktop = false,
         pcConnected = PcConnected,
@@ -1109,8 +1148,18 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                 if (req.DiscordRpc is bool drp) _discordRpc = drp;
                 if (req.DiscordClientId is string dci)
                     _discordClientId = string.IsNullOrWhiteSpace(dci) ? DiscordSocialAndroidRpc.DefaultApplicationId : dci.Trim();
-                if (req.DiscordRpc is not null || req.DiscordClientId is not null)
-                    _discordSdk.Configure(_discordRpc, _discordClientId);
+                if (req.DiscordRedirectUri is string dri)
+                    _discordRedirectUri = string.IsNullOrWhiteSpace(dri) ? DiscordSocialAndroidRpc.OAuthRedirectUri : dri.Trim();
+                if (req.DiscordWebhookUrl is string dwu)
+                    _discordWebhookUrl = dwu.Trim();
+                if (req.AutoWallpaperMode is string awm)
+                {
+                    var norm = awm.Trim().ToLowerInvariant();
+                    _autoWallpaperMode = norm is "home" or "lock" or "both" ? norm : "off";
+                    if (_autoWallpaperMode != "off") ScheduleAutoWallpaperSync(immediate: true);
+                }
+                if (req.DiscordRpc is not null || req.DiscordClientId is not null || req.DiscordRedirectUri is not null)
+                    _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
                 if (req.TvAudioOutput is bool tva)
                 {
@@ -1723,8 +1772,171 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         }
         if (method == "POST" && r == "discord/oauth/start")
         {
-            var res = _discordSdk.StartOAuthLogin(_context);
-            await WriteJsonAsync(ctx, new { ok = res.Ok, authUrl = res.AuthUrl, redirectUri = DiscordSocialAndroidRpc.OAuthRedirectUri, error = res.Error }, res.Ok ? 200 : 400);
+            var req = await ReadJsonAsync<DiscordOAuthStartRequest>(ctx);
+            if (!string.IsNullOrWhiteSpace(req?.RedirectUri))
+            {
+                _discordRedirectUri = req.RedirectUri.Trim();
+                SaveSettings();
+            }
+            var res = _discordSdk.StartOAuthLogin(_context, _discordRedirectUri);
+            await WriteJsonAsync(ctx, new { ok = res.Ok, authUrl = res.AuthUrl, redirectUri = res.RedirectUsed, error = res.Error }, res.Ok ? 200 : 400);
+            return;
+        }
+        if (method == "POST" && r == "open-url")
+        {
+            var req = await ReadJsonAsync<OpenUrlRequest>(ctx);
+            if (!string.IsNullOrWhiteSpace(req?.Url) && _context is MainActivity ma)
+                ma.OpenExternalUrl(req.Url);
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        // ---- Media Export: Mix Poster, High-Res Wallpaper, Android Share Sheet, Live Wallpaper & Discord Webhook ----
+        if (method == "POST" && r == "media/save")
+        {
+            var req = await ReadJsonAsync<MediaImageRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64)) { await WriteJsonAsync(ctx, new { ok = false, error = "Missing image data" }, 400); return; }
+            try
+            {
+                byte[] bytes = DecodeDataUrl(req.DataBase64);
+                string fn = SanitizeFileName(req.FileName, $"OpenMix_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+                string savedTo = SaveImageToGallery(fn, bytes);
+                await WriteJsonAsync(ctx, new { ok = true, fileName = fn, path = savedTo });
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500); }
+            return;
+        }
+        if (method == "POST" && r == "media/share")
+        {
+            var req = await ReadJsonAsync<MediaImageRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64)) { await WriteJsonAsync(ctx, new { ok = false, error = "Missing image data" }, 400); return; }
+            try
+            {
+                byte[] bytes = DecodeDataUrl(req.DataBase64);
+                string fn = SanitizeFileName(req.FileName, $"OpenMix_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+                if (_context is MainActivity ma)
+                {
+                    var sres = ma.ShareMediaBytes(fn, bytes, "image/png", req.Caption);
+                    await WriteJsonAsync(ctx, new { ok = sres.Ok, message = sres.Message });
+                }
+                else await WriteJsonAsync(ctx, new { ok = false, error = "Activity unavailable" }, 500);
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500); }
+            return;
+        }
+        if (method == "POST" && r == "media/wallpaper")
+        {
+            var req = await ReadJsonAsync<MediaWallpaperRequest>(ctx);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64)) { await WriteJsonAsync(ctx, new { ok = false, error = "Missing image data" }, 400); return; }
+            try
+            {
+                byte[] bytes = DecodeDataUrl(req.DataBase64);
+                if (_context is MainActivity ma)
+                {
+                    var wres = ma.ApplyPhoneWallpaper(bytes, req.Target ?? "both");
+                    await WriteJsonAsync(ctx, new { ok = wres.Ok, message = wres.Message }, wres.Ok ? 200 : 500);
+                }
+                else await WriteJsonAsync(ctx, new { ok = false, error = "Activity unavailable" }, 500);
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500); }
+            return;
+        }
+        if (method == "POST" && r == "media/livewallpaper")
+        {
+            if (_context is MainActivity ma)
+            {
+                var lres = ma.OpenLiveWallpaperPicker();
+                await WriteJsonAsync(ctx, new { ok = lres.Ok, message = lres.Message });
+            }
+            else await WriteJsonAsync(ctx, new { ok = false, error = "Activity unavailable" }, 500);
+            return;
+        }
+        if (method == "POST" && r == "discord/webhook")
+        {
+            var req = await ReadJsonAsync<DiscordWebhookPostRequest>(ctx);
+            string hook = !string.IsNullOrWhiteSpace(req?.WebhookUrl) ? req.WebhookUrl.Trim() : _discordWebhookUrl;
+            if (!string.IsNullOrWhiteSpace(req?.WebhookUrl) && req.WebhookUrl.Trim() != _discordWebhookUrl)
+            {
+                _discordWebhookUrl = req.WebhookUrl.Trim();
+                SaveSettings();
+            }
+            if (string.IsNullOrWhiteSpace(hook) || !hook.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+            {
+                await WriteJsonAsync(ctx, new { ok = false, error = "Paste a valid Discord Webhook URL first" }, 400);
+                return;
+            }
+            try
+            {
+                using var form = new System.Net.Http.MultipartFormDataContent();
+                var payload = JsonSerializer.Serialize(new { username = "OpenMix", content = req?.Caption ?? "🎧 Live OpenMix Mix" });
+                form.Add(new System.Net.Http.StringContent(payload, Encoding.UTF8, "application/json"), "payload_json");
+                if (!string.IsNullOrWhiteSpace(req?.DataBase64))
+                {
+                    byte[] bytes = DecodeDataUrl(req.DataBase64);
+                    string fn = SanitizeFileName(req.FileName, "OpenMix_Poster.png");
+                    var fc = new System.Net.Http.ByteArrayContent(bytes);
+                    fc.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+                    form.Add(fc, "files[0]", fn);
+                }
+                using var resp = await _webhookHttp.PostAsync(hook, form, ct);
+                if (resp.IsSuccessStatusCode) await WriteJsonAsync(ctx, new { ok = true, message = "Sent to Discord!" });
+                else await WriteJsonAsync(ctx, new { ok = false, error = $"Discord returned {(int)resp.StatusCode}" }, 502);
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500); }
+            return;
+        }
+        // ---- Instant Device Handoff (PC <-> Pixel Fold <-> Note 10) ----
+        if (method == "GET" && r == "handoff/peers")
+        {
+            var now = DateTime.UtcNow;
+            var list = _peers.Values
+                .Where(p => (now - p.LastSeenUtc).TotalSeconds < 24)
+                .OrderByDescending(p => p.IsDesktop)
+                .ThenBy(p => p.Name)
+                .Select(p => new { url = p.Url, name = p.Name, isDesktop = p.IsDesktop, mode = p.Mode })
+                .ToArray();
+            await WriteJsonAsync(ctx, new { self = HostDeviceLabel, peers = list });
+            return;
+        }
+        if (method == "GET" && r == "handoff/snapshot")
+        {
+            await WriteJsonAsync(ctx, BuildHandoffSnapshot());
+            return;
+        }
+        if (method == "POST" && r == "handoff/receive")
+        {
+            var snap = await ReadJsonAsync<HandoffPayload>(ctx);
+            if (snap == null) { await WriteJsonAsync(ctx, new { ok = false, error = "Invalid handoff payload" }, 400); return; }
+            ApplyHandoffSnapshot(snap);
+            await WriteJsonAsync(ctx, new { ok = true, device = HostDeviceLabel });
+            return;
+        }
+        if (method == "POST" && r == "handoff/send")
+        {
+            var req = await ReadJsonAsync<HandoffSendRequest>(ctx);
+            string target = (req?.PeerUrl ?? "").Trim().TrimEnd('/');
+            if (string.IsNullOrWhiteSpace(target)) { await WriteJsonAsync(ctx, new { ok = false, error = "Pick a target device first" }, 400); return; }
+            try
+            {
+                if (req?.Pull == true)
+                {
+                    using var resp = await _pcProxyHttp.GetAsync(target + "/api/handoff/snapshot", ct);
+                    resp.EnsureSuccessStatusCode();
+                    var json = await resp.Content.ReadAsStringAsync(ct);
+                    var snap = JsonSerializer.Deserialize<HandoffPayload>(json, JsonOpts);
+                    if (snap != null) ApplyHandoffSnapshot(snap);
+                    await WriteJsonAsync(ctx, new { ok = true, message = $"Pulled mix from {snap?.FromDevice ?? "device"}" });
+                }
+                else
+                {
+                    var snap = BuildHandoffSnapshot();
+                    var body = new System.Net.Http.StringContent(JsonSerializer.Serialize(snap, JsonOpts), Encoding.UTF8, "application/json");
+                    using var resp = await _pcProxyHttp.PostAsync(target + "/api/handoff/receive", body, ct);
+                    if (!resp.IsSuccessStatusCode) { await WriteJsonAsync(ctx, new { ok = false, error = $"Target returned {(int)resp.StatusCode}" }, 502); return; }
+                    if (req?.PauseLocal != false) SetPlaying(false);
+                    await WriteJsonAsync(ctx, new { ok = true, message = "Mix handed off!" });
+                }
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 502); }
             return;
         }
         if (method == "POST" && r == "discord/oauth/logout")
@@ -4711,7 +4923,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
 
     private async Task DiscordSocialLoopAsync(CancellationToken ct)
     {
-        try { _discordSdk.Configure(_discordRpc, _discordClientId); } catch { }
+        try { _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri); } catch { }
         while (!ct.IsCancellationRequested)
         {
             try
@@ -4724,7 +4936,15 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, bool? LiveLyrics = null, bool? ChameleonColors = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null);
+    private sealed record DiscordOAuthStartRequest(string? RedirectUri = null);
+    private sealed record OpenUrlRequest(string? Url = null);
+    private sealed record MediaImageRequest(string? FileName = null, string? DataBase64 = null, string? Caption = null);
+    private sealed record MediaWallpaperRequest(string? DataBase64 = null, string? Target = null);
+    private sealed record DiscordWebhookPostRequest(string? WebhookUrl = null, string? FileName = null, string? DataBase64 = null, string? Caption = null);
+    private sealed record HandoffSlot(int Slot, string? Cid, double Volume, double[]? PartVols);
+    private sealed record HandoffPayload(string? FromDevice, double Tempo, int? Key, bool? Minor, bool AutoDjEnabled, int AutoDjPace, string? AutoDjGenre, bool Paused, HandoffSlot[]? Slots);
+    private sealed record HandoffSendRequest(string? PeerUrl = null, bool? PauseLocal = true, bool? Pull = false);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);
@@ -4866,6 +5086,276 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             _table.Paused = true;
             ma.SetExternalAudioPaused(true);
         }
+        OpenMixAppWidgetProvider.RefreshAll(_context);
+        AutoDjTileService.RequestRefresh(_context);
         _table.Touch();
+    }
+
+    public void StartAutoDjExternal()
+    {
+        if (_table.Mode.Id != "freestyle")
+            _table.SetMode("freestyle", new Dictionary<string, string>());
+        _table.Paused = false;
+        if (_context is MainActivity ma) ma.SetExternalAudioPaused(false);
+        _autoDj.Start(null, null);
+        OpenMixAppWidgetProvider.RefreshAll(_context);
+        AutoDjTileService.RequestRefresh(_context);
+    }
+
+    public void CompleteDiscordDeepLink(string code, string? state)
+    {
+        try
+        {
+            _discordSdk.CompleteOAuthCallback(code, state);
+            _table.Touch();
+        }
+        catch { }
+    }
+
+    // ---- IOpenMixWidgetHost & ILiveWallpaperSource ----
+    public WidgetSnapshot GetWidgetSnapshot()
+    {
+        var np = GetNowPlaying();
+        string badge = np.Enabled ? "🎧 AUTO-DJ LIVE" : (_table.Paused ? "OPENMIX · PAUSED" : "OPENMIX LIVE");
+        return new WidgetSnapshot(true, np.Enabled, np.Playing, badge, np.Title, np.Subtitle, np.ArtPath);
+    }
+
+    public void WidgetToggleAutoDj()
+    {
+        if (_autoDj.Enabled) StopAutoDj();
+        else StartAutoDjExternal();
+    }
+
+    public void WidgetTogglePlayPause() => TogglePlayPause();
+    public void WidgetNextMix() => _autoDj.NextMix();
+    public void WidgetDropMix() { _director?.RandomTransition(); _table.Touch(); }
+
+    public LiveWallpaperDeckState GetLiveWallpaperState()
+    {
+        var paths = new List<string>();
+        var cols = new List<int>();
+        for (int i = 0; i < 5; i++)
+        {
+            var c = _table.Top(i);
+            if (c == null) continue;
+            var p = ResolveCardArtDiskPath(c);
+            if (p != null)
+            {
+                paths.Add(p);
+                cols.Add(CardTypeColorArgb(c.Type.ToString(), i));
+            }
+        }
+        var np = GetNowPlaying();
+        float pulse = 0f;
+        try
+        {
+            var v = _vu?.NowLevels();
+            if (v != null && v.Length > 0) pulse = v.Max();
+        }
+        catch { }
+        return new LiveWallpaperDeckState(paths.ToArray(), cols.ToArray(), np.Title, np.Subtitle, pulse);
+    }
+
+    private static int CardTypeColorArgb(string type, int slot) => type.ToLowerInvariant() switch
+    {
+        "lead" => unchecked((int)0xFFFFF100),
+        "loop" => unchecked((int)0xFFEB0C6D),
+        "beat" => unchecked((int)0xFF00BFF3),
+        "bass" => unchecked((int)0xFF50B048),
+        "wild" => unchecked((int)0xFFFFFFFF),
+        _ => slot switch { 0 => unchecked((int)0xFFFFF100), 1 => unchecked((int)0xFFEB0C6D), 2 => unchecked((int)0xFF00E5FF), 3 => unchecked((int)0xFF2996FF), _ => unchecked((int)0xFF50B048) }
+    };
+
+    // ---- Auto-Wallpaper Material You Sync ----
+    private void ScheduleAutoWallpaperSync(bool immediate = false)
+    {
+        if (_autoWallpaperMode == "off" || IsTvDevice()) return;
+        try { _autoWallCts?.Cancel(); } catch { }
+        var cts = new CancellationTokenSource();
+        _autoWallCts = cts;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                if (!immediate) await Task.Delay(5500, cts.Token);
+                if (cts.IsCancellationRequested || _autoWallpaperMode == "off") return;
+                var st = GetLiveWallpaperState();
+                if (st.ArtPaths.Length == 0) return;
+                string hash = string.Join("|", st.ArtPaths) + "|" + _autoWallpaperMode;
+                if (!immediate && hash == _lastAutoWallHash) return;
+                _lastAutoWallHash = hash;
+                byte[]? png = RenderAutoWallpaperPng(st);
+                if (png != null && _context is MainActivity ma)
+                    ma.ApplyPhoneWallpaper(png, _autoWallpaperMode);
+            }
+            catch { }
+        });
+    }
+
+    private byte[]? RenderAutoWallpaperPng(LiveWallpaperDeckState st)
+    {
+        try
+        {
+            var dm = _context.Resources?.DisplayMetrics;
+            int w = Math.Clamp(dm?.WidthPixels ?? 1080, 720, 2200);
+            int h = Math.Clamp(dm?.HeightPixels ?? 2280, 1080, 2600);
+            if (w > h) (w, h) = (h, w); // Portrait phone wallpaper orientation
+            using var bmp = global::Android.Graphics.Bitmap.CreateBitmap(w, h, global::Android.Graphics.Bitmap.Config.Argb8888!);
+            using var c = new global::Android.Graphics.Canvas(bmp);
+            c.DrawColor(global::Android.Graphics.Color.Rgb(6, 7, 14));
+
+            using var glow = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias);
+            int c0 = st.SlotColors.Length > 0 ? st.SlotColors[0] : unchecked((int)0xFF00E5FF);
+            int c1 = st.SlotColors.Length > 1 ? st.SlotColors[1] : unchecked((int)0xFFEB0C6D);
+            glow.SetShader(new global::Android.Graphics.RadialGradient(w * 0.28f, h * 0.30f, h * 0.55f,
+                global::Android.Graphics.Color.Argb(135, global::Android.Graphics.Color.GetRedComponent(c0), global::Android.Graphics.Color.GetGreenComponent(c0), global::Android.Graphics.Color.GetBlueComponent(c0)),
+                global::Android.Graphics.Color.Transparent, global::Android.Graphics.Shader.TileMode.Clamp!));
+            c.DrawRect(0, 0, w, h, glow);
+            glow.SetShader(new global::Android.Graphics.RadialGradient(w * 0.74f, h * 0.68f, h * 0.55f,
+                global::Android.Graphics.Color.Argb(125, global::Android.Graphics.Color.GetRedComponent(c1), global::Android.Graphics.Color.GetGreenComponent(c1), global::Android.Graphics.Color.GetBlueComponent(c1)),
+                global::Android.Graphics.Color.Transparent, global::Android.Graphics.Shader.TileMode.Clamp!));
+            c.DrawRect(0, 0, w, h, glow);
+            glow.SetShader(null);
+
+            using var paint = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias | global::Android.Graphics.PaintFlags.FilterBitmap);
+            using var border = new global::Android.Graphics.Paint(global::Android.Graphics.PaintFlags.AntiAlias);
+            border.SetStyle(global::Android.Graphics.Paint.Style.Stroke);
+            border.StrokeWidth = Math.Max(5f, w * 0.008f);
+
+            int n = st.ArtPaths.Length;
+            float cardSz = Math.Min(w * 0.58f, h * 0.30f);
+            float spread = cardSz * 0.44f;
+            int mid = n / 2;
+            foreach (int i in Enumerable.Range(0, n).OrderByDescending(k => Math.Abs(k - mid)))
+            {
+                using var art = global::Android.Graphics.BitmapFactory.DecodeFile(st.ArtPaths[i]);
+                if (art == null) continue;
+                float off = i - (n - 1) * 0.5f;
+                c.Save();
+                c.Translate(w * 0.5f + off * spread, h * 0.50f + Math.Abs(off) * 32f);
+                c.Rotate(off * 8.5f);
+                float half = cardSz * 0.5f;
+                var rect = new global::Android.Graphics.RectF(-half, -half, half, half);
+                float rad = cardSz * 0.09f;
+                using var clip = new global::Android.Graphics.Path();
+                clip.AddRoundRect(rect, rad, rad, global::Android.Graphics.Path.Direction.Cw!);
+                c.Save();
+                c.ClipPath(clip);
+                c.DrawBitmap(art, null, rect, paint);
+                c.Restore();
+                border.Color = new global::Android.Graphics.Color(st.SlotColors[i]);
+                c.DrawRoundRect(rect, rad, rad, border);
+                c.Restore();
+            }
+
+            using var ms = new MemoryStream();
+            bmp.Compress(global::Android.Graphics.Bitmap.CompressFormat.Png!, 95, ms);
+            return ms.ToArray();
+        }
+        catch { return null; }
+    }
+
+    // ---- Handoff Helpers & Media Gallery Save ----
+    private HandoffPayload BuildHandoffSnapshot()
+    {
+        var (tempo, key, minor) = _director?.Master ?? (_mix?.PlayBpm ?? 120.0, null, null);
+        var slots = new List<HandoffSlot>();
+        for (int i = 0; i < 5; i++)
+        {
+            var c = _table.Top(i);
+            if (c == null) continue;
+            double v = _director?.Volume(i) ?? 0.683;
+            double[]? pv = null;
+            try
+            {
+                var st = _director?.State();
+                // keep default dual volumes if unavailable
+            }
+            catch { }
+            slots.Add(new HandoffSlot(i, c.Cid, v, pv));
+        }
+        return new HandoffPayload(HostDeviceLabel, Math.Round(tempo, 1), key, minor, _autoDj.Enabled, _autoDj.PaceBars, _autoDj.Genre, _table.Paused, slots.ToArray());
+    }
+
+    private void ApplyHandoffSnapshot(HandoffPayload snap)
+    {
+        if (_table.Mode.Id != "freestyle")
+            _table.SetMode("freestyle", new Dictionary<string, string>());
+        _digitalCards = true;
+        _table.Paused = snap.Paused;
+        if (_context is MainActivity ma) ma.SetExternalAudioPaused(snap.Paused);
+
+        for (int i = 0; i < 5; i++) { var top = _table.Top(i); if (top != null) _table.BoardCard(i, top, false); }
+        if (snap.Slots != null)
+        {
+            foreach (var s in snap.Slots)
+            {
+                if (s.Slot is < 0 or >= 5 || string.IsNullOrWhiteSpace(s.Cid)) continue;
+                var card = _db.ResolveCid(s.Cid);
+                if (card != null) _table.BoardCard(s.Slot, card, true);
+            }
+        }
+        if (_director != null)
+        {
+            if (snap.Tempo is >= 60 and <= 200) _director.SetTempo(snap.Tempo);
+            if (snap.Key is int k and >= 0 and < 12) _director.SetKey(k, snap.Minor ?? (_director.Master.Minor ?? false));
+            else if (snap.Minor is bool mn) _director.SetKey(_director.Master.Key ?? 0, mn);
+            if (snap.Slots != null)
+            {
+                foreach (var s in snap.Slots)
+                    if (s.Slot is >= 0 and < 5)
+                        _director.SetSlotVolume(s.Slot, Math.Clamp(s.Volume, 0, 1));
+            }
+        }
+        if (snap.AutoDjEnabled) _autoDj.Start(snap.AutoDjPace > 0 ? snap.AutoDjPace : 16, snap.AutoDjGenre);
+        else _autoDj.Stop();
+        SaveSettings();
+        ApplySettings();
+        OpenMixAppWidgetProvider.RefreshAll(_context);
+        AutoDjTileService.RequestRefresh(_context);
+        _table.Touch();
+    }
+
+    private static byte[] DecodeDataUrl(string dataUrlOrB64)
+    {
+        string s = dataUrlOrB64.Trim();
+        int comma = s.IndexOf(',');
+        if (comma >= 0 && s[..comma].Contains("base64", StringComparison.OrdinalIgnoreCase))
+            s = s[(comma + 1)..];
+        return Convert.FromBase64String(s);
+    }
+
+    private static string SanitizeFileName(string? name, string fallback)
+    {
+        string fn = IOPath.GetFileName(string.IsNullOrWhiteSpace(name) ? fallback : name.Trim());
+        foreach (char bad in IOPath.GetInvalidFileNameChars()) fn = fn.Replace(bad, '_');
+        return string.IsNullOrWhiteSpace(fn) ? fallback : fn;
+    }
+
+    private string SaveImageToGallery(string fileName, byte[] data)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
+        {
+            var cr = _context.ContentResolver;
+            if (cr != null)
+            {
+                var cv = new ContentValues();
+                cv.Put(MediaStore.IMediaColumns.DisplayName, fileName);
+                cv.Put(MediaStore.IMediaColumns.MimeType, fileName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ? "image/jpeg" : "image/png");
+                cv.Put(MediaStore.IMediaColumns.RelativePath, "Pictures/OpenMix");
+                var uri = cr.Insert(MediaStore.Images.Media.ExternalContentUri!, cv);
+                if (uri != null)
+                {
+                    using var os = cr.OpenOutputStream(uri);
+                    if (os != null) { os.Write(data, 0, data.Length); os.Flush(); }
+                    return $"Pictures/OpenMix/{fileName}";
+                }
+            }
+        }
+        string dir = IOPath.Combine("/sdcard/Pictures", "OpenMix");
+        Directory.CreateDirectory(dir);
+        string full = IOPath.Combine(dir, fileName);
+        File.WriteAllBytes(full, data);
+        return full;
     }
 }

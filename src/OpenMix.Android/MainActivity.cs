@@ -38,6 +38,16 @@ namespace OpenMix.Android;
     ResizeableActivity = true,
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.SmallestScreenSize | ConfigChanges.ScreenLayout | ConfigChanges.KeyboardHidden | ConfigChanges.Density,
     Theme = "@android:style/Theme.NoTitleBar.Fullscreen")]
+[IntentFilter(
+    new[] { Intent.ActionView },
+    Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
+    DataScheme = "discord-1585841639275102230",
+    DataHost = "authorize")]
+[IntentFilter(
+    new[] { Intent.ActionView },
+    Categories = new[] { Intent.CategoryDefault, Intent.CategoryBrowsable },
+    DataScheme = "openmix",
+    DataHost = "discord-callback")]
 public class MainActivity : Activity, ISensorEventListener
 {
     private const string Tag = "OpenMixAudio";
@@ -211,24 +221,13 @@ public class MainActivity : Activity, ISensorEventListener
         SetContentView(tv);
     }
 
-    protected override void OnCreate(Bundle? savedInstanceState)
-    {
-        base.OnCreate(savedInstanceState);
-        DiscordSocialAndroidRpc.SetActivity(this);
-        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
-        ApplyImmersiveUi();
+    private bool _pendingStartAutoDj;
+    private bool _isTentMode;
 
-        _root = "/sdcard/OpenMix";
-        if (Intent?.GetBooleanExtra("open_updates", false) == true)
-            _pendingOpenUpdates = true;
-        TryBootApp();
-    }
-
-    protected override void OnNewIntent(Intent? intent)
+    private void HandleIncomingIntent(Intent? intent)
     {
-        base.OnNewIntent(intent);
-        if (intent != null) Intent = intent;
-        if (intent?.GetBooleanExtra("open_updates", false) == true)
+        if (intent == null) return;
+        if (intent.GetBooleanExtra("open_updates", false))
         {
             _pendingOpenUpdates = true;
             try
@@ -242,6 +241,53 @@ public class MainActivity : Activity, ISensorEventListener
             }
             catch { }
         }
+        if (intent.GetBooleanExtra("start_autodj", false))
+        {
+            _pendingStartAutoDj = true;
+            if (_server != null)
+            {
+                _pendingStartAutoDj = false;
+                _server.StartAutoDjExternal();
+            }
+        }
+        // Handle Discord OAuth2 deep-link callback (discord-<appId>://authorize/callback or openmix://discord-callback)
+        var data = intent.Data;
+        if (data != null)
+        {
+            string scheme = (data.Scheme ?? "").ToLowerInvariant();
+            if (scheme.StartsWith("discord-", StringComparison.Ordinal) || scheme == "openmix")
+            {
+                string? code = data.GetQueryParameter("code");
+                string? state = data.GetQueryParameter("state");
+                if (!string.IsNullOrWhiteSpace(code))
+                {
+                    _ = Task.Run(async () =>
+                    {
+                        for (int i = 0; i < 30 && _server == null; i++) await Task.Delay(150);
+                        _server?.CompleteDiscordDeepLink(code, state);
+                    });
+                }
+            }
+        }
+    }
+
+    protected override void OnCreate(Bundle? savedInstanceState)
+    {
+        base.OnCreate(savedInstanceState);
+        DiscordSocialAndroidRpc.SetActivity(this);
+        Window?.AddFlags(WindowManagerFlags.KeepScreenOn);
+        ApplyImmersiveUi();
+
+        _root = "/sdcard/OpenMix";
+        HandleIncomingIntent(Intent);
+        TryBootApp();
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent != null) Intent = intent;
+        HandleIncomingIntent(intent);
     }
 
     private bool HasStorageAccess()
@@ -670,15 +716,20 @@ public class MainActivity : Activity, ISensorEventListener
     private void EvaluateFoldPosture(bool forceNotify)
     {
         bool innerDisplay = (Resources?.Configuration?.SmallestScreenWidthDp ?? 0) >= 580;
-        bool next = innerDisplay && (_isHalfFolded
+        bool nextFlex = innerDisplay && (_isHalfFolded
             ? (_hingeAngle >= 25f && _hingeAngle <= 165f)
             : (_hingeAngle >= 35f && _hingeAngle <= 155f));
-        if (!forceNotify && next == _isHalfFolded) return;
-        if (next != _isHalfFolded)
+        // Outer display propped open in Tent / Stand posture (35°-145° on outer screen)
+        bool nextTent = !innerDisplay && _hingeSensor != null && (_isTentMode
+            ? (_hingeAngle >= 25f && _hingeAngle <= 155f)
+            : (_hingeAngle >= 38f && _hingeAngle <= 142f));
+        if (!forceNotify && nextFlex == _isHalfFolded && nextTent == _isTentMode) return;
+        if (nextFlex != _isHalfFolded || nextTent != _isTentMode)
         {
-            _isHalfFolded = next;
-            TriggerHaptic(next ? "heavy" : "tap");
-            Log.Info(HingeTag, $"Posture changed: halfFolded={_isHalfFolded} angle={_hingeAngle:F1} swDp={Resources?.Configuration?.SmallestScreenWidthDp}");
+            _isHalfFolded = nextFlex;
+            _isTentMode = nextTent;
+            TriggerHaptic((nextFlex || nextTent) ? "heavy" : "tap");
+            Log.Info(HingeTag, $"Posture changed: halfFolded={_isHalfFolded} tent={_isTentMode} angle={_hingeAngle:F1} swDp={Resources?.Configuration?.SmallestScreenWidthDp}");
         }
         PushFlexModeToWeb();
     }
@@ -686,11 +737,111 @@ public class MainActivity : Activity, ISensorEventListener
     private void PushFlexModeToWeb()
     {
         bool innerDisplay = (Resources?.Configuration?.SmallestScreenWidthDp ?? 0) >= 580;
-        var js = $"if(window.__setFlexMode)window.__setFlexMode({(_isHalfFolded ? "true" : "false")},{(innerDisplay ? "true" : "false")});";
+        var js = $"if(window.__setFlexMode)window.__setFlexMode({(_isHalfFolded ? "true" : "false")},{(innerDisplay ? "true" : "false")});"
+               + $"if(window.__setTentMode)window.__setTentMode({(_isTentMode ? "true" : "false")});";
         RunOnUiThread(() =>
         {
             try { _webView?.EvaluateJavascript(js, null); } catch { }
         });
+    }
+
+    internal (bool Ok, string Message) ShareMediaBytes(string fileName, byte[] data, string mimeType, string? caption)
+    {
+        try
+        {
+            var uri = OpenMixMediaProvider.WriteAndGetUri(this, fileName, data);
+            var send = new Intent(Intent.ActionSend);
+            send.SetType(string.IsNullOrWhiteSpace(mimeType) ? "image/png" : mimeType);
+            send.PutExtra(Intent.ExtraStream, uri);
+            if (!string.IsNullOrWhiteSpace(caption))
+                send.PutExtra(Intent.ExtraText, caption);
+            send.AddFlags(ActivityFlags.GrantReadUriPermission);
+            var chooser = Intent.CreateChooser(send, "Share OpenMix");
+            chooser?.AddFlags(ActivityFlags.NewTask);
+            RunOnUiThread(() => { try { StartActivity(chooser); } catch { } });
+            return (true, "Opened Share Sheet");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"ShareMediaBytes failed: {ex.Message}");
+            return (false, ex.Message);
+        }
+    }
+
+    internal (bool Ok, string Message) ApplyPhoneWallpaper(byte[] pngBytes, string target)
+    {
+        try
+        {
+            using var bmp = BitmapFactory.DecodeByteArray(pngBytes, 0, pngBytes.Length);
+            if (bmp == null) return (false, "Could not decode image");
+            var wm = WallpaperManager.GetInstance(this);
+            if (wm == null) return (false, "WallpaperManager unavailable");
+            string mode = (target ?? "both").Trim().ToLowerInvariant();
+            if (Build.VERSION.SdkInt >= BuildVersionCodes.N)
+            {
+                var which = mode switch
+                {
+                    "home" => WallpaperManagerFlags.System,
+                    "lock" => WallpaperManagerFlags.Lock,
+                    _ => WallpaperManagerFlags.System | WallpaperManagerFlags.Lock,
+                };
+                wm.SetBitmap(bmp, null, true, which);
+            }
+            else
+            {
+                wm.SetBitmap(bmp);
+            }
+            string lbl = mode == "home" ? "Home Screen" : mode == "lock" ? "Lock Screen" : "Home & Lock Screen";
+            return (true, $"Applied to {lbl}");
+        }
+        catch (Exception ex)
+        {
+            Log.Warn(Tag, $"ApplyPhoneWallpaper failed: {ex.Message}");
+            return (false, ex.Message);
+        }
+    }
+
+    internal (bool Ok, string Message) OpenLiveWallpaperPicker()
+    {
+        try
+        {
+            var intent = new Intent(WallpaperManager.ActionChangeLiveWallpaper);
+            intent.PutExtra(
+                WallpaperManager.ExtraLiveWallpaperComponent,
+                new ComponentName(this, Java.Lang.Class.FromType(typeof(OpenMixLiveWallpaperService))));
+            intent.AddFlags(ActivityFlags.NewTask);
+            RunOnUiThread(() =>
+            {
+                try { StartActivity(intent); }
+                catch
+                {
+                    try
+                    {
+                        var fb = new Intent(WallpaperManager.ActionLiveWallpaperChooser);
+                        fb.AddFlags(ActivityFlags.NewTask);
+                        StartActivity(fb);
+                    }
+                    catch { }
+                }
+            });
+            return (true, "Opened Live Wallpaper Picker");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message);
+        }
+    }
+
+    internal void OpenExternalUrl(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+            var i = new Intent(Intent.ActionView, global::Android.Net.Uri.Parse(url.Trim()));
+            i.AddFlags(ActivityFlags.NewTask);
+            RunOnUiThread(() => { try { StartActivity(i); } catch { } });
+        }
+        catch { }
     }
 
     public override void OnWindowFocusChanged(bool hasFocus)
@@ -1333,6 +1484,11 @@ public class MainActivity : Activity, ISensorEventListener
             : null;
 
         _server.Start();
+        if (_pendingStartAutoDj)
+        {
+            _pendingStartAutoDj = false;
+            _server.StartAutoDjExternal();
+        }
     }
 
     private void InitBluetooth()

@@ -471,8 +471,10 @@
       ? `<svg viewBox="0 0 48 48" width="42" height="42" fill="currentColor"><rect x="13" y="13" width="22" height="22" rx="4"/></svg>`
       : `<svg viewBox="0 0 48 48" width="42" height="42" fill="#FF2D55"><circle cx="24" cy="24" r="13"/></svg>`;
     const recTimeStr = fRecOn ? `${String(Math.floor(fRecSec / 60)).padStart(2, '0')}:${String(Math.floor(fRecSec % 60)).padStart(2, '0')}` : '';
+    const posterSvg = `<svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="9" width="34" height="30" rx="5"/><circle cx="17" cy="19" r="3.2" fill="currentColor" stroke="none"/><path d="M9 34l10-10 7 7 5-5 8 8"/></svg>`;
+    const handoffSvg = `<svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="18" height="26" rx="3"/><path d="M25 22h14m-6-6l6 6-6 6"/><path d="M31 11h8a2 2 0 0 1 2 2v22a2 2 0 0 1-2 2h-8"/></svg>`;
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div>${canUseVisualizer() ? `<div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div>` : ''}<div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div>${canUseVisualizer() ? `<div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div>` : ''}<div class="o-icon" data-a="st-poster" style="color:#000" title="Mix Poster & Wallpaper Studio">${posterSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -2737,24 +2739,41 @@
     el.style.cssText = 'position:fixed;inset:0;z-index:9620;background:rgba(4,6,14,.86);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
     const st = settingsCache || {};
     const isPc = !!st.isDesktop;
-    el.innerHTML = `<div style="width:min(560px,95vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:18px 22px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:12px">
+    const curCid = st.discordClientId || '1585841639275102230';
+    const defHttpRedir = 'http://127.0.0.1:5050/api/discord/oauth/callback';
+    const defDeepRedir = `discord-${curCid}://authorize/callback`;
+    const curRedir = st.discordRedirectUri || defHttpRedir;
+    el.innerHTML = `<div style="width:min(600px,95vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:18px 22px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:11px">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE</b>
+        <b style="font-size:17px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE &amp; WEBHOOK</b>
         <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
       </div>
-      <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12.5px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
-      <div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">${isPc
-        ? 'Connects natively to your desktop <b>Discord</b> app to show your live OpenMix mode, BPM, musical key, and active songs on your profile!'
-        : 'Sign in once with <b>Discord Cloud</b> below so your Rich Presence works <b>100% on mobile without Discord open on PC</b> (even with screen off in Auto-DJ!).'}</div>
-      ${isPc ? '' : `<div id="drpc-cloud-box" style="display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:13px;background:#0b1024;border:1px solid rgba(88,101,242,.5)">
+      <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
+      ${isPc ? `<div style="font-size:12px;color:#9ea8c8;line-height:1.45">Connects natively to your desktop <b>Discord</b> app to show live OpenMix mode, BPM, key, and active songs on your profile!</div>` : `
+      <div id="drpc-cloud-box" style="display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:13px;background:#0b1024;border:1px solid rgba(88,101,242,.55)">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <button id="drpc-login" style="flex:1;min-width:190px;padding:11px 14px;border-radius:11px;border:0;background:linear-gradient(120deg,#5865F2,#7289DA);color:#fff;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">☁️ SIGN IN WITH DISCORD (NO PC NEEDED)</button>
           <button id="drpc-logout" style="display:none;padding:11px 14px;border-radius:11px;border:1.5px solid rgba(255,110,130,.5);background:#261018;color:#ff9aa8;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">SIGN OUT</button>
         </div>
-        <div style="font-size:11px;color:#8f9cc0;line-height:1.4">One-time Discord Developer Portal setup (OAuth2 tab): turn on <b style="color:#fff">Public Client</b> and add Redirect URI <code style="color:#39FF9E;user-select:all">http://127.0.0.1:5050/api/discord/oauth/callback</code></div>
+        <div style="font-size:11px;color:#cfd8f5;line-height:1.45;background:rgba(255,209,102,.09);border:1px solid rgba(255,209,102,.35);border-radius:9px;padding:8px 10px">
+          <b style="color:#FFD166">Getting "Invalid OAuth2 redirect_uri"?</b> Discord requires you to whitelist the exact Redirect URI below once:<br>
+          1) Tap <b>COPY URI</b> → 2) Tap <b>OPEN DEV PORTAL</b> → paste under <b>OAuth2 → Redirects</b> → toggle <b>Public Client ON</b> → click <b>Save Changes</b>!
+        </div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="drpc-redir" type="text" value="${esc(curRedir)}" style="flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1.5px solid rgba(57,255,158,.4);background:#070912;color:#39FF9E;font:700 11.5px/1.2 monospace">
+          <button id="drpc-copy-redir" style="padding:8px 11px;border-radius:9px;border:1.5px solid rgba(57,255,158,.5);background:#0d2218;color:#39FF9E;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">📋 COPY</button>
+          <button id="drpc-portal" style="padding:8px 11px;border-radius:9px;border:1.5px solid rgba(0,229,255,.5);background:#0c1e2a;color:#7ff0ff;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">🔗 DEV PORTAL</button>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button id="drpc-pre-http" style="padding:5px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#12172c;color:#c8d4f0;font:800 9.5px/1 inherit;cursor:pointer">USE LOOPBACK HTTP</button>
+          <button id="drpc-pre-deep" style="padding:5px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#12172c;color:#c8d4f0;font:800 9.5px/1 inherit;cursor:pointer">USE ANDROID DEEP LINK</button>
+        </div>
       </div>`}
-      <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
-        <input id="drpc-id" type="text" value="${esc(st.discordClientId || '1585841639275102230')}" placeholder="1585841639275102230" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
+      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
+        <input id="drpc-id" type="text" value="${esc(curCid)}" placeholder="1585841639275102230" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 13px/1.2 inherit">
+      </label>
+      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD WEBHOOK URL (FOR 1-CLICK MIX POSTER DROPS)
+        <input id="drpc-hook" type="text" value="${esc(st.discordWebhookUrl || '')}" placeholder="https://discord.com/api/webhooks/…" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 12px/1.2 inherit">
       </label>
       <div style="display:flex;gap:10px">
         <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:12px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#39FF9E'};background:${st.discordRpc === false ? '#171b2c' : 'rgba(57,255,158,.15)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED ✓'}</button>
@@ -2787,11 +2806,33 @@
     pollTimer = setInterval(refresh, 1600);
     el.querySelector('#drpc-x').onclick = closeModal;
     el.onclick = e => { if (e.target === el) closeModal(); };
+    const copyBtn = el.querySelector('#drpc-copy-redir');
+    if (copyBtn) copyBtn.onclick = async () => {
+      const val = el.querySelector('#drpc-redir').value.trim();
+      try { await navigator.clipboard.writeText(val); showToast('📋 COPIED REDIRECT URI!'); }
+      catch { el.querySelector('#drpc-redir').select(); document.execCommand('copy'); showToast('📋 COPIED REDIRECT URI!'); }
+    };
+    const portalBtn = el.querySelector('#drpc-portal');
+    if (portalBtn) portalBtn.onclick = () => {
+      const cid = el.querySelector('#drpc-id').value.trim() || '1585841639275102230';
+      post('/api/open-url', { url: `https://discord.com/developers/applications/${encodeURIComponent(cid)}/oauth2` }).catch(() => {});
+      showToast('OPENED DISCORD DEVELOPER PORTAL → OAUTH2');
+    };
+    const preHttp = el.querySelector('#drpc-pre-http');
+    if (preHttp) preHttp.onclick = () => { el.querySelector('#drpc-redir').value = defHttpRedir; showToast('SET TO LOOPBACK HTTP REDIRECT'); };
+    const preDeep = el.querySelector('#drpc-pre-deep');
+    if (preDeep) preDeep.onclick = () => {
+      const cid = el.querySelector('#drpc-id').value.trim() || '1585841639275102230';
+      el.querySelector('#drpc-redir').value = `discord-${cid}://authorize/callback`;
+      showToast('SET TO ANDROID DEEP LINK REDIRECT');
+    };
     const loginBtn = el.querySelector('#drpc-login');
     if (loginBtn) loginBtn.onclick = async () => {
       const cid = el.querySelector('#drpc-id').value.trim();
-      await post('/api/settings', { discordRpc: true, discordClientId: cid }).catch(() => {});
-      const r = await post('/api/discord/oauth/start', {}).then(x => x.json()).catch(() => null);
+      const redir = el.querySelector('#drpc-redir')?.value.trim() || defHttpRedir;
+      const hook = el.querySelector('#drpc-hook')?.value.trim() || '';
+      await post('/api/settings', { discordRpc: true, discordClientId: cid, discordRedirectUri: redir, discordWebhookUrl: hook }).catch(() => {});
+      const r = await post('/api/discord/oauth/start', { redirectUri: redir }).then(x => x.json()).catch(() => null);
       if (r && r.ok) showToast('APPROVE OPENMIX IN DISCORD TO CONNECT!');
       else showToast((r && r.error) || 'Could not start Discord sign-in');
       setTimeout(refresh, 800);
@@ -2806,7 +2847,9 @@
     el.querySelector('#drpc-tog').onclick = async () => {
       enabled = !enabled;
       const cid = el.querySelector('#drpc-id').value.trim();
-      const d = await post('/api/settings', { discordRpc: enabled, discordClientId: cid }).then(r => r.json());
+      const redir = el.querySelector('#drpc-redir')?.value.trim();
+      const hook = el.querySelector('#drpc-hook')?.value.trim() || '';
+      const d = await post('/api/settings', { discordRpc: enabled, discordClientId: cid, discordRedirectUri: redir, discordWebhookUrl: hook }).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
       el.querySelector('#drpc-tog').textContent = enabled ? 'RPC ENABLED ✓' : 'ENABLE RPC';
@@ -2816,10 +2859,12 @@
     el.querySelector('#drpc-save').onclick = async () => {
       enabled = true;
       const cid = el.querySelector('#drpc-id').value.trim();
-      const d = await post('/api/settings', { discordRpc: true, discordClientId: cid }).then(r => r.json());
+      const redir = el.querySelector('#drpc-redir')?.value.trim();
+      const hook = el.querySelector('#drpc-hook')?.value.trim() || '';
+      const d = await post('/api/settings', { discordRpc: true, discordClientId: cid, discordRedirectUri: redir, discordWebhookUrl: hook }).then(r => r.json());
       settingsCache = d;
       window.OrigUI.render(lastState);
-      showToast('DISCORD RPC UPDATED');
+      showToast('DISCORD SETTINGS SAVED');
       setTimeout(refresh, 750);
     };
   }
@@ -3180,6 +3225,11 @@
       `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
       // Page 2+ — Modes, Tools, Hardware & Companion
       `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt" style="color:${window.OMAutoDj?.isEnabled?.() ? '#39FF9E' : '#00E5FF'}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'MIX'} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt" style="color:#00E5FF">STUDIO ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt" style="color:#39FF9E">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
+      !st.isDesktop ? `<div class="st-row link" data-a="st-livewall">LIVE WALLPAPER<div class="rt" style="color:#7ff0ff">SET DECK ${arr}</div></div>` : '',
+      !st.isDesktop ? `<div class="st-row link" data-a="st-autowall">AUTO-WALLPAPER SYNC<div class="rt">${esc(String(st.autoWallpaperMode || 'off').toUpperCase())}</div></div>` : '',
+      !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt" style="color:#FFF100">OPEN ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
@@ -3352,7 +3402,8 @@
         return `<div class="mx-row" data-id="${x.id}">
           <div class="mx-slide" data-a="mn-mix" data-id="${x.id}">
             <div class="mx-th">${x.slots.map((c, k) => !c ? `<i style="--c:${GLOW[k][0]}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]};background:${GLOW[k][0]}33;display:grid;place-items:center;font-size:32px;font-weight:900;color:#fff;font-style:normal">✦</i>`).join('')}</div>
-            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}${origTag}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}${origTag}</span>`}</div></div>
+            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}${origTag}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}${origTag}</span>`}</div>
+            <button data-a="mx-poster" data-id="${x.id}" style="margin-left:auto;margin-right:16px;padding:16px 26px;border-radius:999px;border:2px solid rgba(0,229,255,.55);background:rgba(0,229,255,.14);color:#8beeff;font:900 24px/1 inherit;letter-spacing:.1em;cursor:pointer;flex:none;white-space:nowrap">🖼️ POSTER</button></div>
           ${x.isDefault ? '' : `<div class="mx-del" data-a="mx-del" data-id="${x.id}">DELETE</div>`}</div>`;
       }).join('')}</div>`;
     } else if (scr === 'guide') {
@@ -4381,6 +4432,45 @@
       else if (a === 'st-autodj') {
         haptic('light');
         window.OMAutoDj?.open();
+      }
+      else if (a === 'st-poster') {
+        haptic('tap');
+        window.OMPosterStudio?.open({ tab: 'poster' });
+      }
+      else if (a === 'st-handoff') {
+        haptic('tap');
+        window.OMHandoff?.open();
+      }
+      else if (a === 'st-livewall') {
+        haptic('tap');
+        post('/api/media/livewallpaper', {}).catch(() => {});
+        showToast('🌌 SELECT "OPENMIX LIVE DECK"');
+      }
+      else if (a === 'st-autowall') {
+        const order = ['off', 'home', 'lock', 'both'];
+        const cur = String((settingsCache && settingsCache.autoWallpaperMode) || 'off').toLowerCase();
+        const next = order[(order.indexOf(cur) + 1) % order.length];
+        if (settingsCache) settingsCache.autoWallpaperMode = next;
+        haptic('medium');
+        post('/api/settings', { autoWallpaperMode: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast('AUTO-WALLPAPER SYNC: ' + next.toUpperCase());
+          window.OrigUI.render(lastState);
+        }).catch(() => {});
+      }
+      else if (a === 'st-tent') {
+        haptic('tap');
+        window.OMTentStand?.open();
+      }
+      else if (a === 'mx-poster') {
+        e.stopPropagation();
+        const mid = e.target.closest('[data-id]')?.dataset.id;
+        const mObj = (mixesCache || []).find(x => String(x.id) === String(mid));
+        if (mObj) {
+          haptic('tap');
+          const cards = (mObj.slots || []).map((c, idx) => c ? { slot: idx, name: c.name, artist: c.artist, type: c.type || 'Wild', image: c.image } : null).filter(Boolean);
+          window.OMPosterStudio?.open({ tab: 'poster', mix: { title: mObj.name, bpm: Math.round(mObj.tempo || 120), keyLabel: mObj.key || '', cards } });
+        }
       }
       else if (a === 'st-drophero') {
         window.__menu = null; stage.innerHTML = ''; stage._mode = null;

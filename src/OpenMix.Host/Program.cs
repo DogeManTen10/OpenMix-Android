@@ -598,8 +598,13 @@ float gpFocusFxDepth = 0f;
 long gpFocusUpdatedMs = 0;
 bool discordRpcEnabled = true;
 string discordClientId = "1585841639275102230";
+string discordWebhookUrl = "";
 bool liveLyrics = true;
 bool chameleonColors = false;
+var pcMediaBridge = new OpenMix.Host.WindowsMediaBridge();
+var pcWebhookHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
+var pcHandoffHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+var pcPeers = new System.Collections.Concurrent.ConcurrentDictionary<string, PcDiscoveredPeer>(StringComparer.OrdinalIgnoreCase);
 var pcAppIcons = new (string Id, string Name)[]
 {
     ("default",        "Classic Dark"),
@@ -673,6 +678,7 @@ try
         if (sr.TryGetProperty("padSpeakerSfx", out var psv)) padSpeakerSfx = psv.GetBoolean();
         if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
+        if (sr.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) discordWebhookUrl = dwus.Trim();
         if (sr.TryGetProperty("liveLyrics", out var llv)) liveLyrics = llv.GetBoolean();
         if (sr.TryGetProperty("chameleonColors", out var chv)) chameleonColors = chv.GetBoolean();
     }
@@ -723,7 +729,8 @@ object SettingsView() => new
     digitalCards, bgColor, bgUseM3, m3Color = "#141218", m3Palette = pcM3Palette,
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
     isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, padSpeakerAvailable = dualSenseSpeaker.Available, remapCount = remaps.Count,
-    discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
+    discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl, discordConnected = discordRpc.Connected,
+    handoffPeerCount = pcPeers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 24),
     liveLyrics, chameleonColors,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
@@ -826,6 +833,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     }
     if (req.DiscordRpc is bool drp) discordRpcEnabled = drp;
     if (req.DiscordClientId is string dci) discordClientId = dci.Trim();
+    if (req.DiscordWebhookUrl is string dwu) discordWebhookUrl = dwu.Trim();
     if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
     if (req.LiveLyrics is bool llb) liveLyrics = llb;
     if (req.ChameleonColors is bool chb) chameleonColors = chb;
@@ -838,7 +846,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
-            dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId,
+            dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl,
             liveLyrics, chameleonColors,
         }));
     }
@@ -1977,6 +1985,31 @@ void PushDiscordPresence()
         2 => $"{activeCards[0].Name} × {activeCards[1].Name}",
         _ => $"{activeCards[0].Name} × {activeCards[1].Name} (+{activeCards.Count - 2} stems)",
     };
+    string? ResolvePcArtPath(Card? c)
+    {
+        if (c == null || string.IsNullOrWhiteSpace(c.ImageName)) return null;
+        string fn = Path.GetFileName(c.ImageName);
+        if (!string.IsNullOrEmpty(fn))
+        {
+            string cust = Path.Combine(customArtDir, fn);
+            if (File.Exists(cust)) return cust;
+        }
+        string stem = Path.GetFileNameWithoutExtension(c.ImageName);
+        foreach (var d in new[] { Path.Combine(root, "assets_raw", "card_art_hd"), Path.Combine(root, "assets_raw", "card_art_png"), Path.Combine(root, "art_unpacked") })
+        {
+            foreach (var ext in new[] { ".png", ".jpg", ".webp" })
+            {
+                string cand = Path.Combine(d, stem + ext);
+                if (File.Exists(cand)) return cand;
+            }
+        }
+        return null;
+    }
+    try
+    {
+        pcMediaBridge.Update(!table.Paused && activeCards.Count > 0, stateTxt, details, "OpenMix PC", ResolvePcArtPath(recentCard));
+    }
+    catch { }
     _ = Task.Run(async () =>
     {
         string img = await ResolvePcDiscordArtAsync(recentCard);
@@ -3370,6 +3403,218 @@ var autoDj = new AutoDjEngine(
     () => { var m = director?.Master ?? (120.0, (int?)null, (bool?)null); return (m.Key, m.Minor); });
 autoDjRef = autoDj;
 autoDj.StateChanged += () => { table.Touch(); try { PushDiscordPresence(); } catch { } };
+// Wire Windows 11 native media keys (SMTC) -> OpenMix Play/Pause, Auto-DJ Next Mix, DropMix Transition!
+pcMediaBridge.OnPlay += () => { table.Paused = false; ApplySettings(); table.Touch(); PushDiscordPresence(); };
+pcMediaBridge.OnPause += () => { table.Paused = true; ApplySettings(); table.Touch(); PushDiscordPresence(); };
+pcMediaBridge.OnStop += () => { table.Paused = true; ApplySettings(); table.Touch(); PushDiscordPresence(); };
+pcMediaBridge.OnNext += () => { if (autoDj.Enabled) autoDj.NextMix(); else director?.RandomTransition(); table.Touch(); PushDiscordPresence(); };
+pcMediaBridge.OnPrevious += () => { director?.RandomTransition(); table.Touch(); PushDiscordPresence(); };
+
+// ---- PC Media Export (Mix Poster / 4K Wallpaper), Discord Webhook, Open URL & Device Handoff ----
+static byte[] DecodeMediaBase64(string dataUrlOrB64)
+{
+    string s = dataUrlOrB64.Trim();
+    int comma = s.IndexOf(',');
+    if (comma >= 0 && s[..comma].Contains("base64", StringComparison.OrdinalIgnoreCase)) s = s[(comma + 1)..];
+    return Convert.FromBase64String(s);
+}
+static string CleanMediaName(string? name, string fallback)
+{
+    string fn = Path.GetFileName(string.IsNullOrWhiteSpace(name) ? fallback : name.Trim());
+    foreach (char bad in Path.GetInvalidFileNameChars()) fn = fn.Replace(bad, '_');
+    return string.IsNullOrWhiteSpace(fn) ? fallback : fn;
+}
+app.MapPost("/api/open-url", (OpenUrlRequest req) =>
+{
+    if (!string.IsNullOrWhiteSpace(req.Url) && (req.Url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || req.Url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(req.Url.Trim()) { UseShellExecute = true }); } catch { }
+    }
+    return Results.Ok(new { ok = true });
+});
+app.MapPost("/api/media/save", (MediaImageRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.DataBase64)) return Results.BadRequest(new { ok = false, error = "Missing image data" });
+    try
+    {
+        byte[] bytes = DecodeMediaBase64(req.DataBase64);
+        string fn = CleanMediaName(req.FileName, $"OpenMix_{DateTime.Now:yyyyMMdd_HHmmss}.png");
+        string pics = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "OpenMix");
+        Directory.CreateDirectory(pics);
+        string full = Path.Combine(pics, fn);
+        File.WriteAllBytes(full, bytes);
+        return Results.Ok(new { ok = true, fileName = fn, path = full });
+    }
+    catch (Exception ex) { return Results.Json(new { ok = false, error = ex.Message }, statusCode: 500); }
+});
+app.MapPost("/api/discord/webhook", async (DiscordWebhookPostRequest req, CancellationToken ct) =>
+{
+    string hook = !string.IsNullOrWhiteSpace(req.WebhookUrl) ? req.WebhookUrl.Trim() : discordWebhookUrl;
+    if (!string.IsNullOrWhiteSpace(req.WebhookUrl) && req.WebhookUrl.Trim() != discordWebhookUrl)
+    {
+        discordWebhookUrl = req.WebhookUrl.Trim();
+        try
+        {
+            File.WriteAllText(settingsFile, JsonSerializer.Serialize(new
+            {
+                music = musicVol, effects = fxVol, crowd = crowdVol, reminders, language,
+                digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
+                vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
+                dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx,
+                discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl, liveLyrics, chameleonColors,
+            }));
+        }
+        catch { }
+    }
+    if (string.IsNullOrWhiteSpace(hook) || !hook.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        return Results.BadRequest(new { ok = false, error = "Paste a valid Discord Webhook URL first" });
+    try
+    {
+        using var form = new MultipartFormDataContent();
+        var payload = JsonSerializer.Serialize(new { username = "OpenMix", content = req.Caption ?? "🎧 Live OpenMix Mix" });
+        form.Add(new StringContent(payload, System.Text.Encoding.UTF8, "application/json"), "payload_json");
+        if (!string.IsNullOrWhiteSpace(req.DataBase64))
+        {
+            byte[] bytes = DecodeMediaBase64(req.DataBase64);
+            string fn = CleanMediaName(req.FileName, "OpenMix_Poster.png");
+            var fc = new ByteArrayContent(bytes);
+            fc.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("image/png");
+            form.Add(fc, "files[0]", fn);
+        }
+        using var resp = await pcWebhookHttp.PostAsync(hook, form, ct);
+        return resp.IsSuccessStatusCode
+            ? Results.Ok(new { ok = true, message = "Sent to Discord!" })
+            : Results.Json(new { ok = false, error = $"Discord returned {(int)resp.StatusCode}" }, statusCode: 502);
+    }
+    catch (Exception ex) { return Results.Json(new { ok = false, error = ex.Message }, statusCode: 500); }
+});
+
+// Background LAN peer scanner on PC so Instant Handoff sees Pixel Fold, Note 10 & Google TV automatically
+_ = Task.Run(async () =>
+{
+    while (!boardCts.IsCancellationRequested)
+    {
+        try
+        {
+            var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+            using var udp = new UdpClient { EnableBroadcast = true };
+            var probe = System.Text.Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+            foreach (var bcast in BroadcastEndpoints(5051))
+                try { await udp.SendAsync(probe, probe.Length, bcast); } catch { }
+            var deadline = DateTime.UtcNow.AddMilliseconds(900);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var sub = CancellationTokenSource.CreateLinkedTokenSource(boardCts.Token);
+                sub.CancelAfter(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                try
+                {
+                    var res = await udp.ReceiveAsync(sub.Token);
+                    var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                    string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                    int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5050;
+                    string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Phone") : "OpenMix Phone";
+                    string pMode = doc.TryGetProperty("mode", out var pmEl) ? (pmEl.GetString() ?? "freestyle") : "freestyle";
+                    string remoteIp = res.RemoteEndPoint.Address.ToString();
+                    if (myIps.Contains(ip) || myIps.Contains(remoteIp)) continue;
+                    bool isDesk = (doc.TryGetProperty("isDesktop", out var dkEl) && dkEl.ValueKind == JsonValueKind.True) || port == 5080;
+                    string peerUrl = $"http://{remoteIp}:{port}";
+                    pcPeers[peerUrl] = new PcDiscoveredPeer(peerUrl, hName, isDesk, pMode, DateTime.UtcNow);
+                }
+                catch { break; }
+            }
+            var now = DateTime.UtcNow;
+            foreach (var kv in pcPeers.ToArray())
+                if ((now - kv.Value.LastSeenUtc).TotalSeconds > 24) pcPeers.TryRemove(kv.Key, out _);
+        }
+        catch { }
+        try { await Task.Delay(5000, boardCts.Token); } catch { break; }
+    }
+});
+
+PcHandoffPayload BuildPcHandoffSnapshot()
+{
+    var (tempo, key, minor) = director?.Master ?? (mix?.PlayBpm ?? 120.0, null, null);
+    var slots = new List<PcHandoffSlot>();
+    for (int i = 0; i < 5; i++)
+    {
+        var c = table.Top(i);
+        if (c == null) continue;
+        slots.Add(new PcHandoffSlot(i, c.Cid, director?.Volume(i) ?? 0.683, null));
+    }
+    return new PcHandoffPayload("Windows PC", Math.Round(tempo, 1), key, minor, autoDj.Enabled, autoDj.PaceBars, autoDj.Genre, table.Paused, slots.ToArray());
+}
+void ApplyPcHandoffSnapshot(PcHandoffPayload snap)
+{
+    if (table.Mode.Id != "freestyle") table.SetMode("freestyle", new Dictionary<string, string>());
+    digitalCards = true;
+    table.Paused = snap.Paused;
+    for (int i = 0; i < 5; i++) { var top = table.Top(i); if (top != null) table.BoardCard(i, top, false); }
+    if (snap.Slots != null)
+    {
+        foreach (var s in snap.Slots)
+        {
+            if (s.Slot is < 0 or >= 5 || string.IsNullOrWhiteSpace(s.Cid)) continue;
+            var card = db.ResolveCid(s.Cid);
+            if (card != null) table.BoardCard(s.Slot, card, true);
+        }
+    }
+    if (director != null)
+    {
+        if (snap.Tempo is >= 60 and <= 200) director.SetTempo(snap.Tempo);
+        if (snap.Key is int k and >= 0 and < 12) director.SetKey(k, snap.Minor ?? (director.Master.Minor ?? false));
+        else if (snap.Minor is bool mn) director.SetKey(director.Master.Key ?? 0, mn);
+        if (snap.Slots != null)
+            foreach (var s in snap.Slots)
+                if (s.Slot is >= 0 and < 5)
+                    director.SetSlotVolume(s.Slot, Math.Clamp(s.Volume, 0, 1));
+    }
+    if (snap.AutoDjEnabled) autoDj.Start(snap.AutoDjPace > 0 ? snap.AutoDjPace : 16, snap.AutoDjGenre);
+    else autoDj.Stop();
+    ApplySettings();
+    table.Touch();
+    PushDiscordPresence();
+}
+app.MapGet("/api/handoff/peers", () =>
+{
+    var now = DateTime.UtcNow;
+    var list = pcPeers.Values
+        .Where(p => (now - p.LastSeenUtc).TotalSeconds < 24)
+        .OrderBy(p => p.Name)
+        .Select(p => new { url = p.Url, name = p.Name, isDesktop = p.IsDesktop, mode = p.Mode })
+        .ToArray();
+    return Results.Ok(new { self = "Windows PC", peers = list });
+});
+app.MapGet("/api/handoff/snapshot", () => Results.Ok(BuildPcHandoffSnapshot()));
+app.MapPost("/api/handoff/receive", (PcHandoffPayload snap) =>
+{
+    ApplyPcHandoffSnapshot(snap);
+    return Results.Ok(new { ok = true, device = "Windows PC" });
+});
+app.MapPost("/api/handoff/send", async (PcHandoffSendRequest req, CancellationToken ct) =>
+{
+    string target = (req.PeerUrl ?? "").Trim().TrimEnd('/');
+    if (string.IsNullOrWhiteSpace(target)) return Results.BadRequest(new { ok = false, error = "Pick a target device first" });
+    try
+    {
+        if (req.Pull == true)
+        {
+            using var resp = await pcHandoffHttp.GetAsync(target + "/api/handoff/snapshot", ct);
+            resp.EnsureSuccessStatusCode();
+            var snap = await resp.Content.ReadFromJsonAsync<PcHandoffPayload>(cancellationToken: ct);
+            if (snap != null) ApplyPcHandoffSnapshot(snap);
+            return Results.Ok(new { ok = true, message = $"Pulled mix from {snap?.FromDevice ?? "device"}" });
+        }
+        else
+        {
+            var snap = BuildPcHandoffSnapshot();
+            using var resp = await pcHandoffHttp.PostAsJsonAsync(target + "/api/handoff/receive", snap, ct);
+            if (!resp.IsSuccessStatusCode) return Results.Json(new { ok = false, error = $"Target returned {(int)resp.StatusCode}" }, statusCode: 502);
+            if (req.PauseLocal != false) { table.Paused = true; ApplySettings(); table.Touch(); PushDiscordPresence(); }
+            return Results.Ok(new { ok = true, message = "Mix handed off!" });
+        }
+    }
+    catch (Exception ex) { return Results.Json(new { ok = false, error = ex.Message }, statusCode: 502); }
+});
 
 app.MapGet("/api/autodj", () => Results.Ok(autoDj.GetStatus()));
 app.MapPost("/api/autodj", (AutoDjRequest? req) =>
@@ -3752,7 +3997,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { try { autoDj.Dispose(); } catch { } try { lock (aiProcLock) { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } } catch { } onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { try { pcMediaBridge.Dispose(); } catch { } try { autoDj.Dispose(); } catch { } try { lock (aiProcLock) { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } } catch { } onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -3928,7 +4173,7 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
     bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, string? ControllerLightbar = null,
     bool? AdaptiveTriggers = null, bool? PadSpeakerSfx = null,
-    bool? DiscordRpc = null, string? DiscordClientId = null,
+    bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordWebhookUrl = null,
     bool? LiveLyrics = null, bool? ChameleonColors = null);
 record CustomStudioCardRecord(string Cid, string Name, string Artist, string Type, float Bpm, string Key, string Mode, int Power, int NumBars, string Instrument, string AudioFile, string ImageFile);
 record CustomStudioCreateRequest(string? Name, string? Artist, string? Type, float? Bpm, string? Key, string? Mode, int? Power, int? NumBars, string? Instrument, string? AudioBase64, string? ArtBase64, string? ArtUrl);
@@ -4220,3 +4465,10 @@ sealed record MixSyncRequest(string? PeerUrl = null);
 sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
 sealed record UpdateInstallRequest(string? DownloadUrl = null, string? BuildId = null);
 sealed record AutoDjRequest(bool? Enabled = null, int? PaceBars = null, string? Genre = null);
+sealed record OpenUrlRequest(string? Url = null);
+sealed record MediaImageRequest(string? FileName = null, string? DataBase64 = null, string? Caption = null);
+sealed record DiscordWebhookPostRequest(string? WebhookUrl = null, string? FileName = null, string? DataBase64 = null, string? Caption = null);
+sealed record PcDiscoveredPeer(string Url, string Name, bool IsDesktop, string Mode, DateTime LastSeenUtc);
+sealed record PcHandoffSlot(int Slot, string? Cid, double Volume, double[]? PartVols);
+sealed record PcHandoffPayload(string? FromDevice, double Tempo, int? Key, bool? Minor, bool AutoDjEnabled, int AutoDjPace, string? AutoDjGenre, bool Paused, PcHandoffSlot[]? Slots);
+sealed record PcHandoffSendRequest(string? PeerUrl = null, bool? PauseLocal = true, bool? Pull = false);

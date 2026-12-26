@@ -51,6 +51,8 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
 
     // OAuth2 PKCE + token persistence
     private string? _tokenStorePath;
+    private string _redirectUri = OAuthRedirectUri;
+    private string _pendingRedirectUri = OAuthRedirectUri;
     private string _pendingVerifier = "";
     private string _pendingState = "";
     private string _accessToken = "";
@@ -70,6 +72,7 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
     public bool CloudSignedIn { get { lock (_lock) return _cloudSignedIn; } }
     public bool CloudReady { get { lock (_lock) return _cloudReady; } }
     public string ClientId { get { lock (_lock) return _appId.ToString(); } }
+    public string RedirectUri { get { lock (_lock) return _redirectUri; } }
     public string Status { get { lock (_lock) return _status; } }
 
     public static void SetActivity(Activity activity)
@@ -117,12 +120,16 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
         _statusCb = OnClientStatusChanged;
     }
 
-    public void Configure(bool enabled, string? clientId)
+    public void Configure(bool enabled, string? clientId, string? redirectUri = null)
     {
         bool shouldTryCloud = false;
         lock (_lock)
         {
             _enabled = enabled;
+            if (!string.IsNullOrWhiteSpace(redirectUri))
+                _redirectUri = redirectUri.Trim();
+            else if (redirectUri != null)
+                _redirectUri = OAuthRedirectUri;
             if (!string.IsNullOrWhiteSpace(clientId) && ulong.TryParse(clientId.Trim(), out ulong parsed) && parsed > 0)
             {
                 if (parsed != _appId)
@@ -222,25 +229,28 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
 
     // ---- Official OAuth2 PKCE Cloud Sign-In (Works 100% Standalone Without PC!) ----
 
-    public (bool Ok, string AuthUrl, string Error) StartOAuthLogin(Context? ctx)
+    public (bool Ok, string AuthUrl, string RedirectUsed, string Error) StartOAuthLogin(Context? ctx, string? overrideRedirectUri = null)
     {
         lock (_lock)
         {
             _enabled = true;
+            if (!string.IsNullOrWhiteSpace(overrideRedirectUri))
+                _redirectUri = overrideRedirectUri.Trim();
             if (!EnsureInitializedLocked())
-                return (false, "", _status);
+                return (false, "", _redirectUri, _status);
 
             byte[] vBytes = RandomNumberGenerator.GetBytes(32);
             _pendingVerifier = Base64Url(vBytes);
             byte[] chalHash = SHA256.HashData(Encoding.ASCII.GetBytes(_pendingVerifier));
             string challenge = Base64Url(chalHash);
             _pendingState = Base64Url(RandomNumberGenerator.GetBytes(16));
+            _pendingRedirectUri = string.IsNullOrWhiteSpace(_redirectUri) ? OAuthRedirectUri : _redirectUri;
 
             string scopes = GetDefaultPresenceScopesSafe();
             string authUrl = "https://discord.com/oauth2/authorize"
                 + $"?client_id={_appId}"
                 + "&response_type=code"
-                + $"&redirect_uri={Uri.EscapeDataString(OAuthRedirectUri)}"
+                + $"&redirect_uri={Uri.EscapeDataString(_pendingRedirectUri)}"
                 + $"&scope={Uri.EscapeDataString(scopes)}"
                 + $"&state={Uri.EscapeDataString(_pendingState)}"
                 + $"&code_challenge={Uri.EscapeDataString(challenge)}"
@@ -261,9 +271,9 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
             catch (Exception ex)
             {
                 Log.Warn(Tag, $"Could not launch browser for Discord OAuth: {ex.Message}");
-                return (false, authUrl, "Could not open browser: " + ex.Message);
+                return (false, authUrl, _pendingRedirectUri, "Could not open browser: " + ex.Message);
             }
-            return (true, authUrl, "");
+            return (true, authUrl, _pendingRedirectUri, "");
         }
     }
 
@@ -287,7 +297,7 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
             {
                 var sCode = AllocUtf8(code.Trim(), allocs);
                 var sVer = AllocUtf8(_pendingVerifier, allocs);
-                var sRedir = AllocUtf8(OAuthRedirectUri, allocs);
+                var sRedir = AllocUtf8(string.IsNullOrWhiteSpace(_pendingRedirectUri) ? OAuthRedirectUri : _pendingRedirectUri, allocs);
                 Discord_Client_GetToken(ref _client, _appId, sCode, sVer, sRedir, _tokenCb, IntPtr.Zero, IntPtr.Zero);
                 _pendingVerifier = "";
                 _pendingState = "";
@@ -738,7 +748,9 @@ public sealed class DiscordSocialAndroidRpc : IDisposable
                 connected = _connected || _cloudReady,
                 cloudSignedIn = _cloudSignedIn,
                 cloudReady = _cloudReady,
-                redirectUri = OAuthRedirectUri,
+                redirectUri = _redirectUri,
+                defaultRedirectUri = OAuthRedirectUri,
+                deepLinkRedirectUri = $"discord-{_appId}://authorize/callback",
                 sdkLoaded = _sdkLoaded,
                 clientId = _appId.ToString(),
                 status = _status,
