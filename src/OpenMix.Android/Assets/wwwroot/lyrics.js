@@ -73,19 +73,32 @@
     document.head.appendChild(s);
   }
 
-  function hasVocal(card) {
+  function hasVocal(card, pad) {
     if (!card) return false;
-    if (Array.isArray(card.instruments) && card.instruments.some(x => String(x).toLowerCase() === 'vocal')) return true;
-    return card.type === 'Lead' || card.type === 'Wild';
+    const insts = Array.isArray(card.instruments) ? card.instruments.map(x => String(x).toLowerCase()) : [];
+    const hasVoc = insts.includes('vocal');
+    const hasSamp = insts.includes('sampler');
+    // A Wild card only plays its Lead vocal stem on Slot 1 (pad 0)!
+    if (card.type === 'Wild') return pad === 0 && (hasVoc || hasSamp);
+    // Custom cards without instrument tags on Lead slot still try lyrics
+    if (!insts.length && card.type === 'Lead') return true;
+    return hasVoc || hasSamp;
   }
 
   function pickVocalSlot(st) {
     if (!st || !st.pads) return null;
-    const playing = st.pads.map((p, i) => ({ pad: i, card: p && p.top })).filter(x => x.card);
+    const vols = (st.mix && st.mix.volumes) || [];
+    const playing = st.pads
+      .map((p, i) => ({ pad: i, card: p && p.top }))
+      .filter(x => x.card && (vols[x.pad] == null || vols[x.pad] >= 0.04));
     if (!playing.length) return null;
-    return playing.find(x => x.card.type === 'Lead' && hasVocal(x.card))
-      || playing.find(x => x.card.type === 'Wild' && hasVocal(x.card))
-      || playing.find(x => hasVocal(x.card))
+    // 1. Prioritize true Vocal Lead or Slot-1 Wild card
+    const trueVocal = x => Array.isArray(x.card.instruments) && x.card.instruments.some(i => String(i).toLowerCase() === 'vocal');
+    return playing.find(x => x.card.type === 'Lead' && trueVocal(x))
+      || playing.find(x => x.card.type === 'Wild' && x.pad === 0 && trueVocal(x))
+      || playing.find(x => x.card.type === 'Lead' && hasVocal(x.card, x.pad))
+      || playing.find(x => x.card.type === 'Wild' && x.pad === 0 && hasVocal(x.card, x.pad))
+      || playing.find(x => hasVocal(x.card, x.pad))
       || null;
   }
 
@@ -100,10 +113,10 @@
     try {
       const url = `/api/lyrics?cid=${encodeURIComponent(card.cid || '')}&artist=${encodeURIComponent(card.artist || '')}&title=${encodeURIComponent(card.name || '')}`;
       const d = await fetch(url).then(r => r.json());
-      cache.set(key, d);
+      if (d && (d.ok || d.beatSynced)) cache.set(key, d);
       if (activeCid === card.cid) applyLyrics(d, card);
     } catch {
-      cache.set(key, { ok: false, lines: [] });
+      if (activeCid === card.cid) applyLyrics({ ok: false, lines: [] }, card);
     } finally {
       if (loadingKey === key) loadingKey = '';
     }

@@ -1054,9 +1054,11 @@
     if (fiClose && isVisible(fiClose)) { fiClose.click(); rumblePulse(0.16, 26, 0.24); return; }
     // 2. Close any active modal/overlay/drawer/studio/printer
     if (window.__omBack && window.__omBack()) { rumblePulse(0.16, 26, 0.24); return; }
-    // 3. Step back to the previous menu (Settings/Modes/Cards/Collection/Mixes/Main -> Freestyle)
+    // 3. Step back to the previous menu (Deck Builder, Add to Collection, Settings, Modes, Cards, Collection, Mixes, Main -> Freestyle)
     const backBtn = document.querySelector(
       '#cs-close, #rm-close, #dk-close, #dc-close, ' +
+      '[data-a="db-back"], [data-a="cl-back"], ' +
+      '.mn-top-ic[src="/ui/sys_back"], ' +
       '.mn-top-ic[data-a="mn-go"], .mn-top-ic[data-a="mn-close"], ' +
       '.o-topbar .l [data-a="mn-go"], .o-topbar .l [data-a="menu"], ' +
       '[data-a="back"], [data-a="resume"]'

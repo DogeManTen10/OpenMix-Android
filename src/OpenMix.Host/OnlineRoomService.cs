@@ -17,7 +17,8 @@ internal sealed class OnlineRoomService : IDisposable
     private string _error = "";
     private bool _starting;
 
-    private static readonly Regex UrlRx = new(@"https://[a-z0-9][a-z0-9\-\.]+\.(?:trycloudflare\.com|lhr\.life|serveo\.net|localhost\.run)\b",
+    // Match ONLY real public tunnel endpoints — never banner links like https://admin.localhost.run!
+    private static readonly Regex UrlRx = new(@"https://(?!admin\.|docs\.|www\.)[a-z0-9][a-z0-9\-\.]+\.(?:trycloudflare\.com|lhr\.life|serveo\.net|serveousercontent\.com)\b",
         RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public object Status()
