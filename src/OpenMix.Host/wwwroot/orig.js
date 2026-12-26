@@ -2049,11 +2049,11 @@
     .col-grp { flex: none; display: flex; flex-direction: column; min-width: max-content; }
     .col-grp-h { width: 100%; height: 40px; margin-bottom: 18px; }
     .col-grp-h span { display: inline-block; position: sticky; left: 72px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #c4c4d4; white-space: nowrap; line-height: 38px; }
-    .col-tiles { display: flex; gap: 42px; }
-    .col-tile { position: relative; width: 416px; cursor: pointer; text-align: center; }
-    .col-tile .card { position: relative; width: 416px; height: 416px; }
-    .col-tile .card::before { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%); box-shadow: inset 0 0 0 6px rgba(255,255,255,0.22); }
-    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 356px; height: 356px; margin: -178px 0 0 -178px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .col-tiles { display: flex; gap: 44px; }
+    .col-tile { position: relative; width: 340px; cursor: pointer; text-align: center; }
+    .col-tile .card { position: relative; width: 340px; height: 500px; }
+    .col-tile .card::before { content: ""; position: absolute; inset: 0; border-radius: 6px; background: linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%); box-shadow: inset 0 0 0 4px rgba(255,255,255,0.28); }
+    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 300px; height: 300px; margin: -150px 0 0 -150px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
     .col-tile .nm { margin-top: 16px; font-size: 30px; font-weight: 800; letter-spacing: .12em; color: #fff; }
     .col-tile .ct { font-size: 22px; letter-spacing: .1em; color: #9a9aac; margin-top: 2px; }
     .col-tile:active { transform: scale(.97); }
@@ -4744,9 +4744,9 @@
       #dk-layer .dk-hd{display:flex;align-items:center;gap:14px;padding:10px 20px;background:#09090df5;border-bottom:1px solid #ffffff1a;flex:none;min-height:58px;box-sizing:border-box}
       #dk-layer .dk-back{display:grid;place-items:center;width:54px;height:44px;margin-left:-8px;cursor:pointer;flex:none}
       #dk-layer .dk-back img{height:28px;display:block}
-      #dk-layer .dk-badge{position:relative;width:50px;height:50px;flex:none;display:grid;place-items:center}
-      #dk-layer .dk-badge::before{content:"";position:absolute;inset:0;border-radius:10px;background:${DK_WILD_GRAD}}
-      #dk-layer .dk-badge i{position:relative;z-index:1;width:40px;height:40px;background:#09090d;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+      #dk-layer .dk-badge{position:relative;width:44px;height:60px;flex:none;display:grid;place-items:center}
+      #dk-layer .dk-badge::before{content:"";position:absolute;inset:0;border-radius:4px;background:${DK_WILD_GRAD};box-shadow:inset 0 0 0 2px rgba(255,255,255,0.28)}
+      #dk-layer .dk-badge i{position:relative;z-index:1;width:36px;height:36px;background:#09090d;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
       #dk-layer .dk-ttl{flex:1;min-width:0}
       #dk-layer .dk-ttl b{display:block;font-size:20px;font-weight:800;letter-spacing:.14em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dk-layer .dk-ttl span{font-size:12px;letter-spacing:.12em;color:#9a9aae}
