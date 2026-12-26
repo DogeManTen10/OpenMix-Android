@@ -241,14 +241,14 @@ ART_STYLES = [
 
 STYLE_BY_ID = {s["id"]: s for s in ART_STYLES}
 
-# DropMix official card color palettes (strictly harmonized without looking AI-neon)
+# DropMix official card color palettes (concise so CLIP never truncates!)
 CARD_PALETTES = {
-    "Lead": "dominant canary yellow and warm marigold gold palette with crisp jet-black ink and off-white cream accents",
-    "Loop": "dominant hot crimson magenta and ruby coral palette with deep charcoal black ink and warm cream highlights",
-    "Beat": "dominant electric cyan cerulean and deep cobalt blue palette with crisp ink black and chalk white accents",
-    "Bass": "dominant vivid emerald green and chartreuse lime palette with deep forest ink and cream paper accents",
-    "Wild": "vibrant four-color screenprint palette combining canary yellow, hot magenta, electric cyan, and emerald green with bold black ink",
-    "Fx": "stark monochrome jet-black ink and cool silver-white palette with dramatic high contrast",
+    "Lead": "vivid canary yellow, warm gold, jet black ink, cream accents",
+    "Loop": "hot magenta crimson, coral red, charcoal black ink, cream accents",
+    "Beat": "electric cyan, cobalt blue, ink black, crisp white accents",
+    "Bass": "vivid emerald green, bright lime, deep forest ink, cream accents",
+    "Wild": "vibrant 4-color palette of yellow, hot magenta, cyan, emerald green, black ink",
+    "Fx": "stark monochrome black ink, cool silver, crisp white high contrast",
 }
 
 # Concrete lyric/title keyword -> rich visual imagery (avoids generic AI cliches!)
@@ -629,10 +629,14 @@ def apply_cardstock_finish(img, style_obj, seed):
     """Subtle physical DropMix printed-cardstock finish so images look printed, not glossy AI."""
     if style_obj.get("pixelize"):
         # Authentic crisp nearest-neighbor 16-bit pixel quantization!
+        img = img.crop((24, 24, img.width - 24, img.height - 24))
         small = img.resize((120, 120), Image.Resampling.BILINEAR).quantize(colors=20, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.FLOYDSTEINBERG).convert("RGB")
         img = small.resize((720, 720), Image.Resampling.NEAREST)
         return img
 
+    # Native 768->720 edge trim eliminates any residual print margin so every card is 100% full-bleed!
+    if img.width >= 768 and img.height >= 768:
+        img = img.crop((24, 24, img.width - 24, img.height - 24))
     img = img.resize((720, 720), Image.Resampling.LANCZOS)
     # Slight matte contrast punch (like offset-printed trading cards)
     img = ImageEnhance.Contrast(img).enhance(1.06)
@@ -691,33 +695,28 @@ def generate_card_art(req):
     chosen_id = style_id if (style_id in STYLE_BY_ID and style_id != "auto") else pick_auto_style(audio_info, seed)
     style_obj = STYLE_BY_ID.get(chosen_id, STYLE_BY_ID["risograph"])
 
-    # 3) Compose bespoke non-AI editorial DropMix card brief
+    # 3) Compose concise (<68 CLIP tokens!) bespoke non-AI editorial DropMix card brief
     subject = build_subject_from_song(song_name, artist, instrument, audio_info, user_hint, seed)
     palette = CARD_PALETTES[card_type]
 
     mood_adj = ""
     if audio_info:
         if audio_info["mode"] == "Minor" and audio_info["energy"] > 0.5:
-            mood_adj = "intense kinetic energy, dramatic bold contrast"
+            mood_adj = "intense bold contrast"
         elif audio_info["mode"] == "Major" and audio_info["energy"] > 0.45:
-            mood_adj = "playful upbeat rhythm, lively graphic energy"
+            mood_adj = "playful upbeat energy"
         elif audio_info["energy"] < 0.35:
-            mood_adj = "dreamy nocturnal atmosphere, calm minimalist negative space"
+            mood_adj = "dreamy nocturnal calm"
         else:
-            mood_adj = "punchy rhythmic groove, confident editorial framing"
+            mood_adj = "punchy rhythmic groove"
 
-    prompt = (
-        f"Square borderless editorial music artwork of {subject}, "
-        f"{style_obj['prompt']}, "
-        f"{palette}, "
-        f"{mood_adj + ', ' if mood_adj else ''}"
-        f"clean strong iconic silhouette, full bleed square composition, no text, no letters, no border"
-    )
+    # Keep under 75 CLIP tokens so color palette + style + full-bleed are NEVER truncated!
+    short_style = ", ".join([p.strip() for p in style_obj["prompt"].split(",")[:4]])
+    prompt = f"Full-bleed borderless art of {subject}, {short_style}, {palette}{(', ' + mood_adj) if mood_adj else ''}"
+    prompt_2 = f"Edge-to-edge square indie album cover illustration, {palette}, {short_style}, iconic silhouette, no frame, no border, no text"
     neg_prompt = (
-        f"text, words, letters, typography, watermark, signature, logo, frame, border, trading card layout, "
-        f"3d render, cgi, octane render, unreal engine, plastic skin, glossy sheen, generic ai art, "
-        f"airbrushed smoothness, cyberpunk neon rim light, bokeh, lens flare, blurry, deformed, ugly, "
-        f"{style_obj.get('neg', '')}"
+        f"frame, border, white margin, outline border, polaroid, card edge, text, letters, words, watermark, signature, "
+        f"3d render, cgi, plastic, glossy, smooth airbrush, generic ai art, photorealistic, blurry, {style_obj.get('neg', '')}"
     )
 
     with GEN_LOCK:
@@ -727,6 +726,7 @@ def generate_card_art(req):
         t0 = time.time()
         out = pipe(
             prompt=prompt,
+            prompt_2=prompt_2,
             negative_prompt=neg_prompt,
             num_inference_steps=24,
             guidance_scale=7.6,
