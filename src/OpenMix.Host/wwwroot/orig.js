@@ -2183,7 +2183,7 @@
     .mx-pop span:first-child { background: #fff; color: #000; }
   </style>`);
   window.__menu = null;
-  let decksCache = null, decksAt = 0, mixesCache = null, mixesAt = 0;
+  let decksCache = null, decksAt = 0, mixesCache = null, mixesAt = 0, mixesSyncing = false, mixesAutoSyncAt = 0;
   // slide a row left to show its DELETE button (SnapshotListElement); a short tap still opens the mix
   function bindMixRows(root) {
     root.querySelectorAll('.mx-row').forEach(row => {
@@ -3076,14 +3076,30 @@
       // Menu_SnapshotBrowser: newest first; 5 thumbnails at their slots (empty = the slot's neon outline), name,
       // long date + time (none for the shipped mixes); tap to play, slide left for DELETE (no confirm)
       if (!mixesCache || Date.now() - mixesAt > 5000) { mixesAt = Date.now(); fetch('/api/mixes').then(r => r.json()).then(d => { mixesCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
-      html += topbar('MIXES', backBtn('main'), '');
+      if (!mixesSyncing && Date.now() - mixesAutoSyncAt > 15000) {
+        mixesAutoSyncAt = Date.now();
+        post('/api/mixes/sync', {}).then(async r => {
+          if (!r.ok) return;
+          const j = await r.json().catch(() => ({}));
+          if (j.pulled > 0) {
+            mixesCache = await fetch('/api/mixes').then(x => x.json()).catch(() => mixesCache);
+            mixesAt = Date.now();
+            window.OrigUI.render(lastState);
+            showToast(`SYNCED +${j.pulled} MIX${j.pulled === 1 ? '' : 'ES'} FROM ${(j.peerName || 'PEER').toUpperCase()}`);
+          }
+        }).catch(() => {});
+      }
+      html += topbar('MIXES', backBtn('main'), `<span class="bd-pill${mixesSyncing ? ' busy' : ''}" data-a="mx-sync" style="margin-right:8px">${mixesSyncing ? '⏳ SYNCING…' : '🔄 SYNC MIXES'}</span>`);
       const list = mixesCache || [];
       const fmtDate = t => { const d = new Date(t); return `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<br>${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
-      html += `<div class="mx-list">${mixesCache && !list.length ? '<div class="mx-none">NO SAVED MIXES</div>' : ''}${list.map(x => `<div class="mx-row" data-id="${x.id}">
+      html += `<div class="mx-list">${mixesCache && !list.length ? '<div class="mx-none">NO SAVED MIXES</div>' : ''}${list.map(x => {
+        const hasCustom = (x.slots || []).some(c => c && c.custom);
+        return `<div class="mx-row" data-id="${x.id}">
           <div class="mx-slide" data-a="mn-mix" data-id="${x.id}">
-            <div class="mx-th">${x.slots.map((c, k) => c ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]}"></i>`).join('')}</div>
-            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}</span>`}</div></div>
-          ${x.isDefault ? '' : `<div class="mx-del" data-a="mx-del" data-id="${x.id}">DELETE</div>`}</div>`).join('')}</div>`;
+            <div class="mx-th">${x.slots.map((c, k) => !c ? `<i style="--c:${GLOW[k][0]}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]};background:${GLOW[k][0]}33;display:grid;place-items:center;font-size:32px;font-weight:900;color:#fff;font-style:normal">✦</i>`).join('')}</div>
+            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}</span>`}</div></div>
+          ${x.isDefault ? '' : `<div class="mx-del" data-a="mx-del" data-id="${x.id}">DELETE</div>`}</div>`;
+      }).join('')}</div>`;
     } else if (scr === 'guide') {
       html += guideHtml();
     } else if (scr === 'badges') {
@@ -4272,6 +4288,27 @@
         const sl = e.target.closest('.mx-slide'); if (sl._swallow) return;
         const row = sl.closest('.mx-row'); if (row.classList.contains('open')) { row.classList.remove('open'); return; }
         post('/api/mixes/play', { id: sl.dataset.id }).then(r => { if (r.ok) { window.__menu = null; stage.innerHTML = ''; stage._mode = null; pendingCam = 'down'; } });
+      }
+      else if (a === 'mx-sync') {
+        if (mixesSyncing) return;
+        mixesSyncing = true; mixesAutoSyncAt = Date.now(); window.OrigUI.render(lastState);
+        post('/api/mixes/sync', {}).then(async r => {
+          const j = await r.json().catch(() => ({}));
+          mixesSyncing = false;
+          if (r.ok) {
+            mixesCache = await fetch('/api/mixes').then(x => x.json()).catch(() => null);
+            mixesAt = Date.now();
+            window.OrigUI.render(lastState);
+            const peer = (j.peerName || 'PEER').toUpperCase();
+            if (j.pulled > 0 || j.pushed > 0)
+              showToast(`SYNCED WITH ${peer}: +${j.pulled} IN · +${j.pushed} OUT`);
+            else
+              showToast(`MIXES UP TO DATE WITH ${peer} ✓`);
+          } else {
+            window.OrigUI.render(lastState);
+            showToast(j.error || 'No other OpenMix app found on Wi-Fi');
+          }
+        }).catch(() => { mixesSyncing = false; window.OrigUI.render(lastState); showToast('Mix sync failed'); });
       }
       else if (a === 'mx-del') post('/api/mixes/delete', { id: e.target.dataset.id }).then(() => { mixesCache = null; mixesAt = 0; window.OrigUI.render(lastState); });
       else if (a === 'mx-back') { mxConfirm = false; window.__menu = 'mixes'; mixesCache = null; post('/api/mode', { mode: 'freestyle' }); window.OrigUI.render(lastState); triggerCam('up'); }

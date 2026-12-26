@@ -46,9 +46,9 @@ public static class MixExport
         return dir;
     }
 
-    public static (string wav, string xml) Export(Snapshot m, CardDatabase db, string audioDir)
+    public static (string wav, string xml) Export(Snapshot m, CardDatabase db, string audioDir, string? customAudioDir = null)
     {
-        var entries = m.Slots.Select(sl => (sl, card: db.ResolveCid(sl.CardId))).Where(x => x.card != null).ToList();
+        var entries = m.Slots.Select(sl => (sl, card: MixUtil.ResolveSlotCard(sl, db, customAudioDir))).Where(x => x.card != null).ToList();
         if (entries.Count == 0) throw new InvalidOperationException("None of this mix's cards are known.");
 
         var mix = new MixEngine(Rate);

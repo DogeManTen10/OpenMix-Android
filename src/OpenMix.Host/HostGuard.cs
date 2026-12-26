@@ -14,7 +14,8 @@ static class HostGuard
     static readonly string[] PhoneRoutes =
         { "/api/join", "/api/play", "/api/draw", "/api/clear", "/api/undo", "/api/team", "/api/action", "/api/button", "/api/leave",
           "/api/wear", "/api/digital", "/api/studio", "/api/record", "/api/discord/relay",
-          "/api/remaps/export", "/api/remaps/import", "/api/remaps/asset", "/api/gamepad" };
+          "/api/remaps/export", "/api/remaps/import", "/api/remaps/asset",
+          "/api/mixes/export-sync", "/api/mixes/import-sync", "/api/gamepad" };
 
     public static string WindowUrl(string url) => url + "#t=" + Token;
 

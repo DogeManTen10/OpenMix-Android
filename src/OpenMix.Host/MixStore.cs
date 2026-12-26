@@ -86,6 +86,52 @@ public sealed class MixStore
     }
 
     public int UserCount { get { lock (_lock) return _user.Count; } }
+
+    public Snapshot[] UserSnapshots()
+    {
+        lock (_lock) return _user.Select(MixUtil.CloneSnapshot).ToArray();
+    }
+
+    public bool IsDuplicate(Snapshot snap)
+    {
+        lock (_lock) return _user.Any(e => MixUtil.SameSnapshot(e, snap));
+    }
+
+    public int MergeMany(IEnumerable<Snapshot> incoming)
+    {
+        if (incoming == null) return 0;
+        int added = 0;
+        bool dirty = false;
+        lock (_lock)
+        {
+            foreach (var raw in incoming)
+            {
+                if (raw == null || raw.Slots == null || raw.Slots.Count == 0) continue;
+                var existing = _user.FirstOrDefault(e => MixUtil.SameSnapshot(e, raw));
+                if (existing != null)
+                {
+                    if (IsGenericName(existing.Name) && !string.IsNullOrWhiteSpace(raw.Name) && !IsGenericName(raw.Name))
+                    {
+                        existing.Name = raw.Name.Trim();
+                        dirty = true;
+                    }
+                    continue;
+                }
+                _user.Add(MixUtil.CloneSnapshot(raw));
+                added++;
+                dirty = true;
+            }
+            if (dirty) WriteUser();
+        }
+        return added;
+    }
+
+    static bool IsGenericName(string? n) =>
+        string.IsNullOrWhiteSpace(n)
+        || n.Equals("My Freestyle", StringComparison.OrdinalIgnoreCase)
+        || n.Equals("My Party", StringComparison.OrdinalIgnoreCase)
+        || n.Equals("My Clash", StringComparison.OrdinalIgnoreCase)
+        || n.Equals("My Puzzle", StringComparison.OrdinalIgnoreCase);
 }
 
 [XmlRoot("SnapshotContainer")]
@@ -113,6 +159,46 @@ public sealed class SnapshotSlot
     [XmlElement("mLevel1")] public float Level1 { get; set; }
     [XmlElement("mVersion")] public int Version { get; set; }
     [XmlElement("mMixLinkState", IsNullable = true)] public string? MixLinkState { get; set; }
+
+    // Optional custom-card metadata (remapped physical cards & Custom Song-to-Card Studio cards)
+    [XmlElement("mCustomName")] public string? CustomName { get; set; }
+    [XmlElement("mCustomArtist")] public string? CustomArtist { get; set; }
+    [XmlElement("mCustomImage")] public string? CustomImage { get; set; }
+    [XmlElement("mCustomType")] public string? CustomType { get; set; }
+    [XmlElement("mCustomBpm")] public float CustomBpm { get; set; }
+    public bool ShouldSerializeCustomBpm() => CustomBpm > 0;
+    [XmlElement("mCustomKey")] public string? CustomKey { get; set; }
+    [XmlElement("mCustomMode")] public string? CustomMode { get; set; }
+    [XmlElement("mCustomPower")] public int CustomPower { get; set; }
+    public bool ShouldSerializeCustomPower() => CustomPower > 0;
+    [XmlElement("mCustomNumBars")] public int CustomNumBars { get; set; }
+    public bool ShouldSerializeCustomNumBars() => CustomNumBars > 0;
+    [XmlElement("mCustomAudioFile")] public string? CustomAudioFile { get; set; }
+    [XmlElement("mCustomAudioId")] public string? CustomAudioId { get; set; }
+    [XmlElement("mCustomWildLead")] public string? CustomWildLead { get; set; }
+    [XmlElement("mCustomWildLoop")] public string? CustomWildLoop { get; set; }
+    [XmlElement("mCustomWildBeat")] public string? CustomWildBeat { get; set; }
+    [XmlElement("mCustomWildBass")] public string? CustomWildBass { get; set; }
+    [XmlElement("mCustomTransition")] public string? CustomTransition { get; set; }
+
+    [XmlIgnore]
+    public bool HasCustomData =>
+        !string.IsNullOrWhiteSpace(CustomName)
+        || !string.IsNullOrWhiteSpace(CustomArtist)
+        || !string.IsNullOrWhiteSpace(CustomImage)
+        || !string.IsNullOrWhiteSpace(CustomType)
+        || CustomBpm > 0
+        || !string.IsNullOrWhiteSpace(CustomKey)
+        || !string.IsNullOrWhiteSpace(CustomMode)
+        || CustomPower > 0
+        || CustomNumBars > 0
+        || !string.IsNullOrWhiteSpace(CustomAudioFile)
+        || !string.IsNullOrWhiteSpace(CustomAudioId)
+        || !string.IsNullOrWhiteSpace(CustomWildLead)
+        || !string.IsNullOrWhiteSpace(CustomWildLoop)
+        || !string.IsNullOrWhiteSpace(CustomWildBeat)
+        || !string.IsNullOrWhiteSpace(CustomWildBass)
+        || !string.IsNullOrWhiteSpace(CustomTransition);
 }
 
 public static class MixUtil
@@ -135,5 +221,272 @@ public static class MixUtil
         string k = Enum.TryParse<OpenMix.Cards.MusicKey>(m.Key, true, out var kk) && kk != OpenMix.Cards.MusicKey.None
             ? MixDirector.KeyName((int)kk) : m.Key;
         return $"{k} {(m.Mode == "Minor" ? "MINOR" : "MAJOR")}";
+    }
+
+    static bool IsAudioFilePath(string? audioId) =>
+        !string.IsNullOrWhiteSpace(audioId) && (
+            audioId.Contains('/') || audioId.Contains('\\')
+            || audioId.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+            || audioId.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase)
+            || audioId.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase)
+            || audioId.EndsWith(".flac", StringComparison.OrdinalIgnoreCase));
+
+    static string? SafeFile(string? p) =>
+        string.IsNullOrWhiteSpace(p) ? null : Path.GetFileName(p.Trim());
+
+    /// <summary>Build a SnapshotSlot from a live board card, capturing full custom card metadata when the card is
+    /// a Custom Studio card or a remapped physical card so it saves, plays back, exports, and syncs across PC &amp; Mobile.</summary>
+    public static SnapshotSlot BuildSlot(OpenMix.Cards.Card card, int slot, float level, OpenMix.Cards.CardDatabase db)
+    {
+        var sl = new SnapshotSlot { CardId = card.Cid, Slot = slot, Level = level, Level1 = level, Version = 1 };
+        var baseCard = db.ResolveCid(card.Cid);
+        bool isStudioCustom = card.Cid.StartsWith("custom_", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(card.Icon, "custom_studio", StringComparison.OrdinalIgnoreCase);
+        bool hasCustomParts = card.CustomParts is { Count: > 0 } || !string.IsNullOrWhiteSpace(card.CustomTransitionPath);
+        bool hasCustomAudioPath = IsAudioFilePath(card.AudioId);
+        bool differsFromBase = baseCard == null
+            || !string.Equals(card.Name, baseCard.Name, StringComparison.Ordinal)
+            || !string.Equals(card.Artist, baseCard.Artist, StringComparison.Ordinal)
+            || !string.Equals(card.ImageName, baseCard.ImageName, StringComparison.Ordinal)
+            || card.Type != baseCard.Type
+            || Math.Abs(card.Tempo - baseCard.Tempo) > 0.05f
+            || card.Key != baseCard.Key
+            || card.Mode != baseCard.Mode
+            || card.Power != baseCard.Power
+            || !string.Equals(card.AudioId, baseCard.AudioId, StringComparison.Ordinal);
+
+        if (!isStudioCustom && !hasCustomParts && !hasCustomAudioPath && !differsFromBase)
+            return sl;
+
+        sl.CustomName = card.Name;
+        sl.CustomArtist = card.Artist;
+        sl.CustomImage = SafeFile(card.ImageName);
+        sl.CustomType = card.Type.ToString();
+        if (card.Tempo is >= 40f and <= 240f) sl.CustomBpm = card.Tempo;
+        sl.CustomKey = card.Key.ToString();
+        sl.CustomMode = card.Mode.ToString();
+        if (card.Power is >= 1 and <= 3) sl.CustomPower = card.Power;
+        if (card.NumBars > 0) sl.CustomNumBars = card.NumBars;
+
+        if (card.CustomParts is { Count: > 0 } cp)
+        {
+            if (cp.TryGetValue("lead", out var l)) sl.CustomWildLead = SafeFile(l);
+            if (cp.TryGetValue("loop", out var lp)) sl.CustomWildLoop = SafeFile(lp);
+            if (cp.TryGetValue("beat", out var bt)) sl.CustomWildBeat = SafeFile(bt);
+            if (cp.TryGetValue("bass", out var bs)) sl.CustomWildBass = SafeFile(bs);
+        }
+        if (!string.IsNullOrWhiteSpace(card.CustomTransitionPath))
+            sl.CustomTransition = SafeFile(card.CustomTransitionPath);
+
+        if (hasCustomAudioPath)
+            sl.CustomAudioFile = SafeFile(card.AudioId);
+        else if (!hasCustomParts && !string.IsNullOrWhiteSpace(card.AudioId)
+            && (baseCard == null || !string.Equals(card.AudioId, baseCard.AudioId, StringComparison.Ordinal)))
+            sl.CustomAudioId = card.AudioId;
+
+        return sl;
+    }
+
+    /// <summary>Resolve a saved SnapshotSlot back into a playable Card, reconstructing any custom remapped or
+    /// Custom Studio card data using the local custom_audio directory.</summary>
+    public static OpenMix.Cards.Card? ResolveSlotCard(SnapshotSlot sl, OpenMix.Cards.CardDatabase db, string? customAudioDir = null)
+    {
+        var baseCard = db.ResolveCid(sl.CardId);
+        if (!sl.HasCustomData) return baseCard;
+
+        var card = baseCard ?? new OpenMix.Cards.Card
+        {
+            Cid = string.IsNullOrWhiteSpace(sl.CardId) ? "custom_card" : sl.CardId,
+            Name = sl.CustomName ?? sl.CardId,
+            Artist = sl.CustomArtist ?? "Custom Artist",
+            Type = OpenMix.Cards.CardType.Loop,
+            Power = 2,
+            Tempo = 120f,
+            Key = OpenMix.Cards.MusicKey.C,
+            Mode = OpenMix.Cards.MusicMode.Minor,
+            NumBars = 8,
+            Icon = "custom_studio",
+            Genres = new[] { "CUSTOM" },
+        };
+
+        if (!string.IsNullOrWhiteSpace(sl.CustomName)) card = card with { Name = sl.CustomName };
+        if (!string.IsNullOrWhiteSpace(sl.CustomArtist)) card = card with { Artist = sl.CustomArtist };
+        if (!string.IsNullOrWhiteSpace(sl.CustomImage)) card = card with { ImageName = SafeFile(sl.CustomImage) ?? sl.CustomImage };
+        if (!string.IsNullOrWhiteSpace(sl.CustomType) && Enum.TryParse<OpenMix.Cards.CardType>(sl.CustomType, true, out var ct) && ct != OpenMix.Cards.CardType.Invalid)
+            card = card with { Type = ct };
+        if (sl.CustomBpm is >= 40f and <= 240f) card = card with { Tempo = sl.CustomBpm };
+        if (!string.IsNullOrWhiteSpace(sl.CustomKey) && Enum.TryParse<OpenMix.Cards.MusicKey>(sl.CustomKey, true, out var mk))
+            card = card with { Key = mk };
+        if (!string.IsNullOrWhiteSpace(sl.CustomMode) && Enum.TryParse<OpenMix.Cards.MusicMode>(sl.CustomMode, true, out var mm))
+            card = card with { Mode = mm };
+        if (sl.CustomPower is >= 1 and <= 3) card = card with { Power = sl.CustomPower };
+        if (sl.CustomNumBars > 0) card = card with { NumBars = sl.CustomNumBars };
+
+        var wildParts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        void AddWild(string part, string? file)
+        {
+            if (string.IsNullOrWhiteSpace(file) || string.IsNullOrWhiteSpace(customAudioDir)) return;
+            var p = Path.Combine(customAudioDir, Path.GetFileName(file));
+            if (File.Exists(p)) wildParts[part] = p;
+        }
+        AddWild("lead", sl.CustomWildLead);
+        AddWild("loop", sl.CustomWildLoop);
+        AddWild("beat", sl.CustomWildBeat);
+        AddWild("bass", sl.CustomWildBass);
+
+        if (wildParts.Count > 0)
+        {
+            string? trPath = null;
+            if (!string.IsNullOrWhiteSpace(sl.CustomTransition) && !string.IsNullOrWhiteSpace(customAudioDir))
+            {
+                var cand = Path.Combine(customAudioDir, Path.GetFileName(sl.CustomTransition));
+                if (File.Exists(cand)) trPath = cand;
+            }
+            card = card with
+            {
+                Type = OpenMix.Cards.CardType.Wild,
+                AudioId = "",
+                CustomParts = wildParts,
+                CustomTransitionPath = trPath,
+                NumBars = 0,
+                KeyShifts = Array.Empty<int?>(),
+                Transition = "",
+                WildBeatHasKey = false,
+            };
+        }
+        else if (!string.IsNullOrWhiteSpace(sl.CustomAudioFile) && !string.IsNullOrWhiteSpace(customAudioDir))
+        {
+            var p = Path.Combine(customAudioDir, Path.GetFileName(sl.CustomAudioFile));
+            if (File.Exists(p))
+            {
+                card = card with
+                {
+                    AudioId = p,
+                    KeyShifts = Array.Empty<int?>(),
+                    Transition = "",
+                };
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(sl.CustomAudioId))
+        {
+            var audioBase = db.Cards.FirstOrDefault(c => string.Equals(c.AudioId, sl.CustomAudioId, StringComparison.OrdinalIgnoreCase));
+            card = audioBase != null
+                ? card with
+                {
+                    AudioId = audioBase.AudioId,
+                    SourceCid = audioBase.SourceCid,
+                    NumBars = sl.CustomNumBars > 0 ? sl.CustomNumBars : audioBase.NumBars,
+                    KeyShifts = audioBase.KeyShifts,
+                    Transition = audioBase.Transition,
+                    WildBeatHasKey = audioBase.WildBeatHasKey,
+                    MusicEffect = audioBase.MusicEffect,
+                }
+                : card with { AudioId = sl.CustomAudioId };
+        }
+
+        return card;
+    }
+
+    public static Snapshot CloneSnapshot(Snapshot s) => new()
+    {
+        Time = s.Time,
+        Name = s.Name ?? "",
+        Key = s.Key ?? "C",
+        Mode = s.Mode ?? "Major",
+        Tempo = s.Tempo,
+        Source = s.Source ?? "kLocal",
+        Slots = (s.Slots ?? new()).Select(sl => new SnapshotSlot
+        {
+            CardId = sl.CardId ?? "",
+            Slot = sl.Slot,
+            Level = sl.Level,
+            Level1 = sl.Level1,
+            Version = sl.Version,
+            MixLinkState = sl.MixLinkState,
+            CustomName = sl.CustomName,
+            CustomArtist = sl.CustomArtist,
+            CustomImage = sl.CustomImage,
+            CustomType = sl.CustomType,
+            CustomBpm = sl.CustomBpm,
+            CustomKey = sl.CustomKey,
+            CustomMode = sl.CustomMode,
+            CustomPower = sl.CustomPower,
+            CustomNumBars = sl.CustomNumBars,
+            CustomAudioFile = sl.CustomAudioFile,
+            CustomAudioId = sl.CustomAudioId,
+            CustomWildLead = sl.CustomWildLead,
+            CustomWildLoop = sl.CustomWildLoop,
+            CustomWildBeat = sl.CustomWildBeat,
+            CustomWildBass = sl.CustomWildBass,
+            CustomTransition = sl.CustomTransition,
+        }).ToList(),
+    };
+
+    static bool Eq(string? a, string? b) => string.Equals(a ?? "", b ?? "", StringComparison.OrdinalIgnoreCase);
+
+    public static bool SameSnapshot(Snapshot a, Snapshot b)
+    {
+        if (!Eq(a.Key, b.Key) || !Eq(a.Mode, b.Mode) || Math.Abs(Math.Round(a.Tempo) - Math.Round(b.Tempo)) > 0.5)
+            return false;
+        var sa = a.Slots ?? new();
+        var sb = b.Slots ?? new();
+        if (sa.Count != sb.Count) return false;
+        return sa.All(x => sb.Any(y =>
+            y.Slot == x.Slot
+            && Eq(y.CardId, x.CardId)
+            && Math.Abs(y.Level - x.Level) < 0.005f
+            && Math.Abs(y.Level1 - x.Level1) < 0.005f
+            && Eq(y.CustomName, x.CustomName)
+            && Eq(y.CustomArtist, x.CustomArtist)
+            && Eq(y.CustomImage, x.CustomImage)
+            && Eq(y.CustomType, x.CustomType)
+            && Eq(y.CustomAudioFile, x.CustomAudioFile)
+            && Eq(y.CustomAudioId, x.CustomAudioId)
+            && Eq(y.CustomWildLead, x.CustomWildLead)
+            && Eq(y.CustomWildLoop, x.CustomWildLoop)
+            && Eq(y.CustomWildBeat, x.CustomWildBeat)
+            && Eq(y.CustomWildBass, x.CustomWildBass)
+            && Eq(y.CustomTransition, x.CustomTransition)));
+    }
+
+    public static string[] ReferencedCustomArt(IEnumerable<Snapshot> snaps, string customArtDir)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(customArtDir) || !Directory.Exists(customArtDir)) return Array.Empty<string>();
+        foreach (var s in snaps)
+        {
+            foreach (var sl in s.Slots ?? new())
+            {
+                var f = SafeFile(sl.CustomImage);
+                if (!string.IsNullOrWhiteSpace(f) && File.Exists(Path.Combine(customArtDir, f)))
+                    set.Add(f);
+            }
+        }
+        return set.ToArray();
+    }
+
+    public static string[] ReferencedCustomAudio(IEnumerable<Snapshot> snaps, string customAudioDir)
+    {
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(customAudioDir) || !Directory.Exists(customAudioDir)) return Array.Empty<string>();
+        void AddIfExists(string? raw)
+        {
+            var f = SafeFile(raw);
+            if (!string.IsNullOrWhiteSpace(f) && File.Exists(Path.Combine(customAudioDir, f)))
+                set.Add(f);
+        }
+        foreach (var s in snaps)
+        {
+            foreach (var sl in s.Slots ?? new())
+            {
+                AddIfExists(sl.CustomAudioFile);
+                AddIfExists(sl.CustomWildLead);
+                AddIfExists(sl.CustomWildLoop);
+                AddIfExists(sl.CustomWildBeat);
+                AddIfExists(sl.CustomWildBass);
+                AddIfExists(sl.CustomTransition);
+            }
+        }
+        return set.ToArray();
     }
 }

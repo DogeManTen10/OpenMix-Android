@@ -1291,12 +1291,210 @@ object MixSummary(string id, Snapshot m, bool isDefault) => new
     slots = Enumerable.Range(0, 5).Select(i =>
     {
         var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
-        var c = sl == null ? null : db.ResolveCid(sl.CardId);
-        return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist };
+        var c = sl == null ? null : MixUtil.ResolveSlotCard(sl, db, customAudioDir);
+        return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist, custom = sl!.HasCustomData };
     }).ToArray(),
 };
 
+var mixSyncGate = new SemaphoreSlim(1, 1);
+async Task<(bool Ok, string? PeerName, string? PeerUrl, int Pulled, int Pushed, int FilesDownloaded, int FilesUploaded, string? Error)> SyncMixesWithPeerAsync(string? explicitPeerUrl, int discoverMs = 2000)
+{
+    if (!await mixSyncGate.WaitAsync(0))
+        return (false, null, null, 0, 0, 0, 0, "Mix sync already in progress.");
+    try
+    {
+        string? peerUrl = explicitPeerUrl?.Trim();
+        string peerName = "OpenMix Mobile";
+        if (!string.IsNullOrWhiteSpace(peerUrl))
+        {
+            if (!peerUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !peerUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                peerUrl = "http://" + peerUrl;
+            if (peerUrl.IndexOf(':', 7) < 0) peerUrl += ":5050";
+            peerUrl = peerUrl.TrimEnd('/');
+        }
+        else
+        {
+            var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+            try
+            {
+                using var udp = new UdpClient { EnableBroadcast = true };
+                udp.Client.ReceiveTimeout = Math.Min(900, discoverMs);
+                var probe = System.Text.Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                foreach (var bcast in BroadcastEndpoints(5051))
+                    try { await udp.SendAsync(probe, probe.Length, bcast); } catch { }
+                var deadline = DateTime.UtcNow.AddMilliseconds(discoverMs);
+                while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(peerUrl))
+                {
+                    using var cts = new CancellationTokenSource(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                    try
+                    {
+                        var res = await udp.ReceiveAsync(cts.Token);
+                        var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                        string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                        int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5050;
+                        string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Mobile") : "OpenMix Mobile";
+                        if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                        peerUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                        peerName = hName;
+                    }
+                    catch { break; }
+                }
+            }
+            catch { }
+        }
+
+        if (string.IsNullOrWhiteSpace(peerUrl))
+            return (false, null, null, 0, 0, 0, 0, "No other OpenMix app found on Wi-Fi. Open OpenMix on your phone (same Wi-Fi) to sync mixes.");
+
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+        var jsonOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var remoteJson = await http.GetStringAsync(peerUrl + "/api/mixes/export-sync");
+        var remote = JsonSerializer.Deserialize<MixExportSyncPayload>(remoteJson, jsonOpts);
+        if (remote == null)
+            return (false, peerName, peerUrl, 0, 0, 0, 0, "Invalid mix sync response from " + peerUrl);
+        if (!string.IsNullOrWhiteSpace(remote.DeviceName)) peerName = remote.DeviceName;
+
+        int filesDownloaded = 0, filesUploaded = 0;
+        Directory.CreateDirectory(customArtDir);
+        Directory.CreateDirectory(customAudioDir);
+
+        // 1) Download missing custom art & audio referenced by peer's mixes
+        foreach (var f in remote.CustomArtFiles ?? Array.Empty<string>())
+        {
+            var safe = Path.GetFileName(f);
+            if (string.IsNullOrWhiteSpace(safe)) continue;
+            var localPath = Path.Combine(customArtDir, safe);
+            if (!File.Exists(localPath))
+            {
+                try
+                {
+                    var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(safe)}");
+                    await File.WriteAllBytesAsync(localPath, bytes);
+                    filesDownloaded++;
+                }
+                catch { }
+            }
+        }
+        foreach (var f in remote.CustomAudioFiles ?? Array.Empty<string>())
+        {
+            var safe = Path.GetFileName(f);
+            if (string.IsNullOrWhiteSpace(safe)) continue;
+            var localPath = Path.Combine(customAudioDir, safe);
+            if (!File.Exists(localPath))
+            {
+                try
+                {
+                    var bytes = await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(safe)}");
+                    await File.WriteAllBytesAsync(localPath, bytes);
+                    filesDownloaded++;
+                }
+                catch { }
+            }
+        }
+
+        // 2) Merge peer mixes locally
+        int pulled = remote.Mixes is { Length: > 0 } ? mixes.MergeMany(remote.Mixes) : 0;
+
+        // 3) Upload missing local custom art & audio referenced by local mixes
+        var localAll = mixes.UserSnapshots();
+        var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        var remoteAudioSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+        foreach (var f in MixUtil.ReferencedCustomArt(localAll, customArtDir))
+        {
+            var localPath = Path.Combine(customArtDir, f);
+            if (!remoteArtSet.Contains(f) && File.Exists(localPath))
+            {
+                try
+                {
+                    using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath));
+                    var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(f)}", content);
+                    if (resp.IsSuccessStatusCode) filesUploaded++;
+                }
+                catch { }
+            }
+        }
+        foreach (var f in MixUtil.ReferencedCustomAudio(localAll, customAudioDir))
+        {
+            var localPath = Path.Combine(customAudioDir, f);
+            if (!remoteAudioSet.Contains(f) && File.Exists(localPath))
+            {
+                try
+                {
+                    using var content = new ByteArrayContent(await File.ReadAllBytesAsync(localPath));
+                    var resp = await http.PostAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(f)}", content);
+                    if (resp.IsSuccessStatusCode) filesUploaded++;
+                }
+                catch { }
+            }
+        }
+
+        // 4) Push merged local mixes to peer
+        int pushed = 0;
+        using (var pushContent = new StringContent(JsonSerializer.Serialize(new { mixes = localAll }, jsonOpts), System.Text.Encoding.UTF8, "application/json"))
+        {
+            var pushResp = await http.PostAsync(peerUrl + "/api/mixes/import-sync", pushContent);
+            if (pushResp.IsSuccessStatusCode)
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(await pushResp.Content.ReadAsStringAsync());
+                    if (doc.RootElement.TryGetProperty("added", out var aEl)) pushed = aEl.GetInt32();
+                }
+                catch { }
+            }
+        }
+
+        if (pulled > 0) table.Touch();
+        Console.WriteLine($"mixes-sync: {peerName} ({peerUrl}) pulled={pulled} pushed={pushed} dl={filesDownloaded} ul={filesUploaded}");
+        return (true, peerName, peerUrl, pulled, pushed, filesDownloaded, filesUploaded, null);
+    }
+    catch (Exception ex)
+    {
+        return (false, null, explicitPeerUrl, 0, 0, 0, 0, $"Mix sync failed: {ex.Message}");
+    }
+    finally
+    {
+        mixSyncGate.Release();
+    }
+}
+
 app.MapGet("/api/mixes", () => mixes.All().Select(x => MixSummary(x.Id, x.S, x.Default)).ToArray());
+
+app.MapGet("/api/mixes/export-sync", () =>
+{
+    var all = mixes.UserSnapshots();
+    return Results.Ok(new
+    {
+        deviceName = "Windows PC",
+        mixes = all,
+        customArtFiles = MixUtil.ReferencedCustomArt(all, customArtDir),
+        customAudioFiles = MixUtil.ReferencedCustomAudio(all, customAudioDir),
+    });
+});
+
+app.MapPost("/api/mixes/import-sync", (MixImportSyncRequest req) =>
+{
+    int added = req.Mixes is { Length: > 0 } ? mixes.MergeMany(req.Mixes) : 0;
+    if (added > 0) table.Touch();
+    return Results.Ok(new { ok = true, added, total = mixes.UserCount });
+});
+
+app.MapPost("/api/mixes/sync", async (MixSyncRequest? req) =>
+{
+    var res = await SyncMixesWithPeerAsync(req?.PeerUrl, 2000);
+    if (!res.Ok) return Results.BadRequest(new { error = res.Error ?? "Could not sync mixes." });
+    return Results.Ok(new
+    {
+        ok = true,
+        peerName = res.PeerName,
+        peerUrl = res.PeerUrl,
+        pulled = res.Pulled,
+        pushed = res.Pushed,
+        filesDownloaded = res.FilesDownloaded,
+        filesUploaded = res.FilesUploaded,
+        total = mixes.UserCount,
+    });
+});
 
 // SnapshotButton.Select → SnapshotManager.TakeSnapshot: needs minRequiredCards cards; named by mode; duplicates aren't added
 app.MapPost("/api/mixes/save", () =>
@@ -1320,16 +1518,15 @@ app.MapPost("/api/mixes/save", () =>
         Slots = cards.OrderBy(x => padOrder[x.Slot]).Select(x =>
         {
             float lv = (float)(director?.Volume(x.Slot) ?? 0.683);
-            return new SnapshotSlot { CardId = x.Card!.Cid, Slot = x.Slot, Level = lv, Level1 = lv, Version = 1 };
+            return MixUtil.BuildSlot(x.Card!, x.Slot, lv, db);
         }).ToList(),
     };
-    bool dup = mixes.All().Any(e => !e.Default && e.S.Key == snap.Key && e.S.Mode == snap.Mode && e.S.Tempo == snap.Tempo
-        && e.S.Slots.Count == snap.Slots.Count
-        && snap.Slots.All(a => e.S.Slots.Any(b => b.Slot == a.Slot && b.CardId == a.CardId && b.Level == a.Level && b.Level1 == a.Level1)));
+    bool dup = mixes.IsDuplicate(snap);
     string? id = dup ? null : mixes.Add(snap);
     Console.WriteLine(dup ? "mixes: already saved" : $"mixes: saved {name} ({snap.Slots.Count} cards)");
     if (director?.StudioOpen != true) director?.PlayClip("snapshot_success");   // not while the Studio controls are open
     walkthrough.MixSaved();
+    if (!dup) _ = Task.Run(() => SyncMixesWithPeerAsync(null, 900));
     return Results.Ok(new { ok = true, id, duplicate = dup, message = Loc.Get("Snapshot_Captured") ?? "Saved" });
 });
 
@@ -1339,7 +1536,7 @@ app.MapPost("/api/mixes/play", (MixRequest req) =>
     var e = mixes.All().FirstOrDefault(x => x.Id == req.Id);
     if (e.S == null) return Results.NotFound(new { error = "That mix is gone." });
     var m = e.S;
-    var entries = m.Slots.Select(sl => (sl.Slot, Card: db.ResolveCid(sl.CardId))).Where(x => x.Card != null).Select(x => (x.Slot, x.Card!)).ToList();
+    var entries = m.Slots.Select(sl => (sl.Slot, Card: MixUtil.ResolveSlotCard(sl, db, customAudioDir))).Where(x => x.Card != null).Select(x => (x.Slot, x.Card!)).ToList();
     if (entries.Count == 0) return Results.BadRequest(new { error = "None of this mix's cards are known." });
     if (GameTables.Snapshots == null) return Results.BadRequest(new { error = "Saved-mix settings aren't imported. Run setup again." });
     if (director != null)
@@ -1367,9 +1564,9 @@ app.MapPost("/api/mixes/export", async (MixRequest req) =>
     if (Interlocked.Exchange(ref exporting, 1) == 1) return Results.BadRequest(new { error = "Already exporting a mix." });
     try
     {
-        var (wav, xml) = await Task.Run(() => MixExport.Export(e.S, db, audioDir));
+        var (wav, xml) = await Task.Run(() => MixExport.Export(e.S, db, audioDir, customAudioDir));
         // SFXCard "share": a mix featuring N cards from a playlist (snapshot_shareMix)
-        foreach (var g in e.S.Slots.Select(sl => db.ResolveCid(sl.CardId)).Where(c => c != null).GroupBy(c => c!.Icon))
+        foreach (var g in e.S.Slots.Select(sl => MixUtil.ResolveSlotCard(sl, db, customAudioDir)).Where(c => c != null).GroupBy(c => c!.Icon))
             badges.Track("snapshot_shareMix", null, g.Key, g.Count());
         Console.WriteLine($"export: {wav}");
         if (!opt.NoWindow || req.Name != "noreveal") MixExport.Reveal(wav);
@@ -3134,7 +3331,7 @@ app.MapPost("/api/wear/action", (WearActionRequest req) =>
                 var me = mixes.All().FirstOrDefault(x => x.Id == req.Id);
                 if (me.S != null)
                 {
-                    var entries = me.S.Slots.Select(sl => (sl.Slot, Card: db.ResolveCid(sl.CardId))).Where(x => x.Card != null).Select(x => (x.Slot, x.Card!)).ToList();
+                    var entries = me.S.Slots.Select(sl => (sl.Slot, Card: MixUtil.ResolveSlotCard(sl, db, customAudioDir))).Where(x => x.Card != null).Select(x => (x.Slot, x.Card!)).ToList();
                     if (entries.Count > 0)
                     {
                         if (director != null)
@@ -3643,3 +3840,6 @@ sealed record UploadFileRequest(string? FileName = null, string? DataBase64 = nu
 sealed record RemapImportRequest(OpenMix.Host.CardRemap[]? Remaps = null);
 sealed record RemapSyncRequest(string? PeerUrl = null);
 sealed record RemapExportPayload(string? DeviceName = null, OpenMix.Host.CardRemap[]? Remaps = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
+sealed record MixImportSyncRequest(Snapshot[]? Mixes = null);
+sealed record MixSyncRequest(string? PeerUrl = null);
+sealed record MixExportSyncPayload(string? DeviceName = null, Snapshot[]? Mixes = null, string[]? CustomArtFiles = null, string[]? CustomAudioFiles = null);
