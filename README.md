@@ -74,13 +74,14 @@
 
 ## Core Features (PC &amp; Android)
 
-- **7 Game Modes + Classic DropMix Mode:** Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, and **8-Player Showdown** — or switch to **Classic DropMix Mode** for the original 4 modes.
-- **Physical Board &amp; 440 Digital Cards:** Play with a real Bluetooth LE DropMix board or enable **Digital Cards** in Settings with **Smart Mix (`✨ SMART`)** Camelot-wheel harmonic &amp; BPM suggestions.
-- **Custom NFC Card Remapper + PC ↔ Mobile Sync:** Remap any duplicate physical card (custom art, title, artist, `.ogg`/`.wav` stems, or 4-stem custom Wilds) and sync remapped cards &amp; assets two-way between PC and Android over Wi-Fi.
-- **Live Freestyle Studio &amp; Recorder (`● REC`):** Live BPM/Key (Major/Minor), per-slot and split Wild stem volume sliders, momentary DSP FX (`FILTER`, `CRUSH`, `ECHO`, `WAH`), vocal/bass EQ, and real-time uncompressed **`.wav` mix recording**.
-- **Collection &amp; Visualizer:** Solo any Wild card stem (`Lead`, `Loop`, `Beat`, `Bass`), trigger **`⚡ WILD TRANSITION`** stingers, browse in **3D Vinyl Crate** mode, or run the audio-reactive **Visualizer Screensaver**.
-- **Discord Rich Presence:** Native Discord RPC on both PC and Android displaying your live mix, BPM/Key, and cover art (Apple Music HD for licensed/custom tracks + `dropmixin.com` Wiki art for Harmonix/FX cards).
-- **6 UI Themes &amp; 10 App Icons:** Starts on **Classic DropMix**, with live switching to **OpenMix Neo**, **Material 3 Expressive** (live Material You palette on Android), **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**.
+- **7 Game Modes + Classic DropMix Mode:** Clash, Party, Puzzle, Freestyle, **Overdrive**, MixGrid, **8-Player Showdown**, and **DropHero 5-Lane** rhythm mode — or switch to **Classic DropMix Mode** for the original 4 modes.
+- **Endless Auto-DJ Mode:** Continuously builds and evolves harmonic &amp; BPM-matched 4–5 card mixes (smooth stem swaps, 4-bar breakdown drops, Wild pivots, configurable 8/16/32-bar pace &amp; genre filter) — runs natively in the background on Android with screen off and native **Lock-Screen Media Player controls** (Swap, Play/Pause, Next Mix, Save Mix, Stop).
+- **Physical Board &amp; 440 Digital Cards:** Play with a real Bluetooth LE DropMix board or enable **Digital Cards** with **Smart Mix (`✨ SMART`)** Camelot-wheel harmonic &amp; BPM suggestions.
+- **Custom Card Remapper, Card Printer &amp; Two-Way Sync:** Remap duplicate NFC cards (custom art, metadata, `.ogg`/`.wav` stems, or 4-stem Wilds), print authentic **63×88mm @ 300 DPI** DropMix cards with every pack icon, and sync **Saved Mixes + Custom Cards** two-way between PC and Android over Wi-Fi (`· FROM PHONE` / `· FROM PC` tags).
+- **DropMix Card Art Generator (Local AI Audio Listener + 84 Offline Styles):** Optional local CUDA GPU AI engine listens to your custom song (Whisper lyrics + librosa BPM/key/bass/mood analysis) to paint authentic non-AI-looking DropMix card art across **20 human art mediums**, alongside **84 instant offline styles** across 7 swipeable pages.
+- **Live Freestyle Studio, Lyrics &amp; Recording (`● REC`):** Live BPM/Key (Major/Minor), split Wild stem faders, momentary DSP FX (`FILTER`, `CRUSH`, `ECHO`, `WAH`), synced **Live Lyrics**, uncompressed **`.wav` audio** and **video mix recording**.
+- **Discord Rich Presence:** Native Discord RPC on PC and Android showing your live mode or **Auto-DJ** status, BPM/Key, current mashup tracks, and real cover art (Apple Music HD + `dropmixin.com` Wiki art).
+- **6 UI Themes, 15+ App Icons &amp; Swipeable Settings:** Starts on **Classic DropMix**, with live switching to **OpenMix Neo**, **Material 3 Expressive** (live Material You palette on Android), **HyperDeck OS**, **Solar Flare**, and **Vaporwave 1984**, plus swipe-paginated Settings that adapt to every screen size.
 
 ---
 
@@ -88,19 +89,17 @@
 
 ### 1. OpenMix PC (`src/OpenMix.Host`)
 Native Windows 10/11 desktop app (Photino WebView2 + Windows Bluetooth LE + NAudio + LAN Host):
-- **True Borderless Fullscreen &amp; Live App Icons:** Toggle edge-to-edge fullscreen anytime with **`F11`**, **`Alt+Enter`**, or Settings, and switch the live Windows title-bar &amp; taskbar icon across **10 curated icons**.
-- **Native PS5 DualSense &amp; Xbox Controller Engine:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput support with beat-synced dual-motor rumble, a circular virtual mouse dot in menus, a beat-bouncing card-colored highlight box in Freestyle &amp; Digital Cards, `L2`/`R2` filter switching &amp; analog Wild dual-slider volume mixing, `R3`/`▲` top-bar access, and `S`/`▼` Freestyle Studio toggle.
-- **PC-Exclusive Modes:** **DropBeat Mode** (dual-saber rhythm mode driven by your live mix) and 1-click **OpenXR PCVR** launcher (`VR MODE`).
-- **Live Recording &amp; Studio:** Record live Freestyle sets straight to uncompressed `.wav` in `Documents/OpenMix Recordings/`, with real-time BPM/Key sweeps, momentary FX pads, and vocal/bass EQ.
-- **Full Ecosystem Host:** Auto-discovers on LAN (`UDP :5051`) for **Wear OS watches**, Android's **`PC REMOTE`**, 2-way Custom Card Remap Sync, and Wi-Fi browser multiplayer / wireless DJ deck via Join QR code.
+- **Song-to-Card Studio &amp; Local AI Art:** Drop any `.mp3`/`.wav`/`.ogg`/`.flac` to auto-detect BPM &amp; key, cut a 4/8/16-bar playable loop, and generate custom DropMix card art locally on your GPU (and share GPU art generation with Android over Wi-Fi).
+- **Native PS5 DualSense &amp; Xbox Controller Engine:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput with beat-synced card-matched rumble, **DualSense Lightbar** card color sync, **Adaptive Triggers**, **Controller Speaker SFX**, circular menu cursor, beat-bouncing Freestyle slot highlight, and `○`/`B` universal back navigation.
+- **PC-Exclusive Modes &amp; Fullscreen:** **DropBeat Mode** (dual-saber rhythm mode), 1-click **OpenXR PCVR** launcher, true borderless fullscreen (`F11` / `Alt+Enter`), **Online Room** sharing over the internet, and **Visualizer Screensaver**.
+- **Full Ecosystem &amp; Private Wi-Fi Updater Host:** Auto-discovers on LAN (`UDP :5051`) for **Wear OS watches**, Android's **`PC REMOTE`**, 2-way Saved Mixes &amp; Remap Sync, and serves private local Wi-Fi APK updates (`/update` + QR code) to your Android devices.
 
 ### 2. OpenMix Android (`src/OpenMix.Android`)
-Standalone DropMix player for Android phones, tablets, and foldables:
-- **Foldable &amp; Flex Mode:** Automatically adapts between cover screen, unfolded inner display, and half-folded tabletop DJ deck with 4 live momentary FX pads and hinge-snap haptics.
-- **Collection Card Art Gestures &amp; Wild Stem Console:** Swipe between cards, solo any Wild instrument (`Lead`, `Loop`, `Beat`, `Bass`), or play **`⚡ WILD TRANSITION`** stingers; while unfolded, single-tap art for immersive edge-to-edge audio playback or double-tap for silent full-screen art viewing (plus an unfolded **Edge-to-Edge Art** screensaver).
-- **Live `PC REMOTE` &amp; Remap Sync:** Automatically shows **`PC REMOTE`** in Settings whenever OpenMix PC is running on the same Wi-Fi, giving instant embedded wireless control and 1-tap two-way custom card remap sync.
-- **Android System Integration:** Real-time **Live Update** status-bar board battery chip (Android 16/17), live Material You wallpaper theming in **Material 3 Expressive**, 10 switchable launcher icons, direct `.wav` live recording &amp; mix export to `Downloads/OpenMix/`, and Bluetooth controller support.
-- **Seamless Phone ↔ Google TV Handoff:** Hand off live audio between your phone and Google TV mid-song on the exact same beat.
+Standalone DropMix player for Android phones, tablets, and foldables (`arm64-v8a`, optimized compressed `.ogg` asset pack):
+- **Background Auto-DJ &amp; Pixel Lock-Screen Media Player:** When **Auto-DJ** is enabled, audio &amp; live mixing keep running with the screen off or in other apps, complete with a native Android **`MediaSession`** notification showing live card art, Swap, Play/Pause, Next Mix, Save Mix, and Stop controls.
+- **Foldable, Flex Mode &amp; Unfolded Visualizer:** Adapts cleanly across slab phones, folded cover screens, unfolded inner displays, and half-folded tabletop DJ mode; the **Visualizer Screensaver** and **Edge-to-Edge Art** frame unlock exclusively on unfolded foldables (and PC).
+- **Private In-App Wi-Fi Updater &amp; Notifications:** Automatically checks your PC on Wi-Fi in the background, sends a native Android notification when a newer build is ready, and installs updates in-app with live progress.
+- **Live `PC REMOTE`, Sync &amp; System Integration:** One-tap wireless PC control, two-way Saved Mixes &amp; Custom Card sync, Android **Live Update** board battery chip, live Material You theming, switchable launcher icons, and seamless **Phone ↔ Google TV** beat-locked audio handoff.
 
 ### 3. OpenMix Wear (`src/OpenMix.Wear`)
 Native gesture-driven circular AMOLED companion for Wear OS 3–6 watches (`armeabi-v7a` + `arm64-v8a`):
