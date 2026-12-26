@@ -1,18 +1,27 @@
 // OpenMix — Authentic DropMix Physical Card Printer (63x88mm @ 300 DPI = 744x1039px)
-// Uses the official cut-corner glossy-black DropMix card layout + automatic import from Custom Remapped Cards!
+// Matches real Hasbro/Harmonix DropMix cards:
+//  • Wild Cards: 4-color gradient 3-slice level triangle (filled/hollow) + 4 colored bottom-left instrument icons
+//  • Standard Cards (Lead/Loop/Beat/Bass/FX): single-color 3-slice level triangle + single colored bottom-left instrument icon
+//  • Pack Icon Picker with every pack/playlist in the game + Automatic Custom Remap import!
 (() => {
   const CARD_W = 744;  // 63mm at 300 DPI
   const CARD_H = 1039; // 88mm at 300 DPI
   const BLEED = 36;    // ~3mm print bleed
 
   const TYPE_COLORS = {
-    Lead: { c1: '#FFF100', c2: '#FFD000', darkIcon: true,  label: 'LEAD' },
-    Loop: { c1: '#EB0C6D', c2: '#FF368A', darkIcon: false, label: 'LOOP' },
-    Beat: { c1: '#00BFF3', c2: '#1CA8FF', darkIcon: true,  label: 'BEAT' },
-    Bass: { c1: '#50B048', c2: '#6BD45E', darkIcon: true,  label: 'BASS' },
-    Fx:   { c1: '#9E52FF', c2: '#7A3BFF', darkIcon: false, label: 'FX'   },
-    Wild: { c1: '#FFFFFF', c2: '#00BFF3', darkIcon: true,  label: 'WILD', wild: true },
+    Lead: { col: '#FFF100', label: 'LEAD', defInst: 'Vocal'   },
+    Loop: { col: '#EB0C6D', label: 'LOOP', defInst: 'Guitar'  },
+    Beat: { col: '#00BFF3', label: 'BEAT', defInst: 'Drums'   },
+    Bass: { col: '#50B048', label: 'BASS', defInst: 'Guitar'  },
+    Fx:   { col: '#FFFFFF', label: 'FX',   defInst: 'Sampler' },
+    Wild: { col: '#FFFFFF', label: 'WILD', defInst: 'Vocal', wild: true },
   };
+  const WILD_SLOTS = [
+    { idx: 0, label: 'LEAD', col: '#FFF100', def: 'Vocal'  },
+    { idx: 1, label: 'LOOP', col: '#EB0C6D', def: 'Guitar' },
+    { idx: 2, label: 'BEAT', col: '#00BFF3', def: 'Drums'  },
+    { idx: 3, label: 'BASS', col: '#50B048', def: 'Guitar' },
+  ];
   const ALL_INSTRUMENTS = ['Vocal', 'Guitar', 'Synth', 'Drums', 'Horns', 'Strings', 'Sampler'];
 
   let layer = null;
@@ -21,7 +30,8 @@
   let pickerLayer = null;
   let pickerCards = null;
   let remappedCards = [];
-  let pickerTab = 'remaps'; // 'remaps' | 'all'
+  let allDecks = []; // { icon, name, season }
+  let pickerTab = 'remaps';
   let pickerQuery = '';
 
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -31,7 +41,7 @@
     const s = document.createElement('style');
     s.id = 'om-cp-style';
     s.textContent = `
-      #om-cp-layer{position:fixed;inset:0;z-index:9620;background:rgba(4,5,12,.94);color:#fff;
+      #om-cp-layer{position:fixed;inset:0;z-index:9620;background:rgba(4,5,12,.95);color:#fff;
         font-family:var(--o-avenir,system-ui,sans-serif);display:flex;flex-direction:column;backdrop-filter:blur(10px)}
       #om-cp-layer .cp-hd{display:flex;align-items:center;gap:8px;padding:10px 16px;background:#11131d;border-bottom:1px solid #ffffff1e;flex-wrap:wrap}
       #om-cp-layer .cp-hd b{font:900 15px/1 inherit;letter-spacing:.14em;flex:1;min-width:160px}
@@ -40,20 +50,29 @@
       #om-cp-layer .cp-btn:active{transform:scale(.95)}
       #om-cp-layer .cp-btn.pri{background:#fff;color:#000;border-color:#fff}
       #om-cp-layer .cp-btn.on{border-color:#00E5FF;color:#00E5FF;background:rgba(0,229,255,.12)}
-      #om-cp-layer .cp-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(260px,360px);gap:16px;padding:14px 18px;overflow:auto}
-      @media (max-width:760px){ #om-cp-layer .cp-main{grid-template-columns:1fr;padding:10px 12px} }
+      #om-cp-layer .cp-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(290px,400px);gap:16px;padding:14px 18px;overflow:auto}
+      @media (max-width:780px){ #om-cp-layer .cp-main{grid-template-columns:1fr;padding:10px 12px} }
       #om-cp-layer .cp-left{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
-      #om-cp-layer canvas{max-height:66vh;max-width:92vw;width:auto;height:auto;border-radius:16px;box-shadow:0 22px 60px rgba(0,0,0,.85);background:transparent}
+      #om-cp-layer canvas{max-height:66vh;max-width:92vw;width:auto;height:auto;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.9);background:transparent}
       #om-cp-layer .cp-opts{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
       #om-cp-layer .cp-right{background:#111420;border:1.5px solid #ffffff1c;border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
       #om-cp-layer .cp-sec{font:900 10.5px/1 inherit;letter-spacing:.15em;color:#8f9ab4;margin-top:2px}
       #om-cp-layer .cp-fld{display:flex;flex-direction:column;gap:4px}
       #om-cp-layer .cp-fld label{font:800 10px/1 inherit;letter-spacing:.12em;color:#99a4be}
-      #om-cp-layer .cp-fld input,#om-cp-layer .cp-fld select{padding:8px 10px;border-radius:8px;border:1.5px solid #ffffff26;background:#090b12;color:#fff;font:700 13px/1.2 inherit;outline:none}
+      #om-cp-layer .cp-fld input,#om-cp-layer .cp-fld select{padding:7px 10px;border-radius:8px;border:1.5px solid #ffffff26;background:#090b12;color:#fff;font:700 13px/1.2 inherit;outline:none}
       #om-cp-layer .cp-row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
       #om-cp-layer .cp-insts{display:flex;flex-wrap:wrap;gap:5px}
       #om-cp-layer .cp-chip{padding:6px 9px;border-radius:999px;border:1.5px solid #ffffff26;background:#0b0d16;color:#9aa4bc;font:800 10.5px/1 inherit;letter-spacing:.08em;cursor:pointer}
       #om-cp-layer .cp-chip.on{border-color:#00E5FF;color:#fff;background:rgba(0,229,255,.18)}
+      #om-cp-layer .cp-wgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+      #om-cp-layer .cp-wbox{display:flex;flex-direction:column;gap:3px;padding:6px 8px;border-radius:9px;background:#0a0c14;border:1.5px solid var(--wc,#fff4)}
+      #om-cp-layer .cp-wbox label{font:900 9.5px/1 inherit;letter-spacing:.12em;color:var(--wc,#fff)}
+      #om-cp-layer .cp-wbox select{padding:5px 6px;font-size:12px;border-color:#ffffff22}
+      #om-cp-layer .cp-packs{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:6px;max-height:152px;overflow-y:auto;padding:4px;background:#080a10;border:1px solid #ffffff1a;border-radius:10px}
+      #om-cp-layer .cp-pk{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 3px;border-radius:8px;border:1.5px solid #ffffff18;background:#121522;cursor:pointer}
+      #om-cp-layer .cp-pk.on{border-color:#00E5FF;background:rgba(0,229,255,.18);box-shadow:0 0 12px rgba(0,229,255,.35)}
+      #om-cp-layer .cp-pk i{width:28px;height:28px;background:#fff;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat;display:block}
+      #om-cp-layer .cp-pk span{font:800 8px/1 inherit;color:#b8c2da;text-align:center;max-width:48px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase}
       #om-cp-layer .cp-tip{font:600 11px/1.35 inherit;color:#93a0bc}
 
       #om-cp-picker{position:fixed;inset:0;z-index:9615;background:#070910;color:#fff;font-family:var(--o-avenir,system-ui,sans-serif);
@@ -107,7 +126,11 @@
     tmp.width = Math.max(1, Math.round(w));
     tmp.height = Math.max(1, Math.round(h));
     const tctx = tmp.getContext('2d');
-    tctx.drawImage(img, 0, 0, tmp.width, tmp.height);
+    const iw = img.naturalWidth || img.width || 1;
+    const ih = img.naturalHeight || img.height || 1;
+    const sc = Math.min(tmp.width / iw, tmp.height / ih);
+    const dw = iw * sc, dh = ih * sc;
+    tctx.drawImage(img, (tmp.width - dw) / 2, (tmp.height - dh) / 2, dw, dh);
     tctx.globalCompositeOperation = 'source-in';
     tctx.fillStyle = color;
     tctx.fillRect(0, 0, tmp.width, tmp.height);
@@ -132,7 +155,6 @@
     ctx.restore();
   }
 
-  // Convert a /api/remaps entry into a clean full Card Printer object with EVERY custom field auto-imported!
   function remapEntryToCard(entry) {
     const r = entry.remap || {};
     const eff = entry.effective || {};
@@ -154,6 +176,7 @@
       icon: eff.icon || orig.icon || '',
       instruments: insts,
       serial: `OM ${(entry.uid || r.uid || 'CUSTOM').slice(-6).toUpperCase()}`,
+      num: '01/15',
       isCustom: true,
     };
   }
@@ -178,47 +201,133 @@
     return remappedCards;
   }
 
-  // ---- Authentic Official-Style DropMix Physical Card Front (matching exact cut-corner black glossy template!) ----
+  async function fetchAllDecks() {
+    if (allDecks.length) return allDecks;
+    try {
+      const d = await fetch('/api/decks').then(r => r.json());
+      if (d && Array.isArray(d.decks)) {
+        allDecks = d.decks.filter(x => x && x.icon).map(x => ({
+          icon: x.icon,
+          name: x.name || x.icon,
+          season: x.season || 1,
+        }));
+      }
+    } catch {}
+    return allDecks;
+  }
+
+  // ---- Draw the Iconic 3-Band DropMix Right-Triangle Level Indicator (Top-Left Corner!) ----
+  // Level 1 = bottom triangle, Level 2 = middle trapezoid, Level 3 = top trapezoid
+  // Lit levels = SOLID FILL; Unlit levels = HOLLOW BLACK INTERIOR with crisp colored/gradient outline!
+  function drawLevelTriangle(ctx, power, isWild, solidColor) {
+    const tx = 36, ty = 36;
+    const tw = 166; // horizontal leg at top
+    const th = 228; // vertical leg on left
+    const gap = 11; // crisp black separator between the 3 slices
+    const strokeW = 9;
+
+    // Right edge X on the hypotenuse at any Y in [ty, ty + th]
+    const rx = y => tx + tw * Math.max(0, 1 - (y - ty) / th);
+
+    // Build shared brush (4-color Wild gradient matching Disturbed card, OR solid card color!)
+    let brush = solidColor;
+    if (isWild) {
+      const g = ctx.createLinearGradient(tx, ty, tx + 24, ty + th);
+      g.addColorStop(0.00, '#FFF100'); // Yellow top
+      g.addColorStop(0.28, '#EB0C6D'); // Magenta/Pink upper-mid
+      g.addColorStop(0.54, '#8A78FF'); // Soft Violet transition
+      g.addColorStop(0.74, '#00BFF3'); // Cyan-Blue lower-mid
+      g.addColorStop(1.00, '#50B048'); // Green bottom tip
+      brush = g;
+    }
+
+    // 3 slices from bottom (Level 1) to top (Level 3)
+    const slices = [
+      { level: 3, y0: ty,           y1: ty + 62 },
+      { level: 2, y0: ty + 62 + gap, y1: ty + 136 },
+      { level: 1, y0: ty + 136 + gap, y1: ty + th, tip: true },
+    ];
+
+    for (const sl of slices) {
+      const lit = sl.level <= power;
+      ctx.save();
+      ctx.beginPath();
+      if (sl.tip) {
+        // Bottom triangle tip
+        ctx.moveTo(tx, sl.y0);
+        ctx.lineTo(rx(sl.y0), sl.y0);
+        ctx.lineTo(tx, sl.y1);
+      } else {
+        // Upper / middle trapezoid (rounded very slightly on outer top-left corner for Level 3)
+        const rTop = sl.level === 3 ? 10 : 0;
+        if (rTop) {
+          ctx.moveTo(tx + rTop, sl.y0);
+          ctx.lineTo(rx(sl.y0), sl.y0);
+          ctx.lineTo(rx(sl.y1), sl.y1);
+          ctx.lineTo(tx, sl.y1);
+          ctx.lineTo(tx, sl.y0 + rTop);
+          ctx.quadraticCurveTo(tx, sl.y0, tx + rTop, sl.y0);
+        } else {
+          ctx.moveTo(tx, sl.y0);
+          ctx.lineTo(rx(sl.y0), sl.y0);
+          ctx.lineTo(rx(sl.y1), sl.y1);
+          ctx.lineTo(tx, sl.y1);
+        }
+      }
+      ctx.closePath();
+
+      if (lit) {
+        ctx.fillStyle = brush;
+        ctx.fill();
+      } else {
+        // Unlit level: hollow black interior + crisp inner border (clip + 2*strokeW = razor-sharp!)
+        ctx.fillStyle = '#08090C';
+        ctx.fill();
+        ctx.clip();
+        ctx.lineWidth = strokeW * 2;
+        ctx.strokeStyle = brush;
+        ctx.lineJoin = 'miter';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // ---- Authentic Physical DropMix Card Front (Wild & Standard Templates!) ----
   async function drawFront(ctx, ox, oy, card) {
     const tc = TYPE_COLORS[card.type] || TYPE_COLORS.Lead;
+    const isWild = !!tc.wild;
+    const power = Math.max(1, Math.min(3, Number(card.power) || 2));
     const W = CARD_W, H = CARD_H;
 
     ctx.save();
     ctx.translate(ox, oy);
 
-    // 1) Glossy matte-black card body with subtle top-left studio sheen matching the uploaded template
-    rr(ctx, 0, 0, W, H, 40);
-    const bodyGrad = ctx.createLinearGradient(0, 0, W * 0.65, H * 0.85);
-    bodyGrad.addColorStop(0.00, '#2B2C30');
-    bodyGrad.addColorStop(0.26, '#17181B');
-    bodyGrad.addColorStop(0.58, '#09090B');
+    // 1) Satin Matte-Black Card Body (exact real card finish)
+    rr(ctx, 0, 0, W, H, 38);
+    const bodyGrad = ctx.createLinearGradient(0, 0, W * 0.4, H);
+    bodyGrad.addColorStop(0.00, '#1B1C20');
+    bodyGrad.addColorStop(0.32, '#0B0C0F');
     bodyGrad.addColorStop(1.00, '#040406');
     ctx.fillStyle = bodyGrad;
     ctx.fill();
 
-    // Subtle crisp edge highlight
-    rr(ctx, 2, 2, W - 4, H - 4, 38);
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.stroke();
-
-    // 2) Iconic DropMix Cut-Corner Artwork Window (exact proportions of the template photo!)
-    const ax = 52, ay = 52, aw = 640, ah = 702;
-    const cutX = 232; // diagonal top chamfer start X
-    const cutY = 310; // diagonal left chamfer end Y
+    // 2) Cut-Corner Artwork Window
+    const ax = 36, ay = 36, aw = 672, ah = 720; // right=708, bottom=756
+    const cutX = 222; // matches diagonal slope of the 3-slice triangle with clean ~18px black channel!
+    const cutY = 294;
 
     const artPath = () => {
       ctx.beginPath();
       ctx.moveTo(cutX, ay);
-      ctx.lineTo(ax + aw - 10, ay);
-      ctx.quadraticCurveTo(ax + aw, ay, ax + aw, ay + 10);
+      ctx.lineTo(ax + aw - 12, ay);
+      ctx.quadraticCurveTo(ax + aw, ay, ax + aw, ay + 12);
       ctx.lineTo(ax + aw, ay + ah);
       ctx.lineTo(ax, ay + ah);
       ctx.lineTo(ax, cutY);
       ctx.closePath();
     };
 
-    // Load artwork (prefer custom / HD art)
     let artImg = null;
     if (card.artUrl) artImg = await loadImg(card.artUrl);
     if (!artImg && card.image) {
@@ -228,166 +337,119 @@
 
     ctx.save();
     artPath();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = '#121318';
     ctx.fill();
     ctx.clip();
     if (artImg) {
       const iw = artImg.naturalWidth || artImg.width;
       const ih = artImg.naturalHeight || artImg.height;
-      // Cover-fit cleanly into the 640x702 window
       const scale = Math.max(aw / iw, ah / ih);
       const dw = iw * scale, dh = ih * scale;
-      const dx = ax + (aw - dw) / 2;
-      const dy = ay + (ah - dh) / 2;
-      ctx.drawImage(artImg, dx, dy, dw, dh);
-    } else {
-      ctx.fillStyle = '#EAECEF';
-      ctx.fillRect(ax, ay, aw, ah);
+      ctx.drawImage(artImg, ax + (aw - dw) / 2, ay + (ah - dh) / 2, dw, dh);
     }
     ctx.restore();
 
-    // 3) Top-Left Corner: Authentic DropMix Card Type Badge + Official Instrument Icon + 3 Power Level Bars!
-    const badgeX = 46, badgeY = 48, badgeW = 92, badgeH = 92;
-    ctx.save();
-    rr(ctx, badgeX, badgeY, badgeW, badgeH, 16);
-    if (tc.wild) {
-      const wg = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
-      wg.addColorStop(0.0, '#FFF100');
-      wg.addColorStop(0.35, '#EB0C6D');
-      wg.addColorStop(0.68, '#00BFF3');
-      wg.addColorStop(1.0, '#50B048');
-      ctx.fillStyle = wg;
-    } else {
-      ctx.fillStyle = tc.c1;
-    }
-    ctx.fill();
-
-    // Instrument icon inside the colored card-type badge
-    const insts = Array.isArray(card.instruments) && card.instruments.length ? card.instruments : [
-      card.type === 'Lead' ? 'Vocal' : card.type === 'Beat' ? 'Drums' : card.type === 'Bass' ? 'Guitar' : 'Synth'
-    ];
-    const mainInst = String(insts[0] || 'Synth').toLowerCase();
-    const instImg = await loadImg('/ui/instrument_' + encodeURIComponent(mainInst));
-    if (instImg) {
-      drawTintedIcon(ctx, instImg, badgeX + 16, badgeY + 16, badgeW - 32, badgeH - 32, tc.darkIcon ? '#09090B' : '#FFFFFF');
-    } else {
-      ctx.fillStyle = tc.darkIcon ? '#09090B' : '#FFFFFF';
-      ctx.font = '900 24px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(tc.label, badgeX + badgeW / 2, badgeY + badgeH / 2);
+    // Standard cards (Lead/Loop/Beat/Bass/FX) get the subtle crisp colored edge framing the art window (like Weezer/Nightfeels);
+    // Wild cards keep the clean black cut border (like Disturbed)!
+    if (!isWild) {
+      ctx.save();
+      artPath();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = tc.col;
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // 3 Power Level Bars stacked vertically right under the card-type badge (parallel to the diagonal bevel!)
-    const power = Math.max(1, Math.min(3, Number(card.power) || 2));
-    const wildBarCols = ['#FFF100', '#EB0C6D', '#00BFF3'];
-    const barWidths = [92, 68, 44]; // Tapered cleanly along the 45° diagonal cut!
-    for (let i = 0; i < 3; i++) {
-      const lit = (2 - i) < power; // bottom-up fill like official DropMix cards!
-      const bx = badgeX;
-      const by = badgeY + badgeH + 14 + i * 32;
-      const bw = barWidths[i];
-      const bh = 22;
-      ctx.beginPath();
-      ctx.moveTo(bx, by);
-      ctx.lineTo(bx + bw, by);
-      ctx.lineTo(bx + Math.max(14, bw - 14), by + bh);
-      ctx.lineTo(bx, by + bh);
-      ctx.closePath();
-      ctx.fillStyle = lit ? (tc.wild ? wildBarCols[i] : tc.c1) : 'rgba(255,255,255,0.16)';
-      ctx.fill();
-    }
+    // 3) Top-Left Iconic 3-Slice Level Triangle (Wild = 4-color gradient; Standard = solid card color!)
+    drawLevelTriangle(ctx, power, isWild, tc.col);
 
-    // If Wild or multi-instrument, show subtle small secondary instrument icons along the top bar
-    if (insts.length > 1) {
-      for (let i = 1; i < Math.min(4, insts.length); i++) {
-        const subImg = await loadImg('/ui/instrument_' + encodeURIComponent(String(insts[i]).toLowerCase()));
-        if (subImg) {
-          drawTintedIcon(ctx, subImg, badgeX + badgeW + 10 + (i - 1) * 28, badgeY + 4, 24, 24, 'rgba(255,255,255,0.78)');
-        }
-      }
-    }
-    ctx.restore();
-
-    // 4) Bottom Black Typography Strip (exact placement & weights matching uploaded template!)
+    // 4) Bottom Black Typography Strip (ARTIST Bold + TITLE Light — identical to Disturbed & Weezer photos!)
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
-    // Line 1: ARTIST (Bold uppercase, crisp white)
     ctx.fillStyle = '#FFFFFF';
-    let artistSize = 38;
+    let aSz = 36;
     const artistTxt = String(card.artist || 'ARTIST').toUpperCase();
-    ctx.font = `900 ${artistSize}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
-    while (artistSize > 24 && ctx.measureText(artistTxt).width > 560) {
-      artistSize -= 2;
-      ctx.font = `900 ${artistSize}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `900 ${aSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    while (aSz > 22 && ctx.measureText(artistTxt).width > 640) {
+      aSz -= 2;
+      ctx.font = `900 ${aSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
     }
-    ctx.fillText(artistTxt, 52, 778);
+    ctx.fillText(artistTxt, 38, 774);
 
-    // Line 2: TITLE (Clean lighter uppercase, crisp white — wraps cleanly if long)
-    ctx.fillStyle = '#E8EBF2';
-    let titleSize = 35;
+    ctx.fillStyle = '#F0F2F7';
+    let tSz = 34;
     const titleTxt = String(card.name || 'TITLE').toUpperCase();
-    ctx.font = `400 ${titleSize}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
-    while (titleSize > 22 && ctx.measureText(titleTxt).width > 580) {
-      titleSize -= 2;
-      ctx.font = `400 ${titleSize}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `400 ${tSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    while (tSz > 20 && ctx.measureText(titleTxt).width > 640) {
+      tSz -= 2;
+      ctx.font = `400 ${tSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
     }
-    ctx.fillText(titleTxt, 52, 828);
+    ctx.fillText(titleTxt, 38, 820);
 
-    // Bottom-right: Pack/Playlist Icon OR bold DM/OM monogram + BPM/Key
-    ctx.save();
-    let drewPack = false;
-    if (card.icon) {
-      const pkImg = await loadImg('/ui/i_' + encodeURIComponent(card.icon));
-      if (pkImg) {
-        drawTintedIcon(ctx, pkImg, 624, 892, 66, 66, '#FFFFFF');
-        drewPack = true;
+    // 5) Bottom-Left Colored Instrument Icons!
+    // Wild Cards -> 4 colored icons (Yellow Lead, Magenta Loop, Cyan Beat, Green Bass)
+    // Standard Cards -> 1 colored icon matching the card's color!
+    const instY = 900;
+    const instSz = 68;
+    const rawInsts = Array.isArray(card.instruments) ? card.instruments : [];
+
+    if (isWild) {
+      const wInsts = Array.isArray(card.wildInstruments) && card.wildInstruments.length === 4
+        ? card.wildInstruments
+        : [
+            rawInsts[3] || rawInsts[0] || 'Vocal',
+            rawInsts[2] || rawInsts[1] || 'Guitar',
+            rawInsts[1] || rawInsts[2] || 'Drums',
+            rawInsts[0] || rawInsts[3] || 'Guitar',
+          ];
+      for (let i = 0; i < 4; i++) {
+        const name = String(wInsts[i] || WILD_SLOTS[i].def).toLowerCase();
+        const im = await loadImg('/ui/instrument_' + encodeURIComponent(name));
+        if (im) drawTintedIcon(ctx, im, 38 + i * 86, instY, instSz, instSz, WILD_SLOTS[i].col);
       }
+    } else {
+      const name = String(rawInsts[0] || tc.defInst).toLowerCase();
+      const im = await loadImg('/ui/instrument_' + encodeURIComponent(name));
+      if (im) drawTintedIcon(ctx, im, 38, instY, instSz, instSz, tc.col);
     }
-    if (!drewPack) {
+
+    // 6) Bottom-Right White Pack / Playlist Icon (pickable from ALL packs in the game!)
+    let pkImg = null;
+    if (card.icon) {
+      pkImg = await loadImg('/ui/' + encodeURIComponent(card.icon))
+        || await loadImg('/ui/i_' + encodeURIComponent(card.icon));
+    }
+    if (pkImg) {
+      drawTintedIcon(ctx, pkImg, 622, 892, 82, 82, '#FFFFFF');
+    } else {
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'right';
       ctx.textBaseline = 'alphabetic';
       ctx.font = '900 48px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-      ctx.fillText('DM', 690, 948);
+      ctx.fillText('DM', 704, 956);
     }
-    ctx.restore();
 
-    // Bottom footer row: left serial + card info | right card number / BPM
+    // 7) Very Bottom Serial & Card Number Line (matching S01 C031 ... 01/15!)
     ctx.textBaseline = 'alphabetic';
     const serial = card.serial || (card.isCustom ? 'OM CUSTOM' : String(card.cid || 'S01 C001').toUpperCase());
-    const subMeta = [
-      tc.label,
-      `LVL ${power}`,
-      card.bpm ? `${Math.round(card.bpm)} BPM` : '',
-      card.key && card.key !== 'None' ? `${String(card.key).toUpperCase()} ${(card.mode || '').toUpperCase()}`.trim() : '',
-    ].filter(Boolean).join(' · ');
-
     ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 20px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(serial, 52, 992);
+    ctx.font = '900 21px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(serial, 38, 1004);
     const serW = ctx.measureText(serial).width;
-    ctx.fillStyle = 'rgba(255,255,255,0.72)';
-    ctx.font = '400 18px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('  ' + subMeta, 52 + serW, 992);
 
-    ctx.textAlign = 'right';
+    const legal = card.isCustom
+      ? '  OPENMIX CUSTOM CARD · ' + (card.bpm ? `${Math.round(card.bpm)} BPM` : 'DROPMIX')
+      : '  OPENMIX · ' + (card.bpm ? `${Math.round(card.bpm)} BPM` : 'DROPMIX');
+    ctx.fillStyle = 'rgba(255,255,255,0.58)';
+    ctx.font = '600 16px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(legal, 38 + serW, 1004);
+
+    ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 20px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(card.num || (card.bpm ? `${Math.round(card.bpm)} BPM` : '01/15'), 690, 992);
-
-    // Right vertical subtle margin text (matching the template photo!)
-    ctx.save();
-    ctx.translate(718, 128);
-    ctx.rotate(Math.PI / 2);
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    ctx.font = '600 15px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('Made with OpenMix Custom Card Printer · 63x88mm', 0, 0);
-    ctx.restore();
+    ctx.font = '900 21px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(card.num || '01/15', 663, 1004);
 
     ctx.restore();
   }
@@ -397,10 +459,10 @@
     ctx.save();
     ctx.translate(ox, oy);
 
-    rr(ctx, 0, 0, W, H, 40);
+    rr(ctx, 0, 0, W, H, 38);
     const bodyGrad = ctx.createLinearGradient(0, 0, W, H);
-    bodyGrad.addColorStop(0, '#22242A');
-    bodyGrad.addColorStop(0.5, '#0B0C10');
+    bodyGrad.addColorStop(0, '#1D1F25');
+    bodyGrad.addColorStop(0.5, '#0A0B0F');
     bodyGrad.addColorStop(1, '#040406');
     ctx.fillStyle = bodyGrad;
     ctx.fill();
@@ -410,7 +472,7 @@
     wg.addColorStop(0.33, '#EB0C6D');
     wg.addColorStop(0.66, '#00BFF3');
     wg.addColorStop(1.0, '#50B048');
-    rr(ctx, 20, 20, W - 40, H - 40, 28);
+    rr(ctx, 20, 20, W - 40, H - 40, 26);
     ctx.lineWidth = 8;
     ctx.strokeStyle = wg;
     ctx.stroke();
@@ -423,7 +485,6 @@
     ctx.fillStyle = wg;
     ctx.fillRect(W / 2 - 140, 218, 280, 6);
 
-    // Exact 25mm NTAG215 Sticker placement ring (25mm @ 300 DPI = 295px diameter)
     ctx.save();
     ctx.beginPath();
     ctx.arc(W / 2, H / 2, 148, 0, Math.PI * 2);
@@ -501,12 +562,8 @@
     }
   }
 
-  function close() {
-    if (layer) { layer.remove(); layer = null; }
-  }
-  function closePicker() {
-    if (pickerLayer) { pickerLayer.remove(); pickerLayer = null; }
-  }
+  function close() { if (layer) { layer.remove(); layer = null; } }
+  function closePicker() { if (pickerLayer) { pickerLayer.remove(); pickerLayer = null; } }
 
   async function openPicker() {
     ensureStyle();
@@ -530,7 +587,7 @@
         return;
       }
       if (pickerTab === 'remaps' && !remappedCards.length) {
-        g.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#9aa4bc;padding:34px;line-height:1.5"><b>No custom remapped cards saved yet!</b><br>Create one in <b>Settings → Card Remapper</b> to auto-import its Title, Artist, Art, Level, Type &amp; Instrument here — or tap <b>ALL 440 CARDS</b> above to print any DropMix card!</div>`;
+        g.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:#9aa4bc;padding:34px;line-height:1.5"><b>No custom remapped cards saved yet!</b><br>Create one in <b>Settings → Card Remapper</b> to auto-import its Title, Artist, Art, Level, Type &amp; Instrument here — or tap <b>ALL 440 CARDS</b> above!</div>`;
         return;
       }
 
@@ -538,7 +595,7 @@
       const list = srcList.filter(c => !q || (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.type || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q));
       g.innerHTML = list.slice(0, 120).map((c, i) => {
         const tc = TYPE_COLORS[c.type] || TYPE_COLORS.Lead;
-        const barBg = tc.wild ? 'linear-gradient(90deg,#FFF100,#EB0C6D,#00BFF3,#50B048)' : tc.c1;
+        const barBg = tc.wild ? 'linear-gradient(90deg,#FFF100,#EB0C6D,#00BFF3,#50B048)' : tc.col;
         return `<div class="cpp-card${c.isCustom ? ' custom' : ''}" data-cpidx="${i}">
           ${c.isCustom ? '<span class="cpp-tag">CUSTOM REMAP</span>' : ''}
           <img src="/art/${encodeURIComponent(c.image || '')}" loading="lazy" alt="">
@@ -572,8 +629,8 @@
     pickerLayer.querySelector('#cpp-tab-all').onclick = () => { pickerTab = 'all'; drawList(); };
     pickerLayer.querySelector('#cpp-q').oninput = ev => { pickerQuery = ev.target.value; drawList(); };
 
-    await fetchRemapsList();
-    if (!remappedCards.length) pickerTab = 'all'; else pickerTab = 'remaps';
+    await Promise.all([fetchRemapsList(), fetchAllDecks()]);
+    pickerTab = remappedCards.length ? 'remaps' : 'all';
     drawList();
 
     if (!pickerCards) {
@@ -584,23 +641,68 @@
     }
   }
 
+  function ensureWildInstruments(c) {
+    if (Array.isArray(c.wildInstruments) && c.wildInstruments.length === 4) return c.wildInstruments;
+    const raw = Array.isArray(c.instruments) ? c.instruments : [];
+    c.wildInstruments = [
+      raw[3] || raw[0] || 'Vocal',
+      raw[2] || raw[1] || 'Guitar',
+      raw[1] || raw[2] || 'Drums',
+      raw[0] || raw[3] || 'Guitar',
+    ];
+    return c.wildInstruments;
+  }
+
   async function open(card) {
     if (!card) return;
-    curCard = Object.assign({ instruments: [] }, card);
+    curCard = Object.assign({ instruments: [], num: '01/15' }, card);
     if (!Array.isArray(curCard.instruments)) curCard.instruments = [];
     ensureStyle();
     close();
-    await fetchRemapsList();
+    await Promise.all([fetchRemapsList(), fetchAllDecks()]);
 
     const isMobile = !(window.OMSettings && window.OMSettings()?.isDesktop);
     const rebuildUi = () => {
       if (!layer) return;
+      const isWild = curCard.type === 'Wild';
       const remapOptions = remappedCards.length
         ? `<option value="">— Import Saved Custom Remap (${remappedCards.length}) —</option>` +
           remappedCards.map((rc, i) => `<option value="${i}">${esc(rc.artist)} — ${esc(rc.name)} (${esc(rc.type)} Lvl ${rc.power})</option>`).join('')
         : '<option value="">No saved custom remaps yet</option>';
 
-      const activeInst = (curCard.instruments && curCard.instruments[0]) || '';
+      const activeInst = (curCard.instruments && curCard.instruments[0]) || (TYPE_COLORS[curCard.type]?.defInst || 'Synth');
+      const wInsts = ensureWildInstruments(curCard);
+
+      const instSectionHtml = isWild
+        ? `<div class="cp-fld">
+            <label>4 WILD INSTRUMENTS (BOTTOM-LEFT)</label>
+            <div class="cp-wgrid">
+              ${WILD_SLOTS.map(ws => `<div class="cp-wbox" style="--wc:${ws.col}">
+                <label>${ws.label}</label>
+                <select data-cpwi="${ws.idx}">${ALL_INSTRUMENTS.map(ins => `<option value="${ins}"${String(wInsts[ws.idx]).toLowerCase() === ins.toLowerCase() ? ' selected' : ''}>${ins}</option>`).join('')}</select>
+              </div>`).join('')}
+            </div>
+          </div>`
+        : `<div class="cp-fld">
+            <label>INSTRUMENT ICON (BOTTOM-LEFT)</label>
+            <div class="cp-insts">
+              ${ALL_INSTRUMENTS.map(inst => `<button type="button" class="cp-chip${String(activeInst).toLowerCase() === inst.toLowerCase() ? ' on' : ''}" data-cpinst="${inst}">${inst.toUpperCase()}</button>`).join('')}
+            </div>
+          </div>`;
+
+      const packPickerHtml = `<div class="cp-fld">
+        <label>PACK ICON (BOTTOM-RIGHT · ${allDecks.length} PACKS)</label>
+        <div class="cp-packs">
+          <div class="cp-pk${!curCard.icon ? ' on' : ''}" data-cppk="" title="Default DM Logo">
+            <div style="width:28px;height:28px;display:grid;place-items:center;font:900 13px/1 inherit;color:#fff">DM</div>
+            <span>DEFAULT</span>
+          </div>
+          ${allDecks.map(pk => `<div class="cp-pk${String(curCard.icon || '').toLowerCase() === pk.icon.toLowerCase() ? ' on' : ''}" data-cppk="${esc(pk.icon)}" title="${esc(pk.name)}">
+            <i style="-webkit-mask-image:url('/ui/${esc(pk.icon)}');mask-image:url('/ui/${esc(pk.icon)}')"></i>
+            <span>${esc(pk.name)}</span>
+          </div>`).join('')}
+        </div>
+      </div>`;
 
       layer.innerHTML = `
         <div class="cp-hd">
@@ -621,17 +723,12 @@
           </div>
           <div class="cp-right">
             <div class="cp-sec">AUTO-IMPORT FROM CUSTOM REMAPPER</div>
-            <div class="cp-fld">
-              <select id="cp-import-rem">${remapOptions}</select>
-            </div>
+            <div class="cp-fld"><select id="cp-import-rem">${remapOptions}</select></div>
+
             <div class="cp-sec">CARD DETAILS (LIVE PREVIEW)</div>
-            <div class="cp-fld">
-              <label>ARTIST</label>
-              <input id="cp-artist" value="${esc(curCard.artist || '')}" placeholder="Artist">
-            </div>
-            <div class="cp-fld">
-              <label>TITLE</label>
-              <input id="cp-name" value="${esc(curCard.name || '')}" placeholder="Song Title">
+            <div class="cp-row2">
+              <div class="cp-fld"><label>ARTIST</label><input id="cp-artist" value="${esc(curCard.artist || '')}" placeholder="Artist"></div>
+              <div class="cp-fld"><label>TITLE</label><input id="cp-name" value="${esc(curCard.name || '')}" placeholder="Song Title"></div>
             </div>
             <div class="cp-row2">
               <div class="cp-fld">
@@ -643,13 +740,12 @@
                 <select id="cp-pow">${[1, 2, 3].map(p => `<option value="${p}"${Number(curCard.power || 2) === p ? ' selected' : ''}>LEVEL ${p}</option>`).join('')}</select>
               </div>
             </div>
-            <div class="cp-fld">
-              <label>INSTRUMENT ICON</label>
-              <div class="cp-insts">
-                ${ALL_INSTRUMENTS.map(inst => `<button type="button" class="cp-chip${String(activeInst).toLowerCase() === inst.toLowerCase() ? ' on' : ''}" data-cpinst="${inst}">${inst.toUpperCase()}</button>`).join('')}
-              </div>
+            ${instSectionHtml}
+            ${packPickerHtml}
+            <div class="cp-row2">
+              <div class="cp-fld"><label>SERIAL</label><input id="cp-ser" value="${esc(curCard.serial || curCard.cid || 'S01 C001')}" placeholder="S01 C001"></div>
+              <div class="cp-fld"><label>CARD #</label><input id="cp-num" value="${esc(curCard.num || '01/15')}" placeholder="01/15"></div>
             </div>
-            <div class="cp-tip">Print at 100% scale (300 DPI) for exact physical DropMix card size (63 × 88 mm). Stick a 25mm NTAG215 sticker on the back target ring to tap &amp; play on your Pixel Fold!</div>
           </div>
         </div>`;
 
@@ -667,19 +763,35 @@
         if (idx === '') return;
         const picked = remappedCards[Number(idx)];
         if (picked) {
-          curCard = Object.assign({}, picked);
+          curCard = Object.assign({ num: '01/15' }, picked);
           window.OMToast?.(`📥 IMPORTED: ${curCard.artist} — ${curCard.name}`);
           rebuildUi();
         }
       };
       layer.querySelector('#cp-artist').oninput = ev => { curCard.artist = ev.target.value; renderPreview(); };
       layer.querySelector('#cp-name').oninput = ev => { curCard.name = ev.target.value; renderPreview(); };
-      layer.querySelector('#cp-type').onchange = ev => { curCard.type = ev.target.value; renderPreview(); };
+      layer.querySelector('#cp-ser').oninput = ev => { curCard.serial = ev.target.value; renderPreview(); };
+      layer.querySelector('#cp-num').oninput = ev => { curCard.num = ev.target.value; renderPreview(); };
+      layer.querySelector('#cp-type').onchange = ev => { curCard.type = ev.target.value; rebuildUi(); };
       layer.querySelector('#cp-pow').onchange = ev => { curCard.power = Number(ev.target.value) || 2; renderPreview(); };
       layer.querySelectorAll('[data-cpinst]').forEach(btn => {
         btn.onclick = () => {
           curCard.instruments = [btn.dataset.cpinst];
           layer.querySelectorAll('[data-cpinst]').forEach(x => x.classList.toggle('on', x === btn));
+          renderPreview();
+        };
+      });
+      layer.querySelectorAll('[data-cpwi]').forEach(sel => {
+        sel.onchange = ev => {
+          const w = ensureWildInstruments(curCard);
+          w[Number(sel.dataset.cpwi)] = ev.target.value;
+          renderPreview();
+        };
+      });
+      layer.querySelectorAll('[data-cppk]').forEach(pkEl => {
+        pkEl.onclick = () => {
+          curCard.icon = pkEl.dataset.cppk || '';
+          layer.querySelectorAll('[data-cppk]').forEach(x => x.classList.toggle('on', x === pkEl));
           renderPreview();
         };
       });
