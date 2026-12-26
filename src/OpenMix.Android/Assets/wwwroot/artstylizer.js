@@ -994,8 +994,34 @@
       #om-sty-layer .sty-btn.cy{border-color:#00E5FF;color:#00E5FF;background:rgba(0,229,255,.14)}
       #om-sty-layer .sty-btn.ai-go{width:100%;padding:12px 16px;font-size:12px;background:linear-gradient(120deg,#00E5FF,#39FF9E);color:#050810;border:0;box-shadow:0 8px 26px rgba(0,229,255,.32)}
 
-      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(350px,560px);gap:18px;padding:14px 20px;overflow:auto;align-items:center}
-      @media (max-width:880px){#om-sty-layer .sty-main{grid-template-columns:1fr;padding:12px}}
+      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,1fr) minmax(320px,560px);gap:16px;padding:12px 18px;overflow:auto;align-items:center}
+      @media (max-width:640px){#om-sty-layer .sty-main{grid-template-columns:1fr;padding:10px;gap:12px;align-items:start}}
+      @media (max-width:900px) and (min-height:600px){
+        #om-sty-layer .sty-main{grid-template-columns:1fr;padding:10px 14px;gap:10px;align-items:start}
+        #om-sty-layer .sty-frame{width:min(310px,38vh,74vw)!important}
+      }
+      @media (max-height:540px){
+        #om-sty-layer .sty-hd{padding:5px 10px;gap:5px}
+        #om-sty-layer .sty-hd b{font-size:12px}
+        #om-sty-layer .sty-tab{padding:5px 9px;font-size:9.2px}
+        #om-sty-layer .sty-btn{padding:6px 10px;font-size:9.5px}
+        #om-sty-layer .sty-btn.ai-go{padding:9px 12px;font-size:10.5px}
+        #om-sty-layer .sty-main{grid-template-columns:minmax(160px,33vw) 1fr;padding:7px 10px;gap:10px;overflow:hidden;align-items:stretch}
+        #om-sty-layer .sty-stage{gap:5px;justify-content:center}
+        #om-sty-layer .sty-frame{width:min(220px,56vh,31vw)!important;border-radius:12px}
+        #om-sty-layer .sty-heard{width:min(240px,32vw);padding:5px 8px;font-size:9px;max-height:76px;overflow:auto}
+        #om-sty-layer #sty-subcap{display:none}
+        #om-sty-layer .sty-panel{max-height:100%;overflow-y:auto;padding:8px 10px;gap:6px;border-radius:14px}
+        #om-sty-layer .sty-chip{padding:4px 8px;font-size:9px}
+        #om-sty-layer .sty-aud{padding:5px 8px;font-size:9.5px}
+        #om-sty-layer .sty-in{padding:6px 8px;font-size:10.5px}
+        #om-sty-layer .sty-pgr{padding:4px 8px}
+        #om-sty-layer .sty-pgr b{font-size:9.5px}
+        #om-sty-layer .sty-pgb{padding:4px 9px;font-size:9px}
+        #om-sty-layer .sty-pre{padding:5px 7px}
+        #om-sty-layer .sty-pre b{font-size:9px}
+        #om-sty-layer .sty-pre small{font-size:8px}
+      }
       #om-sty-layer .sty-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
       #om-sty-layer .sty-frame{position:relative;width:min(450px,78vw,56vh);aspect-ratio:1/1;border-radius:18px;overflow:hidden;
         border:3px solid var(--sc,#FFF100);box-shadow:0 24px 64px rgba(0,0,0,.9),0 0 36px -10px var(--sc,#FFF100);background:#0a0b12}

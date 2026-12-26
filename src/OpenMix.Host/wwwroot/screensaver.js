@@ -10,6 +10,8 @@
     { id: 'stage',    label: 'SPECTRUM STAGE' },
     { id: 'pulse',    label: 'IMMERSIVE PULSE' },
   ];
+  const isVisualizerAllowed = () =>
+    !!(window.OMSettings && window.OMSettings()?.isDesktop) || document.body.classList.contains('fold-tall');
   const isEdgeAllowed = () => document.body.classList.contains('fold-tall');
   const getModes = () => isEdgeAllowed() ? ALL_MODES : ALL_MODES.filter(m => m.id !== 'artframe');
   function currentMode() {
@@ -482,6 +484,7 @@
   }
 
   function launch(st) {
+    if (!isVisualizerAllowed()) return;
     if (st) lastState = st;
     if (open) { renderUi(); return; }
     ensureStyle();
@@ -547,15 +550,21 @@
   // Track user interaction for idle auto-screensaver
   const bump = () => { lastActivityAt = performance.now(); };
   ['pointerdown', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, bump, { passive: true }));
-  window.addEventListener('resize', () => { resizeCanvas(); if (open) renderUi(); });
+  window.addEventListener('resize', () => {
+    if (open && !isVisualizerAllowed()) { close(); return; }
+    resizeCanvas();
+    if (open) renderUi();
+  });
 
-  // Idle auto-launch check (only when actively playing music on Freestyle or Mix Player!)
+  // Idle auto-launch check (only on PC or Unfolded foldable phones, while actively playing music!)
   setInterval(() => {
     if (open) {
+      if (!isVisualizerAllowed()) { close(); return; }
       const clk = document.getElementById('ss-clk');
       if (clk) clk.textContent = clockStr();
       return;
     }
+    if (!isVisualizerAllowed()) return;
     const sec = getTimeoutSec();
     if (!sec || document.hidden) return;
     if (window.__menu || document.getElementById('dc-layer') || document.getElementById('dk-layer') || document.getElementById('us-layer')) return;
@@ -566,9 +575,10 @@
   }, 1500);
 
   window.OMScreensaver = {
-    open: () => launch(lastState),
+    open: () => { if (isVisualizerAllowed()) launch(lastState); },
     close,
     isOpen: () => open,
+    isAllowed: isVisualizerAllowed,
     step: stepFocus,
     cycleMode: () => { document.getElementById('ss-mode')?.click(); },
     onState,

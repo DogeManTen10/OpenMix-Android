@@ -2326,7 +2326,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                 using (var pushContent = new StringContent(JsonSerializer.Serialize(new { remaps = localAll }, jsonOpts), Encoding.UTF8, "application/json"))
                     await http.PostAsync(peerUrl + "/api/remaps/import", pushContent, ct);
 
-                if (!string.IsNullOrWhiteSpace(peerUrl))
+                if (!string.IsNullOrWhiteSpace(peerUrl) && !peerUrl.TrimEnd('/').EndsWith(":5050", StringComparison.Ordinal))
                 {
                     _pcPeerUrl = peerUrl;
                     _pcPeerName = peerName;
@@ -2603,9 +2603,12 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
                 }
             }
 
-            _pcPeerUrl = peerUrl;
-            _pcPeerName = peerName;
-            _pcLastSeenUtc = DateTime.UtcNow;
+            if (!string.IsNullOrWhiteSpace(peerUrl) && !peerUrl.TrimEnd('/').EndsWith(":5050", StringComparison.Ordinal))
+            {
+                _pcPeerUrl = peerUrl;
+                _pcPeerName = peerName;
+                _pcLastSeenUtc = DateTime.UtcNow;
+            }
             if (pulled > 0) _table.Touch();
             Log.Info(Tag, $"mixes-sync: {peerName} pulled={pulled} pushed={pushed} dl={filesDownloaded} ul={filesUploaded}");
             return (true, peerName, peerUrl, pulled, pushed, filesDownloaded, filesUploaded, null);
@@ -4123,7 +4126,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         try { if (File.Exists(buildMarkerPath)) savedBuildId = File.ReadAllText(buildMarkerPath).Trim(); } catch { }
 
         // 1) Check OpenMix PC on local Wi-Fi (instant LAN APK updates!)
-        string? pcUrl = PcConnected ? _pcPeerUrl : null;
+        // Never reuse a cached peer URL that points to another phone (:5050) — only a desktop PC!
+        string? pcUrl = (PcConnected && !string.IsNullOrWhiteSpace(_pcPeerUrl) && !_pcPeerUrl.TrimEnd('/').EndsWith(":5050", StringComparison.Ordinal))
+            ? _pcPeerUrl
+            : null;
         string pcName = _pcPeerName;
         if (string.IsNullOrWhiteSpace(pcUrl))
         {

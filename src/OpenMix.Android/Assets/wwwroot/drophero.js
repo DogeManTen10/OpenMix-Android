@@ -70,6 +70,17 @@
       #om-dh .dh-pad b{font:900 16px/1 inherit;letter-spacing:.08em;color:#fff;text-shadow:0 2px 8px #000}
       #om-dh .dh-pad span{font:800 10px/1 inherit;letter-spacing:.12em;color:rgba(255,255,255,.78)}
       @media (min-width:960px){ #om-dh .dh-touch{height:82px;min-height:74px;max-width:780px;margin:0 auto} }
+      @media (max-height:540px){
+        #om-dh .dh-top{padding:5px 10px;gap:6px}
+        #om-dh .dh-logo{font-size:14px;letter-spacing:.12em}
+        #om-dh .dh-stats{gap:5px;font-size:10px}
+        #om-dh .dh-pill{padding:4px 8px}
+        #om-dh .dh-btn{padding:5px 9px;font-size:9.5px}
+        #om-dh .dh-touch{height:24vh;min-height:68px;max-height:100px;gap:6px;padding:5px 10px 8px}
+        #om-dh .dh-pad{border-radius:11px;padding-bottom:5px;gap:2px}
+        #om-dh .dh-pad b{font-size:13px}
+        #om-dh .dh-pad span{font-size:8.5px}
+      }
     `;
     document.head.appendChild(s);
   }

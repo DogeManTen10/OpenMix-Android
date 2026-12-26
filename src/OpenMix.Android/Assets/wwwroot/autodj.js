@@ -27,36 +27,50 @@
     s.id = 'om-adj-style';
     s.textContent = `
       #om-adj-layer{position:fixed;inset:0;z-index:9670;background:rgba(4,6,14,.88);backdrop-filter:blur(10px);
-        display:flex;align-items:center;justify-content:center;padding:16px;color:#fff;
+        display:flex;align-items:center;justify-content:center;padding:12px;color:#fff;box-sizing:border-box;
         font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif);user-select:none}
-      #om-adj-box{width:min(540px,95vw);max-height:92vh;overflow:auto;background:linear-gradient(165deg,#12172a 0%,#090c17 100%);
-        border:2px solid #00E5FF66;border-radius:22px;padding:18px 20px;box-shadow:0 28px 80px rgba(0,0,0,.85);
-        display:flex;flex-direction:column;gap:14px}
+      #om-adj-box{width:min(540px,96vw);max-height:94vh;overflow:auto;background:linear-gradient(165deg,#12172a 0%,#090c17 100%);
+        border:2px solid #00E5FF66;border-radius:20px;padding:16px 18px;box-sizing:border-box;box-shadow:0 28px 80px rgba(0,0,0,.85);
+        display:flex;flex-direction:column;gap:12px}
+      #om-adj-box .adj-grid{display:flex;flex-direction:column;gap:12px}
+      #om-adj-box .adj-col{display:flex;flex-direction:column;gap:10px;min-width:0}
       #om-adj-box .adj-hd{display:flex;align-items:center;gap:10px}
-      #om-adj-box .adj-hd b{font:900 17px/1 inherit;letter-spacing:.14em;color:#00E5FF;flex:1}
+      #om-adj-box .adj-hd b{font:900 16px/1 inherit;letter-spacing:.14em;color:#00E5FF;flex:1}
       #om-adj-box .adj-x{padding:7px 14px;border-radius:999px;border:1.5px solid #ffffff38;background:#191f34;color:#fff;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer}
-      #om-adj-box .adj-status{padding:12px 14px;border-radius:14px;background:#080b15;border:1.5px solid #ffffff1c;display:flex;align-items:center;gap:12px}
-      #om-adj-box .adj-dot{width:12px;height:12px;border-radius:50%;background:#6b7694;flex:none}
+      #om-adj-box .adj-status{padding:10px 12px;border-radius:14px;background:#080b15;border:1.5px solid #ffffff1c;display:flex;align-items:center;gap:10px}
+      #om-adj-box .adj-dot{width:11px;height:11px;border-radius:50%;background:#6b7694;flex:none}
       #om-adj-box .adj-dot.on{background:#39FF9E;box-shadow:0 0 14px #39FF9E}
       #om-adj-box .adj-stx{flex:1;min-width:0}
-      #om-adj-box .adj-stx b{display:block;font:900 12.5px/1.2 inherit;letter-spacing:.12em;color:#fff}
-      #om-adj-box .adj-stx small{display:block;font:700 10.5px/1.3 inherit;color:#93a3c7;margin-top:2px}
-      #om-adj-box .adj-bgpill{padding:9px 12px;border-radius:12px;background:rgba(57,255,158,.12);border:1px solid rgba(57,255,158,.4);
-        font:800 10.5px/1.35 inherit;color:#8BFFCA;letter-spacing:.06em}
-      #om-adj-box .adj-mainbtn{width:100%;padding:14px 18px;border-radius:999px;border:0;font:900 13.5px/1 inherit;letter-spacing:.14em;cursor:pointer;
+      #om-adj-box .adj-stx b{display:block;font:900 12px/1.2 inherit;letter-spacing:.11em;color:#fff}
+      #om-adj-box .adj-stx small{display:block;font:700 10px/1.3 inherit;color:#93a3c7;margin-top:2px}
+      #om-adj-box .adj-bgpill{padding:8px 11px;border-radius:11px;background:rgba(57,255,158,.12);border:1px solid rgba(57,255,158,.4);
+        font:800 10px/1.3 inherit;color:#8BFFCA;letter-spacing:.05em}
+      #om-adj-box .adj-mainbtn{width:100%;padding:13px 16px;border-radius:999px;border:0;font:900 13px/1 inherit;letter-spacing:.13em;cursor:pointer;
         background:linear-gradient(120deg,#00E5FF,#39FF9E);color:#040812;box-shadow:0 10px 28px rgba(0,229,255,.32)}
       #om-adj-box .adj-mainbtn.stop{background:linear-gradient(120deg,#FF3D6E,#FF8A3D);color:#fff;box-shadow:0 10px 28px rgba(255,61,110,.34)}
       #om-adj-box .adj-mainbtn:active,#om-adj-box .adj-act:active,#om-adj-box .adj-chip:active{transform:scale(.96)}
-      #om-adj-box .adj-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-      #om-adj-box .adj-act{padding:11px 8px;border-radius:13px;border:1.5px solid #ffffff28;background:#14192c;color:#fff;
-        font:900 10.5px/1.2 inherit;letter-spacing:.09em;cursor:pointer;text-align:center}
+      #om-adj-box .adj-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+      #om-adj-box .adj-act{padding:10px 6px;border-radius:12px;border:1.5px solid #ffffff28;background:#14192c;color:#fff;
+        font:900 10px/1.2 inherit;letter-spacing:.08em;cursor:pointer;text-align:center}
       #om-adj-box .adj-act.cy{border-color:#00E5FF66;color:#00E5FF}
       #om-adj-box .adj-act.gd{border-color:#FFF10066;color:#FFF100}
-      #om-adj-box .adj-sec{font:900 10px/1 inherit;letter-spacing:.16em;color:#8e9dc0;text-transform:uppercase}
-      #om-adj-box .adj-chips{display:flex;flex-wrap:wrap;gap:7px}
-      #om-adj-box .adj-chip{padding:8px 12px;border-radius:999px;border:1.5px solid #ffffff24;background:#0a0e1b;color:#c3cde6;
-        font:900 10px/1 inherit;letter-spacing:.1em;cursor:pointer}
+      #om-adj-box .adj-sec{font:900 9.5px/1 inherit;letter-spacing:.15em;color:#8e9dc0;text-transform:uppercase}
+      #om-adj-box .adj-chips{display:flex;flex-wrap:wrap;gap:6px}
+      #om-adj-box .adj-chip{padding:7px 11px;border-radius:999px;border:1.5px solid #ffffff24;background:#0a0e1b;color:#c3cde6;
+        font:900 9.8px/1 inherit;letter-spacing:.09em;cursor:pointer}
       #om-adj-box .adj-chip.on{border-color:#00E5FF;background:rgba(0,229,255,.18);color:#fff;box-shadow:0 0 14px -4px #00E5FF}
+      @media (max-height:540px) and (min-width:600px){
+        #om-adj-box{width:min(760px,96vw);padding:11px 14px;gap:8px;border-radius:16px}
+        #om-adj-box .adj-hd b{font-size:14px}
+        #om-adj-box .adj-x{padding:5px 11px;font-size:10px}
+        #om-adj-box .adj-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:12px;align-items:start}
+        #om-adj-box .adj-col{gap:7px}
+        #om-adj-box .adj-status{padding:8px 10px}
+        #om-adj-box .adj-bgpill{padding:6px 9px;font-size:9.3px}
+        #om-adj-box .adj-mainbtn{padding:10px 12px;font-size:11.5px}
+        #om-adj-box .adj-act{padding:8px 5px;font-size:9.5px}
+        #om-adj-box .adj-chip{padding:6px 9px;font-size:9.2px}
+      }
     `;
     document.head.appendChild(s);
   }
@@ -124,27 +138,33 @@
           <b>🎧 ENDLESS AUTO-DJ</b>
           <button type="button" class="adj-x" id="adj-close">✕ CLOSE</button>
         </div>
-        <div class="adj-status">
-          <div class="adj-dot" id="adj-dot"></div>
-          <div class="adj-stx">
-            <b id="adj-st-main">AUTO-DJ OFF</b>
-            <small id="adj-st-sub">Loading status…</small>
+        <div class="adj-grid">
+          <div class="adj-col">
+            <div class="adj-status">
+              <div class="adj-dot" id="adj-dot"></div>
+              <div class="adj-stx">
+                <b id="adj-st-main">AUTO-DJ OFF</b>
+                <small id="adj-st-sub">Loading status…</small>
+              </div>
+            </div>
+            <div class="adj-bgpill" id="adj-bgpill"></div>
+            <button type="button" class="adj-mainbtn" id="adj-toggle">▶ START ENDLESS AUTO-DJ</button>
+            <div class="adj-acts">
+              <button type="button" class="adj-act cy" id="adj-next">⏭ NEXT MIX</button>
+              <button type="button" class="adj-act" id="adj-swap">🔀 SWAP 1</button>
+              <button type="button" class="adj-act gd" id="adj-save">★ SAVE MIX</button>
+            </div>
           </div>
-        </div>
-        <div class="adj-bgpill" id="adj-bgpill"></div>
-        <button type="button" class="adj-mainbtn" id="adj-toggle">▶ START ENDLESS AUTO-DJ</button>
-        <div class="adj-acts">
-          <button type="button" class="adj-act cy" id="adj-next">⏭ NEXT MIX</button>
-          <button type="button" class="adj-act" id="adj-swap">🔀 SWAP 1 STEM</button>
-          <button type="button" class="adj-act gd" id="adj-save">★ SAVE MIX</button>
-        </div>
-        <div class="adj-sec">TRANSITION PACE</div>
-        <div class="adj-chips">
-          ${PACES.map(p => `<button type="button" class="adj-chip" data-pace="${p.bars}">${p.label}</button>`).join('')}
-        </div>
-        <div class="adj-sec">VIBE / GENRE FOCUS</div>
-        <div class="adj-chips">
-          ${GENRES.map(g => `<button type="button" class="adj-chip" data-genre="${g.id}">${g.label}</button>`).join('')}
+          <div class="adj-col">
+            <div class="adj-sec">TRANSITION PACE</div>
+            <div class="adj-chips">
+              ${PACES.map(p => `<button type="button" class="adj-chip" data-pace="${p.bars}">${p.label}</button>`).join('')}
+            </div>
+            <div class="adj-sec" style="margin-top:4px">VIBE / GENRE FOCUS</div>
+            <div class="adj-chips">
+              ${GENRES.map(g => `<button type="button" class="adj-chip" data-genre="${g.id}">${g.label}</button>`).join('')}
+            </div>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(layer);

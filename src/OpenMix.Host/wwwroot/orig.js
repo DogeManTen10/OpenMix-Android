@@ -36,6 +36,7 @@
   const EDGE_COL = { Lead: '#FFF100', Loop: '#EB0C6D', Beat: '#00BFF3', Bass: '#50B048', Fx: '#c8a6ff' };
   const WILD_CYCLE = ['#EB0C6D', '#FFF100', '#50B048', '#00BFF3'];
   let globalPrevTops = null, recentPlaced = null;
+  const canUseVisualizer = () => !!(settingsCache && settingsCache.isDesktop) || document.body.classList.contains('fold-tall');
   function fit() {
     const vw = stageWrap.clientWidth || innerWidth, vh = stageWrap.clientHeight || innerHeight;
     const k = Math.min(vw / 1920, vh / 1080);
@@ -44,9 +45,17 @@
     stage.style.setProperty('--mg-scale', mgScale.toFixed(4));
     stage.style.setProperty('--mg-left', ((1920 - 1080 * mgScale) / 2).toFixed(1) + 'px');
     stage.style.setProperty('--mg-top', ((1080 - 1920 * mgScale) / 2).toFixed(1) + 'px');
-    document.body.classList.toggle('fold-tall', padY > 60 && !document.body.classList.contains('tabletop'));
+    const wasFoldTall = document.body.classList.contains('fold-tall');
+    const nowFoldTall = padY > 60 && !document.body.classList.contains('tabletop');
+    document.body.classList.toggle('fold-tall', nowFoldTall);
     document.body.classList.toggle('fold-sheet', (innerWidth / Math.max(1, innerHeight)) < 1.25);
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+    if (wasFoldTall !== nowFoldTall) {
+      if (!canUseVisualizer() && window.OMScreensaver && window.OMScreensaver.isOpen()) window.OMScreensaver.close();
+      if (window.OrigUI && typeof lastState !== 'undefined' && lastState) {
+        try { window.OrigUI.render(lastState); } catch {}
+      }
+    }
   }
   addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 120)); fit();
   addEventListener('keydown', e => {
@@ -463,7 +472,7 @@
       : `<svg viewBox="0 0 48 48" width="42" height="42" fill="#FF2D55"><circle cx="24" cy="24" r="13"/></svg>`;
     const recTimeStr = fRecOn ? `${String(Math.floor(fRecSec / 60)).padStart(2, '0')}:${String(Math.floor(fRecSec % 60)).padStart(2, '0')}` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div>${canUseVisualizer() ? `<div class="o-icon" data-a="ss-open" style="color:#000" title="Launch Visualizer Screensaver">${ssSvg}</div>` : ''}<div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -2212,7 +2221,7 @@
     if (!top.contains(document.activeElement)) {
       setHtml(top, topbar(x.isDefault ? esc(x.name).toUpperCase() : `<input class="mx-name" value="${esc(x.name)}" maxlength="40" spellcheck="false" data-id="${x.id}">`,
         `<img data-a="mx-back" src="/ui/sys_back" alt="back" class="mn-top-ic">`,
-        `<span data-a="ss-open" class="mx-exp" title="Visualizer Screensaver"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg></span><span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
+        `${canUseVisualizer() ? `<span data-a="ss-open" class="mx-exp" title="Visualizer Screensaver"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg></span>` : ''}<span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
       const inp = top.querySelector('.mx-name');
       if (inp) {
         const commit = () => { const v = inp.value.trim(); if (v && v !== x.name) post('/api/mixes/rename', { id: inp.dataset.id, name: v }).then(() => { mixesCache = null; }); else inp.value = x.name; };
@@ -2680,7 +2689,7 @@
     el.style.cssText = 'position:fixed;inset:0;z-index:9620;background:rgba(4,6,14,.86);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
     const st = settingsCache || {};
     const isPc = !!st.isDesktop;
-    el.innerHTML = `<div style="width:min(560px,94vw);background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:14px">
+    el.innerHTML = `<div style="width:min(560px,95vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:18px 22px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:12px">
       <div style="display:flex;align-items:center;justify-content:space-between">
         <b style="font-size:18px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE</b>
         <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
@@ -3144,8 +3153,8 @@
             <span class="${st.keepAwake === false ? '' : 'st-on'}" data-a="st-awake">AWAKE: ${st.keepAwake === false ? 'OFF' : 'ON'}</span>
             <span class="${st.batteryNotif === false ? '' : 'st-on'}" data-a="st-bnotif">BATT NOTIF: ${st.batteryNotif === false ? 'OFF' : 'ON'}</span>`}
             ${(!st.isDesktop && window.OMNative && window.OMNative.canPostLiveUpdates && !window.OMNative.canPostLiveUpdates()) ? '<span data-a="st-livecfg">ENABLE LIVE CHIP</span>' : ''}
-            <span class="${window.OMScreensaver && window.OMScreensaver.getTimeoutSec() > 0 ? 'st-on' : ''}" data-a="st-ss">SCREENSAVER: ${window.OMScreensaver ? window.OMScreensaver.label() : '60 SEC'}</span>
-            <span data-a="ss-open">✨ VISUALIZER</span>
+            ${canUseVisualizer() ? `<span class="${window.OMScreensaver && window.OMScreensaver.getTimeoutSec() > 0 ? 'st-on' : ''}" data-a="st-ss">SCREENSAVER: ${window.OMScreensaver ? window.OMScreensaver.label() : '60 SEC'}</span>
+            <span data-a="ss-open">✨ VISUALIZER</span>` : ''}
             <span data-a="st-replay">REPLAY INTRO</span>
             <span data-a="st-text" data-t="openmix-about">ABOUT</span>
           </div>
@@ -4202,7 +4211,7 @@
       else if (a === 'st-fullscreen') post('/api/window/fullscreen', {}).catch(() => {});
       else if (a === 'st-cardbox') openCardBoxModal();
       else if (a === 'st-uistyle') openUiStyleModal();
-      else if (a === 'ss-open') { if (window.OMScreensaver) window.OMScreensaver.open(); }
+      else if (a === 'ss-open') { if (canUseVisualizer() && window.OMScreensaver) window.OMScreensaver.open(); }
       else if (a === 'st-ss') {
         if (window.OMScreensaver) {
           window.OMScreensaver.cycleTimeout();
@@ -5140,6 +5149,15 @@
       .f-rec-pill{display:inline-flex;align-items:center;gap:10px;padding:8px 18px;border-radius:999px;background:rgba(255,45,85,.22);border:2px solid #FF2D55;color:#fff;font:900 24px/1 var(--o-din,sans-serif);letter-spacing:.12em;cursor:pointer;margin-left:10px;box-shadow:0 0 18px rgba(255,45,85,.45)}
       .adj-top-pill{display:inline-flex;align-items:center;gap:8px;padding:8px 18px;border-radius:999px;background:rgba(10,16,30,.78);border:2px solid rgba(0,229,255,.55);color:#8beeff;font:900 22px/1 var(--o-din,sans-serif);letter-spacing:.1em;cursor:pointer;margin-left:10px;white-space:nowrap}
       .adj-top-pill.on{background:linear-gradient(120deg,rgba(0,229,255,.94),rgba(57,255,158,.94));border-color:#fff;color:#040914;box-shadow:0 0 22px rgba(0,229,255,.65)}
+      @media (max-height:540px){
+        #upd-layer,#drpc-layer,#us-layer,#bg-layer,#ic-layer,#cb-layer,#cm-layer{padding:8px!important;box-sizing:border-box}
+        #upd-layer>div,#drpc-layer>div,.us-box,.bg-box,.ic-box,.cb-box,.cm-box{max-height:94vh!important;overflow-y:auto!important;padding:12px 14px!important;gap:8px!important;border-radius:15px!important;box-sizing:border-box}
+        #rm-layer .rm-hd{padding:6px 10px!important}
+        #rm-layer .rm-hd b{font-size:13px!important}
+        #rm-layer .rm-btn{padding:6px 10px!important;font-size:10px!important}
+        #rm-layer .rm-body{grid-template-columns:minmax(180px,36vw) 1fr!important;gap:8px!important;padding:8px!important}
+        #rm-layer .rm-left,#rm-layer .rm-right{padding:8px 10px!important}
+      }
       .f-rec-pill i{width:14px;height:14px;border-radius:50%;background:#FF2D55;box-shadow:0 0 10px #FF2D55;animation:om-rec-pulse 1s ease-in-out infinite}
       @keyframes om-rec-pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.65;transform:scale(.94)}}
       #dc-layer .dc-grid{flex:1 1 auto;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px 18px 34px;display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));grid-auto-rows:max-content;gap:14px;align-content:start;align-items:start}

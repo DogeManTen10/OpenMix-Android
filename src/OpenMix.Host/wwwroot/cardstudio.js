@@ -35,6 +35,14 @@
       #om-cstudio .cs-body{flex:1;min-height:0;overflow:auto;padding:18px 22px 26px;
         display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:20px;align-items:start}
       @media (max-width:960px){#om-cstudio .cs-body{grid-template-columns:1fr}}
+      @media (max-height:740px){
+        #om-cstudio .cs-top{padding:8px 14px}
+        #om-cstudio .cs-body{padding:10px 14px 16px;gap:12px}
+        #om-cstudio .cs-box{padding:11px 13px;gap:8px}
+        #om-cstudio .cs-wf-wrap{height:112px}
+        #om-cstudio .cs-drop{padding:11px}
+        #om-cstudio .cs-card-prev{width:104px;height:136px}
+      }
 
       #om-cstudio .cs-box{background:rgba(12,15,26,.88);border:1.5px solid rgba(255,255,255,.14);border-radius:18px;
         padding:16px 18px;display:flex;flex-direction:column;gap:12px}

@@ -50,8 +50,26 @@
       #om-cp-layer .cp-btn:active{transform:scale(.95)}
       #om-cp-layer .cp-btn.pri{background:#fff;color:#000;border-color:#fff}
       #om-cp-layer .cp-btn.on{border-color:#00E5FF;color:#00E5FF;background:rgba(0,229,255,.12)}
-      #om-cp-layer .cp-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(290px,400px);gap:16px;padding:14px 18px;overflow:auto}
-      @media (max-width:780px){ #om-cp-layer .cp-main{grid-template-columns:1fr;padding:10px 12px} }
+      #om-cp-layer .cp-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,1fr) minmax(280px,420px);gap:14px;padding:12px 16px;overflow:auto}
+      @media (max-width:620px){ #om-cp-layer .cp-main{grid-template-columns:1fr;padding:10px 12px} }
+      @media (max-height:540px){
+        #om-cp-layer .cp-hd{padding:6px 10px;gap:5px}
+        #om-cp-layer .cp-hd b{font-size:12.5px;min-width:110px}
+        #om-cp-layer .cp-btn{padding:6px 9px;font-size:9.5px}
+        #om-cp-layer .cp-main{grid-template-columns:minmax(160px,36vw) 1fr;gap:10px;padding:7px 10px;overflow:hidden}
+        #om-cp-layer .cp-left{gap:6px}
+        #om-cp-layer canvas{max-height:60vh;max-width:34vw;border-radius:10px}
+        #om-cp-layer .cp-right{max-height:100%;overflow-y:auto;padding:8px 10px;gap:7px;border-radius:12px}
+        #om-cp-layer .cp-fld input,#om-cp-layer .cp-fld select{padding:5px 8px;font-size:11.5px}
+        #om-cp-layer .cp-chip{padding:4px 7px;font-size:9.5px}
+        #om-cp-layer .cp-packs{max-height:110px}
+        #om-cp-picker .cpp-hd{padding:7px 10px;gap:6px}
+        #om-cp-picker .cpp-hd b{font-size:12.5px}
+        #om-cp-picker .cpp-btn{padding:6px 10px;font-size:9.5px}
+        #om-cp-picker .cpp-bar{padding:6px 10px 4px}
+        #om-cp-picker input{padding:7px 10px;font-size:12px}
+        #om-cp-picker .cpp-grid{grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:7px;padding:7px 10px 14px}
+      }
       #om-cp-layer .cp-left{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:0}
       #om-cp-layer canvas{max-height:66vh;max-width:92vw;width:auto;height:auto;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.9);background:transparent}
       #om-cp-layer .cp-opts{display:flex;align-items:center;justify-content:center;gap:7px;flex-wrap:wrap}
