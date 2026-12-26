@@ -7,7 +7,7 @@ namespace OpenMix.Android;
 static class Views
 {
     public record CardV(string Cid, string Name, string Artist, string Type, string Image, string Key, string Mode, float Bpm, int Power, string? Fx,
-        string[] Instruments, string Icon, string? Num, string? Print, string? Ability, string? Picto, string[]? Genres = null, string? Year = null, string? Illustrator = null, string? Credits = null);
+        string[] Instruments, string Icon, string? Num, string? Print, string? Ability, string? Picto, string[]? Genres = null, string? Year = null, string? Illustrator = null, string? Credits = null, int NumBars = 8);
     /// <summary>Printed details (print ID, "NN/15") from the set CSVs, for the physical-card look on phones.</summary>
     public static Dictionary<string, (string print, int index, int count)> Print = new();
     public record PadV(int Pad, CardV? Top, string? Source, string? PlayedBy, int Stack, string? Owner, bool Silenced, bool Valid);
@@ -33,7 +33,8 @@ static class Views
         c.Type == CardType.Fx && c.Ability.Length > 0 ? c.Ability : null,
         c.Type == CardType.Fx && c.ScreenText.StartsWith("fx_") ? "fxp_" + c.ScreenText[3..] : null,   // official pictogram (assets_raw/obb_ui)
         c.Genres.Length > 0 ? c.Genres.Select(g => g.StartsWith("genre_") ? g[6..] : g).ToArray() : null,
-        c.Year.Length > 0 ? c.Year : null, c.Illustrator.Length > 0 ? c.Illustrator : null, c.Credits.Length > 0 ? c.Credits : null);
+        c.Year.Length > 0 ? c.Year : null, c.Illustrator.Length > 0 ? c.Illustrator : null, c.Credits.Length > 0 ? c.Credits : null,
+        c.NumBars > 0 ? c.NumBars : 8);
 
     public static StateV Of(Table.Snapshot s) => new(
         s.Version, s.You,
