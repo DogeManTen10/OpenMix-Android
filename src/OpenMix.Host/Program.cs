@@ -369,6 +369,13 @@ _ = Task.Run(async () => { while (true) { await Task.Delay(100); try { table.Tic
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = Array.Empty<string>(), ContentRootPath = ContentPaths.WebRoot() });
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
 builder.WebHost.UseUrls($"http://*:{opt.Port}");   // IPv4 + IPv6 (localhost resolves to ::1 first)
+builder.WebHost.ConfigureKestrel(k =>
+{
+    // Never abort large 455MB LAN APK downloads on slower phone Wi-Fi radios (Galaxy Note 10, etc.)
+    k.Limits.MinResponseDataRate = null;
+    k.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(15);
+    k.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(2);
+});
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
     o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;

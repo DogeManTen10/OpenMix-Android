@@ -4745,41 +4745,89 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
     private async Task DownloadAndInstallApkAsync(string url, string buildId, CancellationToken ct)
     {
         string apkPath = IOPath.Combine(_context.CacheDir!.AbsolutePath, "openmix_update.apk");
+        PowerManager.WakeLock? wl = null;
         try
         {
-            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
-            using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
-            if (!resp.IsSuccessStatusCode)
+            try
             {
-                SetUpdateState("error", 0, "", $"Download failed (HTTP {(int)resp.StatusCode})");
-                return;
+                var pm = (PowerManager?)_context.GetSystemService(Context.PowerService);
+                wl = pm?.NewWakeLock(WakeLockFlags.Partial, "OpenMix::ApkUpdateWakeLock");
+                wl?.SetReferenceCounted(false);
+                wl?.Acquire(10 * 60 * 1000L);
             }
-            long total = resp.Content.Headers.ContentLength ?? 0;
-            lock (_updLock)
-            {
-                _updTotalMb = total / (1024.0 * 1024.0);
-                _updMessage = "Downloading OpenMix update…";
-            }
+            catch { }
 
-            await using (var src = await resp.Content.ReadAsStreamAsync(ct))
-            await using (var dst = new FileStream(apkPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true))
+            using var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
+
+            long total = 0;
+            long got = 0;
+            try { if (File.Exists(apkPath)) File.Delete(apkPath); } catch { }
+
+            const int maxAttempts = 8;
+            for (int attempt = 1; attempt <= maxAttempts; attempt++)
             {
-                var buf = new byte[65536];
-                long got = 0;
-                int n;
-                while ((n = await src.ReadAsync(buf, 0, buf.Length, ct)) > 0)
+                try
                 {
-                    await dst.WriteAsync(buf, 0, n, ct);
-                    got += n;
+                    using var reqMsg = new HttpRequestMessage(HttpMethod.Get, url);
+                    if (got > 0) reqMsg.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(got, null);
+                    using var resp = await http.SendAsync(reqMsg, HttpCompletionOption.ResponseHeadersRead, ct);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        SetUpdateState("error", 0, "", $"Download failed (HTTP {(int)resp.StatusCode})");
+                        return;
+                    }
+
+                    bool resumed = resp.StatusCode == HttpStatusCode.PartialContent && got > 0;
+                    if (!resumed)
+                    {
+                        got = 0;
+                        total = resp.Content.Headers.ContentLength ?? 0;
+                    }
+                    else if (total <= 0)
+                    {
+                        total = resp.Content.Headers.ContentRange?.Length ?? (got + (resp.Content.Headers.ContentLength ?? 0));
+                    }
+
                     lock (_updLock)
                     {
-                        _updDownloadedMb = got / (1024.0 * 1024.0);
-                        _updProgress = total > 0 ? (int)Math.Clamp((got * 95L) / total, 1, 95) : 50;
-                        _updMessage = total > 0
-                            ? $"Downloading… {_updDownloadedMb:F0} / {_updTotalMb:F0} MB"
-                            : $"Downloading… {_updDownloadedMb:F0} MB";
+                        _updTotalMb = total / (1024.0 * 1024.0);
+                        _updMessage = resumed ? $"Resuming download… {got / (1024.0 * 1024.0):F0} / {_updTotalMb:F0} MB" : "Downloading OpenMix update…";
                     }
+
+                    var fmode = resumed ? FileMode.Append : FileMode.Create;
+                    await using (var src = await resp.Content.ReadAsStreamAsync(ct))
+                    await using (var dst = new FileStream(apkPath, fmode, FileAccess.Write, FileShare.None, 65536, true))
+                    {
+                        var buf = new byte[65536];
+                        int n;
+                        while ((n = await src.ReadAsync(buf, 0, buf.Length, ct)) > 0)
+                        {
+                            await dst.WriteAsync(buf, 0, n, ct);
+                            got += n;
+                            lock (_updLock)
+                            {
+                                _updDownloadedMb = got / (1024.0 * 1024.0);
+                                _updProgress = total > 0 ? (int)Math.Clamp((got * 95L) / total, 1, 95) : 50;
+                                _updMessage = total > 0
+                                    ? $"Downloading… {_updDownloadedMb:F0} / {_updTotalMb:F0} MB"
+                                    : $"Downloading… {_updDownloadedMb:F0} MB";
+                            }
+                        }
+                    }
+
+                    if (total > 0 && got < total)
+                        throw new IOException($"Incomplete stream ({got}/{total} bytes)");
+                    break;
+                }
+                catch (Exception ex) when (attempt < maxAttempts && !ct.IsCancellationRequested)
+                {
+                    Log.Warn(Tag, $"APK download attempt {attempt} interrupted at {got} bytes ({ex.Message}) — resuming…");
+                    lock (_updLock)
+                    {
+                        _updMessage = $"Connection hiccup — resuming ({attempt}/{maxAttempts})…";
+                    }
+                    await Task.Delay(Math.Min(3500, attempt * 750), ct);
                 }
             }
 
@@ -4835,6 +4883,10 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             Log.Warn(Tag, $"In-app update failed: {ex}");
             SetUpdateState("error", 0, "", "Update failed: " + ex.Message);
         }
+        finally
+        {
+            try { if (wl != null && wl.IsHeld) wl.Release(); wl?.Dispose(); } catch { }
+        }
     }
 
     public void Dispose()
@@ -4842,6 +4894,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         _cts?.Cancel();
         try { _autoDj.Dispose(); } catch { }
         try { AutoDjMediaService.StopService(_context); } catch { }
+        try { OpenMixAppWidgetProvider.Attach(null!); OpenMixAppWidgetProvider.RefreshAll(_context); } catch { }
         try { if (_updReceiver != null) { _context.UnregisterReceiver(_updReceiver); _updReceiver = null; } } catch { }
         try { if (_multicastLock?.IsHeld == true) _multicastLock.Release(); } catch { }
         try { _discordSdk.Dispose(); } catch { }

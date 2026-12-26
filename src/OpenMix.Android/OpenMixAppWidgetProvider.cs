@@ -6,7 +6,9 @@ using Android.App;
 using Android.Appwidget;
 using Android.Content;
 using Android.Graphics;
+using Android.OS;
 using Android.Util;
+using Android.Views;
 using Android.Widget;
 using IOPath = System.IO.Path;
 
@@ -34,9 +36,10 @@ public interface IOpenMixWidgetHost
 
 /// <summary>
 /// Native Android 4x2 Home-Screen Widget:
-/// • When playing: renders the ENTIRE active mix (up to all 5 card arts side-by-side with slot color frames),
-///   mix title, BPM/Key, and 1-tap Auto-DJ, Play/Pause, Next Mix, and DropMix controls.
-/// • When idle / nothing playing: smoothly cycles through ALL HD DropMix card art on disk!
+/// • When a mix is actively playing: shows ALL active cards of the mix (up to all 5) with colored DropMix frames,
+///   title, BPM/Key, and 1-tap Auto-DJ, Play/Pause, Next Mix, and DropMix buttons.
+/// • When app is fully closed OR nothing is playing on the board: hides ALL text &amp; buttons and displays
+///   a clean, edge-to-edge pure HD card art showcase cycling through all 440 HD cards!
 /// </summary>
 [BroadcastReceiver(
     Name = "com.DogeManTen.OpenMixAndroid.OpenMixAppWidgetProvider",
@@ -60,20 +63,13 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
     public const string ActionDropMix = "com.DogeManTen.OpenMixAndroid.WIDGET_DROPMIX";
     public const string ActionCycleArt = "com.DogeManTen.OpenMixAndroid.WIDGET_CYCLE_ART";
 
-    private static readonly int[] DefaultSlotColors =
-    {
-        unchecked((int)0xFFFFF100),
-        unchecked((int)0xFFEB0C6D),
-        unchecked((int)0xFF00E5FF),
-        unchecked((int)0xFF2996FF),
-        unchecked((int)0xFF50B048),
-    };
+    private const string PrefsName = "openmix_widget_prefs";
+    private const string KeyIdx = "hd_art_idx";
 
     private static volatile IOpenMixWidgetHost? _host;
-    private static readonly object _cycleLock = new();
+    private static readonly object _catLock = new();
     private static string[] _hdArtFiles = Array.Empty<string>();
     private static DateTime _hdScanUtc = DateTime.MinValue;
-    private static int _cycleOffset;
 
     public static void Attach(IOpenMixWidgetHost host) => _host = host;
 
@@ -86,15 +82,31 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
             var ids = mgr.GetAppWidgetIds(new ComponentName(ctx, Java.Lang.Class.FromType(typeof(OpenMixAppWidgetProvider))));
             if (ids == null || ids.Length == 0) return;
 
-            var snap = ResolveSnapshot(advanceIdleCycle);
-            var views = BuildViews(ctx, snap);
+            var snap = GetActiveMixSnapshot();
+            var views = snap != null
+                ? BuildActiveMixViews(ctx, snap)
+                : BuildPureIdleArtViews(ctx, advanceIdleCycle);
             foreach (int id in ids)
                 mgr.UpdateAppWidget(id, views);
+
+            EnsureIdleCycleAlarm(ctx);
         }
         catch (Exception ex)
         {
             Log.Warn("OpenMixWidget", $"RefreshAll error: {ex.Message}");
         }
+    }
+
+    public override void OnEnabled(Context? context)
+    {
+        base.OnEnabled(context);
+        if (context != null) EnsureIdleCycleAlarm(context);
+    }
+
+    public override void OnDisabled(Context? context)
+    {
+        base.OnDisabled(context);
+        if (context != null) CancelIdleCycleAlarm(context);
     }
 
     public override void OnUpdate(Context? context, AppWidgetManager? appWidgetManager, int[]? appWidgetIds)
@@ -103,10 +115,13 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         if (context == null || appWidgetManager == null || appWidgetIds == null) return;
         try
         {
-            var snap = ResolveSnapshot(advanceIdleCycle: true);
-            var views = BuildViews(context, snap);
+            var snap = GetActiveMixSnapshot();
+            var views = snap != null
+                ? BuildActiveMixViews(context, snap)
+                : BuildPureIdleArtViews(context, advance: true);
             foreach (int id in appWidgetIds)
                 appWidgetManager.UpdateAppWidget(id, views);
+            EnsureIdleCycleAlarm(context);
         }
         catch (Exception ex)
         {
@@ -121,7 +136,9 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         string act = intent.Action ?? "";
         if (act == ActionCycleArt)
         {
-            RefreshAll(context, advanceIdleCycle: true);
+            // Only advance when nothing is playing on the board (including when app is fully closed!)
+            if (GetActiveMixSnapshot() == null)
+                RefreshAll(context, advanceIdleCycle: true);
             return;
         }
         if (act is not (ActionAutoDj or ActionPlayPause or ActionNext or ActionDropMix)) return;
@@ -129,12 +146,6 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         var host = _host;
         if (host == null)
         {
-            // App isn't running: NEXT cycles HD art right on the widget; other buttons launch OpenMix cleanly
-            if (act == ActionNext)
-            {
-                RefreshAll(context, advanceIdleCycle: true);
-                return;
-            }
             try
             {
                 var launch = new Intent(context, typeof(MainActivity));
@@ -148,16 +159,11 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
 
         try
         {
-            var cur = host.GetWidgetSnapshot();
-            bool hasCards = cur.Slots.Length > 0;
             switch (act)
             {
                 case ActionAutoDj: host.WidgetToggleAutoDj(); break;
                 case ActionPlayPause: host.WidgetTogglePlayPause(); break;
-                case ActionNext:
-                    if (hasCards || cur.AutoDjOn) host.WidgetNextMix();
-                    else { RefreshAll(context, advanceIdleCycle: true); return; }
-                    break;
+                case ActionNext: host.WidgetNextMix(); break;
                 case ActionDropMix: host.WidgetDropMix(); break;
             }
             RefreshAll(context);
@@ -168,94 +174,152 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         }
     }
 
-    private static string[] GetHdArtCatalog()
+    private static WidgetSnapshot? GetActiveMixSnapshot()
     {
-        lock (_cycleLock)
+        var host = _host;
+        if (host == null) return null;
+        try
+        {
+            var snap = host.GetWidgetSnapshot();
+            return snap.Slots.Length > 0 ? snap : null;
+        }
+        catch { return null; }
+    }
+
+    private static void EnsureIdleCycleAlarm(Context ctx)
+    {
+        try
+        {
+            var am = (AlarmManager?)ctx.GetSystemService(Context.AlarmService);
+            if (am == null) return;
+            var pi = MakeBroadcast(ctx, ActionCycleArt, 599);
+            long intervalMs = 60_000L; // cycle HD art every ~60s even when OpenMix is fully closed!
+            am.SetInexactRepeating(AlarmType.ElapsedRealtime, SystemClock.ElapsedRealtime() + intervalMs, intervalMs, pi);
+        }
+        catch { }
+    }
+
+    private static void CancelIdleCycleAlarm(Context ctx)
+    {
+        try
+        {
+            var am = (AlarmManager?)ctx.GetSystemService(Context.AlarmService);
+            am?.Cancel(MakeBroadcast(ctx, ActionCycleArt, 599));
+        }
+        catch { }
+    }
+
+    private static string[] GetHdArtCatalog(Context ctx)
+    {
+        lock (_catLock)
         {
             if (_hdArtFiles.Length > 0 && (DateTime.UtcNow - _hdScanUtc).TotalMinutes < 15)
                 return _hdArtFiles;
 
             _hdScanUtc = DateTime.UtcNow;
-            var dirs = new[]
+            var roots = new List<string>();
+            try { var ext = ctx.GetExternalFilesDir(null)?.AbsolutePath; if (!string.IsNullOrEmpty(ext)) roots.Add(IOPath.Combine(ext, "OpenMix")); } catch { }
+            try { var fl = ctx.FilesDir?.AbsolutePath; if (!string.IsNullOrEmpty(fl)) roots.Add(IOPath.Combine(fl, "OpenMix")); } catch { }
+            roots.Add("/sdcard/OpenMix");
+
+            string[] subDirs =
             {
-                "/sdcard/OpenMix/assets_raw/card_art_hd",
-                "/sdcard/OpenMix/assets_raw/card_art_png",
-                "/sdcard/OpenMix/art_unpacked",
+                IOPath.Combine("cardassets", "card_hd"),
+                IOPath.Combine("cardassets", "card_png"),
+                IOPath.Combine("cardassets", "card_thumb"),
+                IOPath.Combine("assets_raw", "card_art_hd"),
             };
-            foreach (var dir in dirs)
+
+            foreach (var r in roots)
             {
-                try
+                foreach (var sub in subDirs)
                 {
-                    if (!Directory.Exists(dir)) continue;
-                    var files = Directory.GetFiles(dir, "*.png")
-                        .Concat(Directory.GetFiles(dir, "*.jpg"))
-                        .Concat(Directory.GetFiles(dir, "*.webp"))
-                        .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-                        .ToArray();
-                    if (files.Length > 0)
+                    var dir = IOPath.Combine(r, sub);
+                    try
                     {
-                        _hdArtFiles = files;
-                        // Start at a deterministic-but-varied offset across the whole catalog
-                        if (_cycleOffset == 0)
-                            _cycleOffset = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() % files.Length);
-                        return _hdArtFiles;
+                        if (!Directory.Exists(dir)) continue;
+                        var files = Directory.GetFiles(dir, "*.jpg")
+                            .Concat(Directory.GetFiles(dir, "*.png"))
+                            .Concat(Directory.GetFiles(dir, "*.webp"))
+                            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                            .ToArray();
+                        if (files.Length > 0)
+                        {
+                            _hdArtFiles = files;
+                            Log.Info("OpenMixWidget", $"Loaded {files.Length} HD card arts from {dir}");
+                            return _hdArtFiles;
+                        }
                     }
+                    catch { }
                 }
-                catch { }
             }
             return _hdArtFiles;
         }
     }
 
-    private static WidgetSnapshot ResolveSnapshot(bool advanceIdleCycle)
+    private static Bitmap? DecodeScaled(string path, int targetPx)
     {
-        var host = _host;
-        if (host != null)
+        try
         {
-            try
+            if (!File.Exists(path)) return null;
+            var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+            BitmapFactory.DecodeFile(path, bounds);
+            int sample = 1;
+            while (bounds.OutWidth / (sample * 2) >= targetPx && bounds.OutHeight / (sample * 2) >= targetPx)
+                sample *= 2;
+            var opts = new BitmapFactory.Options { InSampleSize = sample };
+            return BitmapFactory.DecodeFile(path, opts);
+        }
+        catch { return null; }
+    }
+
+    // Pure clean rounded HD card art filling 100% of the widget (zero text, zero buttons!)
+    private static Bitmap? RenderPureHdArtBitmap(string artPath)
+    {
+        using var art = DecodeScaled(artPath, 640);
+        if (art == null) return null;
+        try
+        {
+            const int W = 760, H = 400;
+            const float rad = 44f;
+            var bmp = Bitmap.CreateBitmap(W, H, Bitmap.Config.Argb8888!);
+            using var c = new Canvas(bmp);
+            c.DrawColor(Color.Transparent);
+
+            var outRect = new RectF(0, 0, W, H);
+            using var clip = new global::Android.Graphics.Path();
+            clip.AddRoundRect(outRect, rad, rad, global::Android.Graphics.Path.Direction.Cw!);
+            c.ClipPath(clip);
+
+            // Center-crop the square HD card art cleanly to fill the rounded widget edge-to-edge
+            float srcAspect = (float)art.Width / Math.Max(1, art.Height);
+            float dstAspect = (float)W / H;
+            Rect srcRect;
+            if (srcAspect < dstAspect)
             {
-                var snap = host.GetWidgetSnapshot();
-                if (snap.Slots.Length > 0) return snap;
-                // Board is currently empty -> cycle through all HD card art while keeping live status!
-                return BuildIdleHdGallerySnapshot(snap.AutoDjOn, snap.Playing, advanceIdleCycle);
+                int cropH = Math.Max(1, (int)(art.Width / dstAspect));
+                int top = Math.Max(0, (art.Height - cropH) / 2);
+                srcRect = new Rect(0, top, art.Width, Math.Min(art.Height, top + cropH));
             }
-            catch { }
+            else
+            {
+                int cropW = Math.Max(1, (int)(art.Height * dstAspect));
+                int left = Math.Max(0, (art.Width - cropW) / 2);
+                srcRect = new Rect(left, 0, Math.Min(art.Width, left + cropW), art.Height);
+            }
+
+            using var paint = new Paint(PaintFlags.AntiAlias | PaintFlags.FilterBitmap);
+            c.DrawBitmap(art, srcRect, outRect, paint);
+            return bmp;
         }
-        return BuildIdleHdGallerySnapshot(false, false, advanceIdleCycle);
+        catch (Exception ex)
+        {
+            Log.Warn("OpenMixWidget", $"RenderPureHdArtBitmap error: {ex.Message}");
+            return null;
+        }
     }
 
-    private static WidgetSnapshot BuildIdleHdGallerySnapshot(bool autoDjOn, bool playing, bool advance)
-    {
-        var all = GetHdArtCatalog();
-        if (all.Length == 0)
-            return new WidgetSnapshot(false, autoDjOn, playing, "OPENMIX", "Tap to Mix", "Ready", Array.Empty<WidgetSlotArt>());
-
-        int start;
-        lock (_cycleLock)
-        {
-            if (advance) _cycleOffset = (_cycleOffset + 5) % all.Length;
-            start = _cycleOffset;
-        }
-
-        var slots = new List<WidgetSlotArt>(5);
-        int count = Math.Min(5, all.Length);
-        for (int i = 0; i < count; i++)
-        {
-            string p = all[(start + i) % all.Length];
-            slots.Add(new WidgetSlotArt(p, DefaultSlotColors[i % DefaultSlotColors.Length]));
-        }
-        int page = (start / 5) + 1;
-        int totalPages = Math.Max(1, (all.Length + 4) / 5);
-        return new WidgetSnapshot(
-            false,
-            autoDjOn,
-            playing,
-            "OPENMIX · HD ART",
-            $"HD Art Showcase · {all.Length} Cards",
-            $"{page}/{totalPages} · Tap NEXT or Open",
-            slots.ToArray());
-    }
-
+    // Active mix composite strip showing ALL active cards side-by-side with DropMix slot borders
     private static Bitmap? RenderMixStripBitmap(WidgetSlotArt[] slots)
     {
         if (slots.Length == 0) return null;
@@ -287,35 +351,11 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
                 using var clip = new global::Android.Graphics.Path();
                 clip.AddRoundRect(rect, rad, rad, global::Android.Graphics.Path.Direction.Cw!);
 
-                // Load scaled-down sample so memory stays tiny even for 2K HD card art
-                Bitmap? art = null;
-                try
-                {
-                    if (File.Exists(slots[i].Path))
-                    {
-                        var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
-                        BitmapFactory.DecodeFile(slots[i].Path, bounds);
-                        int sample = 1;
-                        while (bounds.OutWidth / (sample * 2) >= 220 && bounds.OutHeight / (sample * 2) >= 220)
-                            sample *= 2;
-                        var decOpts = new BitmapFactory.Options { InSampleSize = sample };
-                        art = BitmapFactory.DecodeFile(slots[i].Path, decOpts);
-                    }
-                }
-                catch { }
-
+                using var art = DecodeScaled(slots[i].Path, 220);
                 c.Save();
                 c.ClipPath(clip);
-                if (art != null)
-                {
-                    c.DrawBitmap(art, null, rect, paint);
-                    art.Recycle();
-                    art.Dispose();
-                }
-                else
-                {
-                    c.DrawColor(Color.Rgb(18, 22, 36));
-                }
+                if (art != null) c.DrawBitmap(art, null, rect, paint);
+                else c.DrawColor(Color.Rgb(18, 22, 36));
                 c.Restore();
 
                 border.Color = new Color(slots[i].ColorArgb);
@@ -338,9 +378,52 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         return PendingIntent.GetBroadcast(ctx, reqCode, i, flags)!;
     }
 
-    private static RemoteViews BuildViews(Context ctx, WidgetSnapshot snap)
+    private static PendingIntent MakeOpenAppIntent(Context ctx)
+    {
+        var openIntent = new Intent(ctx, typeof(MainActivity));
+        openIntent.SetFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
+        var piFlags = PendingIntentFlags.UpdateCurrent | (OperatingSystem.IsAndroidVersionAtLeast(23) ? PendingIntentFlags.Immutable : 0);
+        return PendingIntent.GetActivity(ctx, 501, openIntent, piFlags)!;
+    }
+
+    private static RemoteViews BuildPureIdleArtViews(Context ctx, bool advance)
     {
         var rv = new RemoteViews(ctx.PackageName, Resource.Layout.openmix_widget);
+        rv.SetViewVisibility(Resource.Id.om_w_idle_art, ViewStates.Visible);
+        rv.SetViewVisibility(Resource.Id.om_w_active_wrap, ViewStates.Gone);
+
+        var all = GetHdArtCatalog(ctx);
+        if (all.Length > 0)
+        {
+            var prefs = ctx.GetSharedPreferences(PrefsName, FileCreationMode.Private);
+            int idx = prefs?.GetInt(KeyIdx, -1) ?? -1;
+            if (idx < 0 || idx >= all.Length)
+                idx = (int)(DateTimeOffset.UtcNow.ToUnixTimeSeconds() % all.Length);
+            else if (advance)
+                idx = (idx + 17) % all.Length; // coprime stride (gcd(17,440)=1) visits EVERY single HD card in varied order!
+            prefs?.Edit()?.PutInt(KeyIdx, idx)?.Apply();
+
+            using var bmp = RenderPureHdArtBitmap(all[idx]);
+            if (bmp != null)
+                rv.SetImageViewBitmap(Resource.Id.om_w_idle_art, bmp);
+            else
+                rv.SetImageViewResource(Resource.Id.om_w_idle_art, Resource.Mipmap.openmix_icon);
+        }
+        else
+        {
+            rv.SetImageViewResource(Resource.Id.om_w_idle_art, Resource.Mipmap.openmix_icon);
+        }
+
+        rv.SetOnClickPendingIntent(Resource.Id.om_widget_root, MakeOpenAppIntent(ctx));
+        return rv;
+    }
+
+    private static RemoteViews BuildActiveMixViews(Context ctx, WidgetSnapshot snap)
+    {
+        var rv = new RemoteViews(ctx.PackageName, Resource.Layout.openmix_widget);
+        rv.SetViewVisibility(Resource.Id.om_w_idle_art, ViewStates.Gone);
+        rv.SetViewVisibility(Resource.Id.om_w_active_wrap, ViewStates.Visible);
+
         rv.SetTextViewText(Resource.Id.om_w_badge, snap.Badge);
         rv.SetTextViewText(Resource.Id.om_w_title, snap.Title);
         rv.SetTextViewText(Resource.Id.om_w_sub, snap.Subtitle);
@@ -353,10 +436,7 @@ public sealed class OpenMixAppWidgetProvider : AppWidgetProvider
         else
             rv.SetImageViewResource(Resource.Id.om_w_art, Resource.Mipmap.openmix_icon);
 
-        var openIntent = new Intent(ctx, typeof(MainActivity));
-        openIntent.SetFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ClearTop);
-        var piFlags = PendingIntentFlags.UpdateCurrent | (OperatingSystem.IsAndroidVersionAtLeast(23) ? PendingIntentFlags.Immutable : 0);
-        rv.SetOnClickPendingIntent(Resource.Id.om_widget_root, PendingIntent.GetActivity(ctx, 501, openIntent, piFlags));
+        rv.SetOnClickPendingIntent(Resource.Id.om_widget_root, MakeOpenAppIntent(ctx));
         rv.SetOnClickPendingIntent(Resource.Id.om_w_autodj, MakeBroadcast(ctx, ActionAutoDj, 502));
         rv.SetOnClickPendingIntent(Resource.Id.om_w_play, MakeBroadcast(ctx, ActionPlayPause, 503));
         rv.SetOnClickPendingIntent(Resource.Id.om_w_next, MakeBroadcast(ctx, ActionNext, 504));
