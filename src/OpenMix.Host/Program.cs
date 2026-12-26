@@ -3217,6 +3217,23 @@ app.MapPost("/api/online/start", async () => Results.Ok(await onlineRoom.StartAs
 app.MapPost("/api/online/stop", () => { onlineRoom.Stop(); return Results.Ok(onlineRoom.Status()); });
 
 // ---- PC-Only Custom Song-to-Card Studio Endpoints ----
+app.MapGet("/api/art/proxy", async (string? url) =>
+{
+    if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out var u)
+        || u.Scheme != Uri.UriSchemeHttps
+        || !(u.Host.EndsWith(".mzstatic.com", StringComparison.OrdinalIgnoreCase) || u.Host.EndsWith(".itunes.apple.com", StringComparison.OrdinalIgnoreCase)))
+        return Results.BadRequest();
+    try
+    {
+        var resp = await lyricsHttp.GetAsync(u);
+        if (!resp.IsSuccessStatusCode) return Results.NotFound();
+        var bytes = await resp.Content.ReadAsByteArrayAsync();
+        var ct = resp.Content.Headers.ContentType?.MediaType ?? "image/jpeg";
+        return Results.File(bytes, ct);
+    }
+    catch { return Results.NotFound(); }
+});
+
 app.MapGet("/api/art/lookup", async (string? q) =>
 {
     if (string.IsNullOrWhiteSpace(q)) return Results.Ok(new { results = Array.Empty<object>() });

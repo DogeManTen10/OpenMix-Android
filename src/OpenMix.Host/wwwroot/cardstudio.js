@@ -12,7 +12,7 @@
   let audioCtx = null, decodedBuf = null, peaks = null;
   let previewSrc = null, previewPlaying = false, previewStartedAt = 0, playheadRaf = 0;
   let bpm = 120, numBars = 8, startSec = 0;
-  let artBase64 = '', artUrl = '';
+  let artBase64 = '', artUrl = '', rawArtSrc = '';
   let tapTimes = [];
   let myCards = [];
 
@@ -388,6 +388,7 @@
         hit.onclick = () => {
           const item = res[Number(hit.dataset.i)];
           artUrl = item.artUrl;
+          rawArtSrc = item.artUrl;
           artBase64 = '';
           box.querySelectorAll('.cs-art-hit').forEach(x => x.classList.toggle('sel', x === hit));
           updateCardPreview();
@@ -477,7 +478,7 @@
     if (sets && !sets.isDesktop) { window.OMToast?.('SONG-TO-CARD STUDIO IS PC ONLY'); return; }
     if (el) return;
     ensureStyle();
-    decodedBuf = null; peaks = null; artBase64 = ''; artUrl = ''; bpm = 120; numBars = 8; startSec = 0;
+    decodedBuf = null; peaks = null; artBase64 = ''; artUrl = ''; rawArtSrc = ''; bpm = 120; numBars = 8; startSec = 0;
 
     el = document.createElement('div');
     el.id = 'om-cstudio';
@@ -520,6 +521,7 @@
             <div style="flex:1;display:flex;flex-direction:column;gap:8px">
               <button class="cs-btn cy" id="cs-fetch-art">🔍 AUTO-FETCH ALBUM ART</button>
               <button class="cs-btn" id="cs-up-art">🖼 UPLOAD COVER IMAGE</button>
+              <button class="cs-btn" id="cs-stylize-art" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 COMIC-ART STYLIZE</button>
               <input type="file" id="cs-art-in" accept="image/*" style="display:none">
             </div>
           </div>
@@ -598,11 +600,25 @@
     el.querySelector('#cs-fetch-art').onclick = lookupArt;
     const artIn = el.querySelector('#cs-art-in');
     el.querySelector('#cs-up-art').onclick = () => artIn.click();
+    el.querySelector('#cs-stylize-art').onclick = () => {
+      const src = rawArtSrc || artBase64 || artUrl;
+      if (!src) { window.OMToast?.('FETCH OR UPLOAD COVER ART FIRST'); return; }
+      window.OMArtStylizer?.open({
+        imageSrc: src,
+        cardType: el.querySelector('#cs-type').value || 'Lead',
+        onApply: dataUrl => {
+          artBase64 = dataUrl;
+          artUrl = '';
+          updateCardPreview();
+          window.OMToast?.('🎨 APPLIED DROPMIX COMIC-ART STYLE!');
+        },
+      });
+    };
     artIn.onchange = () => {
       const f = artIn.files && artIn.files[0];
       if (!f) return;
       const rd = new FileReader();
-      rd.onload = () => { artBase64 = String(rd.result || ''); artUrl = ''; updateCardPreview(); };
+      rd.onload = () => { artBase64 = String(rd.result || ''); rawArtSrc = artBase64; artUrl = ''; updateCardPreview(); };
       rd.readAsDataURL(f);
     };
     ['#cs-name', '#cs-artist', '#cs-type'].forEach(sel => el.querySelector(sel).addEventListener('input', updateCardPreview));
