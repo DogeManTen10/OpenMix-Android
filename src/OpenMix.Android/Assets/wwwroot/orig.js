@@ -4730,7 +4730,7 @@
   const DK_KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
   const DK_WILD_GRAD = 'linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%)';
   const OM_FALLBACK_ART = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23EB0C6D'/%3E%3Cstop offset='34%25' stop-color='%23FFF100'/%3E%3Cstop offset='67%25' stop-color='%2350B048'/%3E%3Cstop offset='100%25' stop-color='%2300BFF3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' fill='%230d0d14'/%3E%3Cpath fill='url(%23g)' fill-rule='evenodd' d='M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z'/%3E%3Cpath fill='url(%23g)' d='M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z'/%3E%3C/svg%3E`;
-  const packMaskCss = icon => `url('/ui/${esc(icon)}?v=2k')`;
+  const packMaskCss = icon => `url('/ui/${esc(icon)}?v=2k2')`;
   function ensureDeckModalStyle() {
     if (document.getElementById('dk-style')) return;
     const s = document.createElement('style'); s.id = 'dk-style';

@@ -3633,6 +3633,21 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
     private async Task ServeUiAssetAsync(HttpListenerContext ctx, string name)
     {
         var safe = IOPath.GetFileNameWithoutExtension(name);
+        // Serve bundled 2048x2048 Real-ESRGAN HD pack icons (including DM-matched om_custom.png) straight from APK assets first
+        try
+        {
+            using var assetStream = _assets.Open("wwwroot/hd_icons/" + safe.ToLowerInvariant() + ".png");
+            using var ms = new MemoryStream();
+            await assetStream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            ctx.Response.ContentType = "image/png";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+            return;
+        }
+        catch { }
         if (safe.Equals("sys_overdrive", StringComparison.OrdinalIgnoreCase)
             || safe.Equals("sys_showdown", StringComparison.OrdinalIgnoreCase)
             || safe.Equals("sys_mixgrid", StringComparison.OrdinalIgnoreCase)
@@ -3642,8 +3657,9 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             {
                 "om_custom" => """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <path fill="#FFFFFF" fill-rule="evenodd" d="M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z"/>
-  <path fill="#FFFFFF" d="M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z"/>
+  <defs><clipPath id="om-cut"><polygon points="0,0 139,0 63,256 0,256"/></clipPath></defs>
+  <path clip-path="url(#om-cut)" fill="#FFFFFF" fill-rule="evenodd" d="M61.5 72.1C96 72.1 115.4 92 115.4 128 115.4 164 96 183.8 61.5 183.8 27 183.8 7.6 164 7.6 128 7.6 92 27 72.1 61.5 72.1ZM61.5 102.2C46.5 102.2 38.7 111 38.7 128 38.7 145 46.5 153.8 61.5 153.8 76.5 153.8 84.3 145 84.3 128 84.3 111 76.5 102.2 61.5 102.2Z"/>
+  <path fill="#FFFFFF" d="M74.8 183.8L150.2 72.1H179.4V125L216 72.1H248.1V183.8H214.4V132L176.2 183.8H146.5V132L113.2 183.8Z"/>
 </svg>
 """,
                 "sys_overdrive" => """
@@ -3687,21 +3703,6 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             ctx.Response.Close();
             return;
         }
-        // Serve bundled 2048x2048 Real-ESRGAN HD pack icons straight from APK assets first so updates apply immediately
-        try
-        {
-            using var assetStream = _assets.Open("wwwroot/hd_icons/" + safe.ToLowerInvariant() + ".png");
-            using var ms = new MemoryStream();
-            await assetStream.CopyToAsync(ms);
-            var bytes = ms.ToArray();
-            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
-            ctx.Response.ContentType = "image/png";
-            ctx.Response.ContentLength64 = bytes.Length;
-            await ctx.Response.OutputStream.WriteAsync(bytes);
-            ctx.Response.Close();
-            return;
-        }
-        catch { }
         var path = new[]
         {
             IOPath.Combine(_uiDir, "hd_icons", safe + ".png"),
