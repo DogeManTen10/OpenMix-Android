@@ -93,6 +93,37 @@
     } catch {}
   }
 
+  // Card-signature haptic pulse matching the hovered card's stem type & power level
+  function pulseCardSignature(type, power) {
+    const pScale = power === 1 ? 0.78 : (power === 2 ? 0.94 : 1.12);
+    const t = String(type || '').toLowerCase();
+    if (t === 'bass') rumblePulse(0.46 * pScale, 46, 0.08);
+    else if (t === 'beat') rumblePulse(0.38 * pScale, 32, 0.24 * pScale);
+    else if (t === 'lead') rumblePulse(0.08, 28, 0.42 * pScale);
+    else if (t === 'loop') rumblePulse(0.24 * pScale, 36, 0.30 * pScale);
+    else if (t === 'wild') rumblePulse(0.36 * pScale, 44, 0.44 * pScale);
+    else rumblePulse(0.14, 24, 0.24);
+  }
+  function pulseHoveredSlot(k) {
+    const st = window.OMState && window.OMState();
+    const c = st && st.pads && st.pads[k] && st.pads[k].top;
+    if (c) pulseCardSignature(c.type, c.power);
+    else rumblePulse(0.10, 20, 0.18);
+  }
+  let lastHovCardEl = null;
+  function pulseHoveredCardEl(el) {
+    if (!el || el === lastHovCardEl) return;
+    lastHovCardEl = el;
+    const col = colorForCardEl(el);
+    const type = col === 'wild' ? 'wild'
+      : col === '#50B048' ? 'bass'
+      : col === '#00BFF3' ? 'beat'
+      : col === '#FFF100' ? 'lead'
+      : col === '#EB0C6D' ? 'loop' : 'fx';
+    const pips = el.querySelectorAll('.pips i').length || 2;
+    pulseCardSignature(type, pips);
+  }
+
   const GLYPHS = {
     ps:   { a: '✕', b: '○', x: '□', y: '△', lb: 'L1', rb: 'R1', lt: 'L2', rt: 'R2', view: 'CREATE', menu: 'OPTIONS', l3: 'L3', name: 'PS5 DualSense' },
     xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', lt: 'LT', rt: 'RT', view: 'VIEW',   menu: 'MENU',    l3: 'LS', name: 'Xbox Controller' },
@@ -573,11 +604,7 @@
     if (helpOpen) return 'help';
     if (window.OMDropHero && window.OMDropHero.isOpen()) return 'hero';
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) return 'saber';
-    if (window.OMPackOpener && window.OMPackOpener.isOpen()) return 'menu';
-    if (window.OMBoard3D && window.OMBoard3D.isOpen()) return 'menu';
-    if (window.OMSmartClock && window.OMSmartClock.isOpen()) return 'menu';
     if (window.OMScreensaver && window.OMScreensaver.isOpen()) return 'ss';
-    if (window.OMCardBinder && window.OMCardBinder.isOpen()) return 'binder';
     if (window.OMDigital && window.OMDigital.isOpen()) return 'cards';
     if (getTopModalContainer()) return 'menu';
     if (getFreestyleSlots().length === 5) return 'freestyle';
@@ -823,10 +850,12 @@
       gridIdx = Math.max(0, Math.min(cards.length - 1, gridIdx));
       cards.forEach((c, i) => c.classList.toggle('gp-card-focus', i === gridIdx));
       const cardCol = colorForCardEl(cards[gridIdx]);
+      pulseHoveredCardEl(cards[gridIdx]);
       positionBoxCursor(cards[gridIdx], `${gl.a} DROP ON SLOT ${slot + 1}`, cardCol);
       syncNativeFocus('cards', slot, cardCol, '', 0);
       return;
     }
+    lastHovCardEl = null;
 
     document.querySelectorAll('.gp-card-focus').forEach(el => el.classList.remove('gp-card-focus'));
 
@@ -1052,13 +1081,6 @@
       return;
     }
 
-    if (ctx === 'binder') {
-      if (b === 1) { window.OMCardBinder.close(); return; }
-      if (b === 14 || b === 4) { window.OMCardBinder.step(-1); rumblePulse(0.18, 30, 0.3); return; }
-      if (b === 15 || b === 5) { window.OMCardBinder.step(1); rumblePulse(0.18, 30, 0.3); return; }
-      return;
-    }
-
     if (b === 8) { window.OMRecord?.toggle(); return; }
     if (b === 9) {
       const pauseBtn = document.querySelector('[data-a="menu"], [data-a="resume"]');
@@ -1177,8 +1199,8 @@
     }
 
     // Freestyle / Stage slot controls (when Studio panel is CLOSED)
-    if (b === 14) { slot = (slot + 4) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
-    if (b === 15) { slot = (slot + 1) % 5; rumblePulse(0.14, 26, 0.25); syncVisuals(); renderHud(); return; }
+    if (b === 14) { slot = (slot + 4) % 5; pulseHoveredSlot(slot); syncVisuals(); renderHud(); return; }
+    if (b === 15) { slot = (slot + 1) % 5; pulseHoveredSlot(slot); syncVisuals(); renderHud(); return; }
     if (b === 12) { enterFreestyleTopBar(getFreestyleSlots()[slot]); return; }
     if (b === 13) { toggleStudioPanel(true); return; }
     if (b === 0) { gridIdx = 0; window.OMDigital?.openForSlot(slot); rumblePulse(0.28, 42, 0.35); renderHud(); return; }
@@ -1349,21 +1371,34 @@
       renderHud();
     }
 
-    // For native Windows HID/XInput (activeGpIdx === -2), the C# host runs beat-locked 40Hz rumble + DualSense lightbar sync directly.
-    // Keep JS-side VU kick rumble for browser Gamepad API fallback (activeGpIdx >= 0).
+    // For native Windows HID/XInput (activeGpIdx === -2), the C# host runs 40Hz hovered-card reactive rumble + DualSense lightbar sync directly.
+    // Browser Gamepad API fallback (activeGpIdx >= 0): also match the hovered Freestyle card's live VU & type!
     if (activeGpIdx >= 0 && getRumbleMode() !== 'off') {
       const vu = window.__neoAudio && window.__neoAudio.shown;
       if (vu && vu.length >= 5) {
-        const kickBass = Math.max(Number(vu[3]) || 0, Number(vu[4]) || 0);
-        const rise = kickBass - prevBassVu;
-        prevBassVu = kickBass * 0.72 + prevBassVu * 0.28;
+        const st = window.OMState && window.OMState();
+        const hovCard = (ctx === 'freestyle' && st && st.pads && st.pads[slot]) ? st.pads[slot].top : null;
+        const cardVu = hovCard ? (Number(vu[slot]) || 0) : Math.max(Number(vu[3]) || 0, Number(vu[4]) || 0);
+        const rise = cardVu - prevBassVu;
+        prevBassVu = cardVu * 0.66 + prevBassVu * 0.34;
         if (wantFx && now - lastRumbleAt > 95) {
           lastRumbleAt = now;
           const depth = Math.max(lt, rt);
           rumblePulse(0.18 + depth * 0.28, 85, 0.35 + depth * 0.45);
-        } else if (rise > 0.14 && kickBass > 0.32 && now - lastRumbleAt > 145) {
+        } else if (hovCard && cardVu > 0.12 && now - lastRumbleAt > 80) {
           lastRumbleAt = now;
-          rumblePulse(Math.min(0.95, 0.32 + kickBass * 0.55), 70, 0.16);
+          const t = String(hovCard.type || '').toLowerCase();
+          const pSc = hovCard.power === 1 ? 0.8 : (hovCard.power === 2 ? 0.94 : 1.08);
+          const v = Math.min(1, cardVu * pSc);
+          if (t === 'bass') rumblePulse(v * 0.9, 85, v * 0.14);
+          else if (t === 'beat') rumblePulse(Math.min(1, v * 0.72 + Math.max(0, rise) * 0.9), 62, v * 0.42);
+          else if (t === 'lead') rumblePulse(v * 0.16, 85, v * 0.86);
+          else if (t === 'loop') rumblePulse(v * 0.52, 85, v * 0.58);
+          else if (t === 'wild') rumblePulse(v * 0.78, 85, v * 0.80);
+          else rumblePulse(v * 0.24, 75, v * 0.78);
+        } else if (!hovCard && ctx !== 'freestyle' && rise > 0.14 && cardVu > 0.32 && now - lastRumbleAt > 145) {
+          lastRumbleAt = now;
+          rumblePulse(Math.min(0.95, 0.32 + cardVu * 0.55), 70, 0.16);
         }
       }
     }
@@ -1468,10 +1503,10 @@
         if (targets.length) {
           studioItemIdx = (studioItemIdx + (lx > 0 ? 1 : targets.length - 1)) % targets.length;
           slot = targets[studioItemIdx].slot;
-          rumblePulse(0.14, 24, 0.22);
+          pulseHoveredSlot(slot);
         }
       }
-      else if (ctx === 'freestyle') { slot = (slot + (lx > 0 ? 1 : 4)) % 5; rumblePulse(0.14, 24, 0.22); }
+      else if (ctx === 'freestyle') { slot = (slot + (lx > 0 ? 1 : 4)) % 5; pulseHoveredSlot(slot); }
     }
     if (Math.abs(ly) > 0.55 && now - lastNavAt > 200) {
       lastNavAt = now;

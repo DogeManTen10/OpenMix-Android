@@ -1840,7 +1840,9 @@ table.Music += cmd =>
 _ = Task.Run(async () =>
 {
     int lastBeatIdx = -1;
+    int lastRumbleSlot = -1;
     float prevBass = 0f;
+    float prevCardVu = 0f;
     long lastTransientMs = 0;
     float smoothR = 0f, smoothG = 185f, smoothB = 255f;
 
@@ -1869,8 +1871,10 @@ _ = Task.Run(async () =>
             float totalEnergy = 0f;
             for (int i = 0; i < 5; i++) if (lv[i] > totalEnergy) totalEnergy = lv[i];
 
-            // ---- 1) Beat-Locked Dynamic Rumble Sync ----
+            // ---- 1) Hovered-Card Reactive Rumble (Freestyle) + Beat-Locked Mix Fallback ----
             float rScale = RumbleScale();
+            bool hasRecentFocus = (now - gpFocusUpdatedMs) < 4000;
+            int fSlot = hasRecentFocus ? gpFocusSlot : -1;
             if (rScale > 0f)
             {
                 bool fxHeld = !string.IsNullOrEmpty(gpFocusFx) && (now - gpFocusUpdatedMs) < 1500;
@@ -1879,8 +1883,92 @@ _ = Task.Run(async () =>
                     float d = Math.Clamp(gpFocusFxDepth, 0.25f, 1f);
                     nativeGamepad.SetReactiveRumble((0.18f + 0.30f * d) * rScale, (0.34f + 0.48f * d) * rScale, 120);
                 }
+                else if (playing && gpFocusCtx == "freestyle" && fSlot is >= 0 and < 5)
+                {
+                    var hoveredCard = table.Top(fSlot);
+                    if (fSlot != lastRumbleSlot)
+                    {
+                        lastRumbleSlot = fSlot;
+                        prevCardVu = 0f;
+                    }
+
+                    if (hoveredCard != null)
+                    {
+                        // Lock vibration directly onto THIS hovered card's real-time audio meter & card type!
+                        float cardVu = Math.Clamp(lv[fSlot], 0f, 1f);
+                        float cardRise = cardVu - prevCardVu;
+                        prevCardVu = cardVu * 0.62f + prevCardVu * 0.38f;
+                        float lvlGain = hoveredCard.Power switch { 1 => 0.80f, 2 => 0.94f, _ => 1.10f };
+
+                        if (cardVu > 0.05f)
+                        {
+                            float env = MathF.Pow(cardVu, 0.85f) * lvlGain;
+                            float s = 0f, w = 0f;
+                            switch (hoveredCard.Type)
+                            {
+                                case CardType.Bass:
+                                    // Deep, weighty low-frequency left-motor bass rumble
+                                    s = Math.Clamp(env * 0.92f + Math.Max(0f, cardRise) * 0.45f, 0f, 1f);
+                                    w = Math.Clamp(env * 0.14f, 0f, 0.30f);
+                                    break;
+                                case CardType.Beat:
+                                    // Tight percussive drum groove: snappy left kick + right snare hits
+                                    float punch = cardRise > 0.06f ? Math.Clamp(cardRise * 1.9f, 0f, 0.65f) : 0f;
+                                    s = Math.Clamp(env * 0.66f + punch, 0f, 1f);
+                                    w = Math.Clamp(env * 0.36f + punch * 0.72f, 0f, 0.95f);
+                                    if (cardRise > 0.12f && cardVu > 0.24f && (now - lastTransientMs) > 95)
+                                    {
+                                        lastTransientMs = now;
+                                        nativeGamepad.Rumble(Math.Clamp(s * 1.12f, 0.25f, 0.98f) * rScale,
+                                            Math.Clamp(w * 1.05f, 0.15f, 0.82f) * rScale, 48);
+                                    }
+                                    break;
+                                case CardType.Lead:
+                                    // Bright melodic right-motor buzz tracking vocals / lead synth
+                                    s = Math.Clamp(env * 0.18f, 0f, 0.38f);
+                                    w = Math.Clamp(env * 0.90f + Math.Max(0f, cardRise) * 0.35f, 0f, 1f);
+                                    break;
+                                case CardType.Loop:
+                                    // Warm rhythmic mid-range dual-motor groove
+                                    s = Math.Clamp(env * 0.52f + Math.Max(0f, cardRise) * 0.25f, 0f, 0.92f);
+                                    w = Math.Clamp(env * 0.60f + Math.Max(0f, cardRise) * 0.28f, 0f, 0.94f);
+                                    break;
+                                case CardType.Wild:
+                                    // Lush full-spectrum dual-motor resonance with beat shimmer
+                                    float shimmer = 0.82f + 0.18f * MathF.Sin(now * 0.025f);
+                                    s = Math.Clamp((env * 0.78f + beatPulse * 0.14f) * shimmer, 0f, 1f);
+                                    w = Math.Clamp((env * 0.82f + beatPulse * 0.16f) * shimmer, 0f, 1f);
+                                    if (cardRise > 0.13f && cardVu > 0.28f && (now - lastTransientMs) > 110)
+                                    {
+                                        lastTransientMs = now;
+                                        nativeGamepad.Rumble(Math.Clamp(s, 0.28f, 0.96f) * rScale,
+                                            Math.Clamp(w, 0.28f, 0.96f) * rScale, 54);
+                                    }
+                                    break;
+                                default: // Fx
+                                    float flt = 0.55f + 0.45f * MathF.Abs(MathF.Sin(now * 0.045f));
+                                    s = Math.Clamp(env * 0.22f * flt, 0f, 0.5f);
+                                    w = Math.Clamp(env * 0.88f * flt, 0f, 1f);
+                                    break;
+                            }
+                            nativeGamepad.SetReactiveRumble(s * rScale, w * rScale, 90);
+                        }
+                        else
+                        {
+                            nativeGamepad.SetReactiveRumble(0f, 0f, 0);
+                        }
+                    }
+                    else
+                    {
+                        // Empty hovered slot -> silence reactive rumble so hovering a loaded card pops!
+                        prevCardVu = 0f;
+                        nativeGamepad.SetReactiveRumble(0f, 0f, 0);
+                    }
+                }
                 else if (playing && totalEnergy > 0.14f)
                 {
+                    lastRumbleSlot = -1;
+                    prevCardVu = 0f;
                     if (beatIdx >= 0 && beatIdx != lastBeatIdx)
                     {
                         lastBeatIdx = beatIdx;
@@ -1915,6 +2003,9 @@ _ = Task.Run(async () =>
                 else
                 {
                     lastBeatIdx = -1;
+                    lastRumbleSlot = -1;
+                    prevCardVu = 0f;
+                    nativeGamepad.SetReactiveRumble(0f, 0f, 0);
                 }
             }
             prevBass = bassEnergy * 0.68f + prevBass * 0.32f;
@@ -1933,8 +2024,6 @@ _ = Task.Run(async () =>
                     for (int i = 0; i < 5; i++)
                         if (table.Top(i) != null) slotMask |= (byte)(1 << i);
 
-                    bool hasRecentFocus = (now - gpFocusUpdatedMs) < 4000;
-                    int fSlot = hasRecentFocus ? gpFocusSlot : -1;
                     if (now < gpRiserUntilMs)
                     {
                         // Riser sweep animation across all 5 player LEDs
@@ -2017,10 +2106,11 @@ _ = Task.Run(async () =>
                             {
                                 tr = fr; tg = fg; tb = fb;
                             }
-                            // In SYNC mode, pulse the focused card color with the beat! In SLOT mode, keep it steady & vivid.
+                            // In SYNC mode, pulse the focused card color with THAT hovered card's live audio! In SLOT mode, keep it steady & vivid.
                             if (controllerLightbar == "sync" && playing)
                             {
-                                float gain = 0.42f + 0.58f * Math.Clamp(beatPulse * 0.85f + totalEnergy * 0.35f, 0f, 1f);
+                                float focusVu = (fSlot is >= 0 and < 5 && table.Top(fSlot) != null) ? lv[fSlot] : totalEnergy;
+                                float gain = 0.38f + 0.62f * Math.Clamp(focusVu * 0.95f + beatPulse * 0.25f, 0f, 1f);
                                 tr *= gain; tg *= gain; tb *= gain;
                             }
                         }
