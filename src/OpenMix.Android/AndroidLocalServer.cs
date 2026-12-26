@@ -140,6 +140,9 @@ internal sealed class AndroidLocalServer : IDisposable
     private string _controllerRumble = "light";
     private bool _discordRpc = true;
     private string _discordClientId = DiscordSocialAndroidRpc.DefaultApplicationId;
+    private bool _liveLyrics = true;
+    private bool _chameleonColors = false;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly DiscordSocialAndroidRpc _discordSdk = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _discordArtCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly System.Net.Http.HttpClient _artLookupHttp = new() { Timeout = TimeSpan.FromSeconds(3.5) };
@@ -506,6 +509,8 @@ internal sealed class AndroidLocalServer : IDisposable
                 if (r.TryGetProperty("controllerRumble", out var crv) && crv.GetString() is { Length: > 0 } crs) _controllerRumble = crs.ToLowerInvariant();
                 if (r.TryGetProperty("discordRpc", out var drpv)) _discordRpc = drpv.GetBoolean();
                 if (r.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) _discordClientId = dcs.Trim();
+                if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
+                if (r.TryGetProperty("chameleonColors", out var chv)) _chameleonColors = chv.GetBoolean();
             }
         }
         catch { }
@@ -648,6 +653,8 @@ internal sealed class AndroidLocalServer : IDisposable
                 controllerRumble = _controllerRumble,
                 discordRpc = _discordRpc,
                 discordClientId = _discordClientId,
+                liveLyrics = _liveLyrics,
+                chameleonColors = _chameleonColors,
             }));
         }
         catch { }
@@ -732,6 +739,8 @@ internal sealed class AndroidLocalServer : IDisposable
         discordRpc = _discordRpc,
         discordClientId = _discordClientId,
         discordConnected = _discordSdk.Connected,
+        liveLyrics = _liveLyrics,
+        chameleonColors = _chameleonColors,
         isDesktop = false,
         pcConnected = PcConnected,
         pcUrl = PcConnected ? _pcPeerUrl : null,
@@ -1064,6 +1073,8 @@ internal sealed class AndroidLocalServer : IDisposable
                     _discordClientId = string.IsNullOrWhiteSpace(dci) ? DiscordSocialAndroidRpc.DefaultApplicationId : dci.Trim();
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId);
+                if (req.LiveLyrics is bool llb) _liveLyrics = llb;
+                if (req.ChameleonColors is bool chb) _chameleonColors = chb;
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -1563,6 +1574,128 @@ internal sealed class AndroidLocalServer : IDisposable
             try { File.Delete(res.Value.Path); } catch { }
             _lastRecName = fname;
             await WriteJsonAsync(ctx, new { ok = true, recording = false, seconds = Math.Round(res.Value.Seconds, 1), fileName = fname, savedTo = savedLoc });
+            return;
+        }
+        if (method == "GET" && r == "audio-stream")
+        {
+            if (_mix == null) { ctx.Response.StatusCode = 503; ctx.Response.Close(); return; }
+            ctx.Response.ContentType = "audio/wav";
+            ctx.Response.Headers["Cache-Control"] = "no-store, no-cache";
+            var header = LiveRecorder.BuildStreamingWavHeader(_mix.SampleRate);
+            var (subId, reader) = _recorder.SubscribeStream();
+            try
+            {
+                await ctx.Response.OutputStream.WriteAsync(header, ct);
+                await ctx.Response.OutputStream.FlushAsync(ct);
+                await foreach (var chunk in reader.ReadAllAsync(ct))
+                {
+                    await ctx.Response.OutputStream.WriteAsync(chunk, ct);
+                    await ctx.Response.OutputStream.FlushAsync(ct);
+                }
+            }
+            catch { }
+            finally { _recorder.UnsubscribeStream(subId); try { ctx.Response.Close(); } catch { } }
+            return;
+        }
+        if (method == "POST" && r == "record/video")
+        {
+            try
+            {
+                var recDir = IOPath.Combine(_root, "cache", "recordings");
+                Directory.CreateDirectory(recDir);
+                string ext = (ctx.Request.QueryString["ext"] ?? "").Trim().ToLowerInvariant();
+                if (ext is not ("mp4" or "webm")) ext = "webm";
+                string mime = ext == "mp4" ? "video/mp4" : "video/webm";
+                string fname = $"OpenMix_Video_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}";
+                string tmpPath = IOPath.Combine(recDir, fname);
+                using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write))
+                    await ctx.Request.InputStream.CopyToAsync(fs, ct);
+                string savedLoc = SaveToDownloads(tmpPath, fname, mime);
+                try { File.Delete(tmpPath); } catch { }
+                _lastRecName = fname;
+                await WriteJsonAsync(ctx, new { ok = true, fileName = fname, savedTo = savedLoc });
+            }
+            catch (Exception ex) { await WriteJsonAsync(ctx, new { error = ex.Message }, 400); }
+            return;
+        }
+        if (method == "GET" && r == "lyrics")
+        {
+            string rawA = ctx.Request.QueryString["artist"] ?? "";
+            string rawT = ctx.Request.QueryString["title"] ?? "";
+            string Clean(string s)
+            {
+                s = System.Text.RegularExpressions.Regex.Replace(s, @"\s*[\(\[](?:ft\.?|feat\.?|featuring|remix|radio edit|edit|explicit|clean)[^\)\]]*[\)\]]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+(?:ft\.?|feat\.?)\s+.*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                return s.Trim();
+            }
+            string a = Clean(rawA), t = Clean(rawT);
+            if (string.IsNullOrWhiteSpace(t)) { await WriteJsonAsync(ctx, new { ok = false, lines = Array.Empty<object>() }); return; }
+            string key = $"{a}|{t}";
+            if (_lyricsCache.TryGetValue(key, out var cached)) { await WriteJsonAsync(ctx, cached); return; }
+            try
+            {
+                string url = $"https://lrclib.net/api/get?artist_name={Uri.EscapeDataString(a)}&track_name={Uri.EscapeDataString(t)}";
+                using var reqMsg = new HttpRequestMessage(HttpMethod.Get, url);
+                reqMsg.Headers.TryAddWithoutValidation("User-Agent", "OpenMix/1.0");
+                using var resp = await _artLookupHttp.SendAsync(reqMsg, ct);
+                JsonElement hit = default; bool found = false;
+                if (resp.IsSuccessStatusCode)
+                {
+                    using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+                    hit = doc.RootElement.Clone(); found = true;
+                }
+                if (!found)
+                {
+                    using var sReq = new HttpRequestMessage(HttpMethod.Get, $"https://lrclib.net/api/search?q={Uri.EscapeDataString((a + " " + t).Trim())}");
+                    sReq.Headers.TryAddWithoutValidation("User-Agent", "OpenMix/1.0");
+                    using var sResp = await _artLookupHttp.SendAsync(sReq, ct);
+                    if (sResp.IsSuccessStatusCode)
+                    {
+                        using var doc = JsonDocument.Parse(await sResp.Content.ReadAsStringAsync(ct));
+                        if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                        {
+                            foreach (var el in doc.RootElement.EnumerateArray())
+                                if (el.TryGetProperty("syncedLyrics", out var sl) && sl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sl.GetString()))
+                                { hit = el.Clone(); found = true; break; }
+                            if (!found) { hit = doc.RootElement[0].Clone(); found = true; }
+                        }
+                    }
+                }
+                if (found)
+                {
+                    string? synced = hit.TryGetProperty("syncedLyrics", out var slp) && slp.ValueKind == JsonValueKind.String ? slp.GetString() : null;
+                    string? plain = hit.TryGetProperty("plainLyrics", out var plp) && plp.ValueKind == JsonValueKind.String ? plp.GetString() : null;
+                    var lines = new List<object>();
+                    var rx = new System.Text.RegularExpressions.Regex(@"\[(\d+):(\d+(?:\.\d+)?)\](.*)");
+                    if (!string.IsNullOrWhiteSpace(synced))
+                    {
+                        foreach (var raw in synced.Split('\n'))
+                        {
+                            var m = rx.Match(raw);
+                            if (!m.Success) continue;
+                            double min = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                            double sec = double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                            string text = m.Groups[3].Value.Trim();
+                            if (text.Length > 0) lines.Add(new { t = Math.Round(min * 60.0 + sec, 2), text });
+                        }
+                    }
+                    bool hasSynced = lines.Count > 0;
+                    if (!hasSynced && !string.IsNullOrWhiteSpace(plain))
+                    {
+                        int idx = 0;
+                        foreach (var pl in plain.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).Take(80))
+                            lines.Add(new { t = Math.Round(idx++ * 3.2, 2), text = pl });
+                    }
+                    object resObj = new { ok = lines.Count > 0, synced = hasSynced, lines, track = t, artist = a };
+                    _lyricsCache[key] = resObj;
+                    await WriteJsonAsync(ctx, resObj);
+                    return;
+                }
+            }
+            catch { }
+            object missObj = new { ok = false, synced = false, lines = Array.Empty<object>(), track = t, artist = a };
+            _lyricsCache[key] = missObj;
+            await WriteJsonAsync(ctx, missObj);
             return;
         }
 
@@ -3539,7 +3672,7 @@ internal sealed class AndroidLocalServer : IDisposable
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, bool? LiveLyrics = null, bool? ChameleonColors = null);
     private sealed record PauseRequest(bool On);
     private sealed record WearActionRequest(string? Action, double? Value = null, double? Delta = null, int? Slot = null, int? Part = null, string? Fx = null);
     private sealed record LightsRequest(double? Offset);

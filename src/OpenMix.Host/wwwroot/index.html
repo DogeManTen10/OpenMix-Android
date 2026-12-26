@@ -219,6 +219,7 @@
   <header class="ptop">
     <span class="me"><span class="dot" id="connDot"></span> <span id="meName"></span></span>
     <span class="ttl" id="pTitle">DROPMIX</span>
+    <button class="fs-pill" id="liveAudioBtn" title="Listen to host live audio stream" style="margin-right:6px;padding:6px 10px;font-size:11px">🔇 AUDIO</button>
     <button class="menu" id="menuBtn" aria-label="Menu"><img src="/ui/sys_settings" alt=""></button>
   </header>
   <div id="modeBar"></div>
@@ -1012,6 +1013,29 @@ $('#menuBtn').onclick = () => openSheet(me.name, [
 ]);
 
 function lostToken() { LS.del('dm_token'); me.token = null; $('#joinErr').textContent = 'Your session ended — join again.'; showJoin(me.name || ''); }
+
+// ---- Remote Friends Live Audio Stream Toggle (/api/audio-stream) ----
+let liveStreamAudio = null;
+$('#liveAudioBtn').onclick = () => {
+  const btn = $('#liveAudioBtn');
+  if (liveStreamAudio) {
+    try { liveStreamAudio.pause(); liveStreamAudio.src = ''; } catch {}
+    liveStreamAudio = null;
+    btn.classList.remove('on');
+    btn.textContent = '🔇 AUDIO';
+    toast('Live audio muted');
+  } else {
+    liveStreamAudio = new Audio('/api/audio-stream?t=' + Date.now());
+    liveStreamAudio.play().then(() => {
+      btn.classList.add('on');
+      btn.textContent = '🔊 LIVE';
+      toast('Listening to live mix audio!');
+    }).catch(() => {
+      liveStreamAudio = null;
+      toast('Tap again to enable live audio');
+    });
+  }
+};
 
 // ---------------- boot ----------------
 if (me.name && me.token) join(me.name, true); else showJoin(me.name || '');

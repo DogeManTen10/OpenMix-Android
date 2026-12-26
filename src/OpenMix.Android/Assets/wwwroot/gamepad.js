@@ -604,6 +604,7 @@
     if (helpOpen) return 'help';
     if (window.OMDropHero && window.OMDropHero.isOpen()) return 'hero';
     if (window.OMDropBeat && window.OMDropBeat.isOpen()) return 'saber';
+    if (window.OMCardStudio && window.OMCardStudio.isOpen()) return 'menu';
     if (window.OMScreensaver && window.OMScreensaver.isOpen()) return 'ss';
     if (window.OMDigital && window.OMDigital.isOpen()) return 'cards';
     if (getTopModalContainer()) return 'menu';

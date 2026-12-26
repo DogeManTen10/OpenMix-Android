@@ -112,6 +112,7 @@
       ['dk-layer', () => document.getElementById('dk-close')?.click() || document.getElementById('dk-layer')?.remove()],
       ['om-cp-layer', () => window.OMCardPrinter && window.OMCardPrinter.close()],
       ['om-cp-picker', () => window.OMCardPrinter && window.OMCardPrinter.closePicker()],
+      ['om-cstudio', () => window.OMCardStudio && window.OMCardStudio.close()],
       ['om-dh', () => window.OMDropHero && window.OMDropHero.close()],
       ['dc-layer', () => closeDigitalDrawer()],
       ['cs-layer', () => document.getElementById('cs-layer')?.remove()],
@@ -2959,6 +2960,11 @@
       `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
       // Page 2+ — Modes, Tools, Hardware & Companion
       `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
+      st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM (INTERNET)<div class="rt" style="color:#39FF9E">SHARE LINK ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
+      `<div class="st-row link" data-a="st-chameleon">CHAMELEON ART COLORS<div class="rt">${st.chameleonColors ? 'ON' : 'OFF'}</div></div>`,
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
@@ -3611,37 +3617,89 @@
     let el = document.getElementById('cn-layer');
     if (!el) { el = document.createElement('div'); el.id = 'cn-layer'; el.onclick = e => { if (e.target.closest('[data-a="cn-x"]')) el.remove(); }; }
     document.body.appendChild(el);
+    const isDesk = !!(settingsCache && settingsCache.isDesktop);
     el.innerHTML = `<div class="cn-dim" data-a="cn-x"></div>
       <div class="cn-pop"><div class="cn-body">
         <div class="cn-qr" id="cn-qr"></div>
         <div class="cn-info">
-          <div class="cn-h">CONNECT A PHONE</div>
-          <div class="cn-sub">On another device on the same Wi-Fi, open a browser and go to:</div>
+          <div class="cn-h" id="cn-h">CONNECT A PHONE</div>
+          <div class="cn-sub" id="cn-sub">On another device on the same Wi-Fi, open a browser and go to:</div>
           <div class="cn-url" id="cn-url">…</div>
           <div class="cn-alt" id="cn-alt"></div>
+          ${isDesk ? `<div style="margin:10px 0 14px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+            <button id="cn-online-btn" style="font:inherit;font-size:13px;font-weight:900;letter-spacing:.1em;padding:9px 20px;border-radius:999px;border:1.5px solid #39FF9E;background:rgba(57,255,158,.14);color:#39FF9E;cursor:pointer">🌐 START ONLINE ROOM (INTERNET)</button>
+          </div>` : ''}
           <button class="cn-close" data-a="cn-x">CLOSE</button>
         </div>
       </div></div>`;
     const nice = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    fetch('/api/info').then(r => r.json()).then(info => {
-      const urls = (info.joinUrls && info.joinUrls.length) ? info.joinUrls : [location.origin + '/'];
+    let lanUrls = [location.origin + '/'];
+    function renderJoinTarget(url, isOnline, provider) {
+      const h = document.getElementById('cn-h');
+      const sub = document.getElementById('cn-sub');
       const u = document.getElementById('cn-url');
+      const q = document.getElementById('cn-qr');
+      const alt = document.getElementById('cn-alt');
+      if (h) h.textContent = isOnline ? '🌐 ONLINE FRIENDS ROOM' : 'CONNECT A PHONE';
+      if (sub) sub.textContent = isOnline
+        ? `Share this link with friends ANYWHERE on the internet! Tap 🔊 LIVE on their phone to hear your mix (${provider || 'Tunnel'}):`
+        : 'On another device on the same Wi-Fi, open a browser and go to:';
       if (u) {
-        const displayUrl = nice(urls[0]);
+        const displayUrl = isOnline ? url.replace(/\/$/, '') : nice(url);
         u.textContent = displayUrl;
+        u.style.color = isOnline ? '#39FF9E' : '#fff';
         u.title = 'Tap to copy';
         u.style.cursor = 'pointer';
         u.onclick = () => {
           haptic('double');
-          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(urls[0]).catch(() => {});
+          if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).catch(() => {});
           u.textContent = 'COPIED ✓  ' + displayUrl;
           setTimeout(() => { if (u) u.textContent = displayUrl; }, 1400);
         };
       }
-      const q = document.getElementById('cn-qr');
-      if (q && window.qrcode) { try { const qr = qrcode(0, 'M'); qr.addData(urls[0]); qr.make(); q.innerHTML = qr.createImgTag(6, 0); } catch { } }
-      const alt = document.getElementById('cn-alt');
-      if (alt && urls.length > 1) alt.textContent = 'Or: ' + urls.slice(1).map(nice).join('   ·   ');
+      if (q && window.qrcode) { try { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); q.innerHTML = qr.createImgTag(6, 0); } catch { } }
+      if (alt) alt.textContent = isOnline ? ('Local Wi-Fi: ' + nice(lanUrls[0])) : (lanUrls.length > 1 ? 'Or: ' + lanUrls.slice(1).map(nice).join('   ·   ') : '');
+    }
+    fetch('/api/info').then(r => r.json()).then(info => {
+      lanUrls = (info.joinUrls && info.joinUrls.length) ? info.joinUrls : [location.origin + '/'];
+      renderJoinTarget(lanUrls[0], false);
+      if (isDesk) {
+        const btn = document.getElementById('cn-online-btn');
+        const syncOnlineBtn = st => {
+          if (!btn) return;
+          if (st && st.active && st.url) {
+            btn.textContent = '🛑 STOP ONLINE ROOM';
+            btn.style.borderColor = '#FF5570'; btn.style.color = '#FF8095'; btn.style.background = 'rgba(255,85,112,.14)';
+            renderJoinTarget(st.url, true, st.provider);
+          } else {
+            btn.textContent = '🌐 START ONLINE ROOM (INTERNET)';
+            btn.style.borderColor = '#39FF9E'; btn.style.color = '#39FF9E'; btn.style.background = 'rgba(57,255,158,.14)';
+            renderJoinTarget(lanUrls[0], false);
+          }
+        };
+        fetch('/api/online/status').then(r => r.json()).then(syncOnlineBtn).catch(() => {});
+        if (btn) btn.onclick = async () => {
+          btn.disabled = true;
+          const cur = await fetch('/api/online/status').then(r => r.json()).catch(() => ({}));
+          if (cur && cur.active) {
+            btn.textContent = 'STOPPING…';
+            const st = await post('/api/online/stop', {}).then(r => r.json()).catch(() => ({}));
+            syncOnlineBtn(st);
+            showToast('ONLINE ROOM CLOSED');
+          } else {
+            btn.textContent = '⏳ OPENING PUBLIC TUNNEL…';
+            const st = await post('/api/online/start', {}).then(r => r.json()).catch(() => ({}));
+            syncOnlineBtn(st);
+            if (st && st.active && st.url) {
+              if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(st.url).catch(() => {});
+              showToast('🌐 ONLINE ROOM LIVE & LINK COPIED!');
+            } else {
+              showToast((st && st.error) || 'COULD NOT START ONLINE ROOM');
+            }
+          }
+          btn.disabled = false;
+        };
+      }
     }).catch(() => { const u = document.getElementById('cn-url'); if (u) u.textContent = location.host; });
   }
 
@@ -4052,6 +4110,42 @@
       else if (a === 'st-printer') {
         haptic('tap');
         window.OMCardPrinter?.openPicker?.();
+      }
+      else if (a === 'st-videorec') {
+        haptic('heavy');
+        if (window.OMVideoRec && !window.OMVideoRec.isRecording()) {
+          window.__menu = null; stage.innerHTML = ''; stage._mode = null;
+          window.OrigUI.render(lastState);
+        }
+        window.OMVideoRec?.toggle();
+      }
+      else if (a === 'st-cardstudio') {
+        haptic('tap');
+        window.OMCardStudio?.open();
+      }
+      else if (a === 'st-online') {
+        haptic('tap');
+        connectBox();
+      }
+      else if (a === 'st-lyrics') {
+        const next = !(settingsCache && settingsCache.liveLyrics !== false);
+        if (settingsCache) settingsCache.liveLyrics = next;
+        haptic('medium');
+        post('/api/settings', { liveLyrics: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? 'LIVE LYRICS: ON' : 'LIVE LYRICS: OFF');
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-chameleon') {
+        const next = !(settingsCache && settingsCache.chameleonColors);
+        if (settingsCache) settingsCache.chameleonColors = next;
+        haptic('medium');
+        post('/api/settings', { chameleonColors: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? '🎨 CHAMELEON ART COLORS: ON' : 'CHAMELEON ART COLORS: OFF');
+          window.OrigUI.render(lastState);
+        });
       }
       else if (a === 'st-page') {
         const p = Number(e.target.closest('[data-p]')?.dataset.p);

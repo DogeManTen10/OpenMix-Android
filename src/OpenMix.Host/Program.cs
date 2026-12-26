@@ -53,6 +53,59 @@ bool remapperOpen = false;
 var nativeGamepad = new OpenMix.Host.WindowsGamepadService();
 var dualSenseSpeaker = new OpenMix.Host.DualSenseSpeaker();
 var discordRpc = new OpenMix.Host.DiscordRpcService();
+var onlineRoom = new OpenMix.Host.OnlineRoomService();
+
+// PC-only Custom Song-to-Card Studio persistence (data/custom_cards.json)
+string customCardsFile = Path.Combine(root, "data", "custom_cards.json");
+var customStudioCards = new List<CustomStudioCardRecord>();
+var customStudioLock = new object();
+Card BuildStudioCard(CustomStudioCardRecord r)
+{
+    var ct = Enum.TryParse<CardType>(r.Type, true, out var pt) && pt != CardType.Invalid ? pt : CardType.Lead;
+    var mk = Enum.TryParse<MusicKey>(r.Key, true, out var pk) ? pk : MusicKey.C;
+    var mm = Enum.TryParse<MusicMode>(r.Mode, true, out var pm) ? pm : MusicMode.Minor;
+    var audioPath = Path.Combine(customAudioDir, Path.GetFileName(r.AudioFile));
+    return new Card
+    {
+        Cid = r.Cid,
+        SourceCid = r.Cid,
+        Cti = 0,
+        Name = r.Name,
+        Artist = r.Artist,
+        Type = ct,
+        Rarity = r.Power >= 3 ? CardRarity.Legendary : (r.Power == 2 ? CardRarity.Rare : CardRarity.Common),
+        Key = mk,
+        Mode = mm,
+        Tempo = Math.Clamp(r.Bpm, 60f, 220f),
+        Power = Math.Clamp(r.Power, 1, 3),
+        Instruments = string.IsNullOrWhiteSpace(r.Instrument) ? Array.Empty<string>() : new[] { r.Instrument },
+        AudioId = audioPath,
+        ImageName = r.ImageFile,
+        Icon = "custom_studio",
+        NumBars = r.NumBars > 0 ? r.NumBars : 8,
+        Genres = new[] { "CUSTOM STUDIO" },
+        Year = DateTime.Now.Year.ToString(),
+    };
+}
+try
+{
+    if (File.Exists(customCardsFile))
+    {
+        var loaded = JsonSerializer.Deserialize<CustomStudioCardRecord[]>(File.ReadAllText(customCardsFile),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)) ?? Array.Empty<CustomStudioCardRecord>();
+        foreach (var sc in loaded)
+        {
+            if (string.IsNullOrWhiteSpace(sc.Cid) || string.IsNullOrWhiteSpace(sc.AudioFile)) continue;
+            var audioPath = Path.Combine(customAudioDir, Path.GetFileName(sc.AudioFile));
+            if (!File.Exists(audioPath)) continue;
+            customStudioCards.Add(sc);
+            var built = BuildStudioCard(sc);
+            db.Add(built);
+            table.AddCustomCard(built);
+        }
+    }
+}
+catch { }
 string lanesData = Path.Combine(root, "data", "lanes");
 string lanesBoard = Path.Combine(lanesData, "lanes_leaderboard.json");
 string partyData = Path.Combine(root, "data", "party");
@@ -97,6 +150,7 @@ if (!opt.NoAudio && GameTables.Audio == null)
 else if (!opt.NoAudio)
 {
     mix = new MixEngine(24000);
+    liveRecorder.SampleRate = mix.SampleRate;
     mix.Recorder = liveRecorder;
     try { player = new MixPlayer(mix); player.Start(); Console.WriteLine("audio: playing on default output"); }
     catch (Exception ex) { Console.WriteLine($"audio: no output device ({ex.Message}) — mix still tracked"); }
@@ -544,6 +598,8 @@ float gpFocusFxDepth = 0f;
 long gpFocusUpdatedMs = 0;
 bool discordRpcEnabled = true;
 string discordClientId = "1585841639275102230";
+bool liveLyrics = true;
+bool chameleonColors = false;
 var pcAppIcons = new (string Id, string Name)[]
 {
     ("default",        "Classic Dark"),
@@ -617,6 +673,8 @@ try
         if (sr.TryGetProperty("padSpeakerSfx", out var psv)) padSpeakerSfx = psv.GetBoolean();
         if (sr.TryGetProperty("discordRpc", out var drpv)) discordRpcEnabled = drpv.GetBoolean();
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
+        if (sr.TryGetProperty("liveLyrics", out var llv)) liveLyrics = llv.GetBoolean();
+        if (sr.TryGetProperty("chameleonColors", out var chv)) chameleonColors = chv.GetBoolean();
     }
 }
 catch { }
@@ -666,6 +724,7 @@ object SettingsView() => new
     cardBoxScale, cardBoxHeight, vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle,
     isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, padSpeakerAvailable = dualSenseSpeaker.Available, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordConnected = discordRpc.Connected,
+    liveLyrics, chameleonColors,
     appIcons = pcAppIcons.Select(x => new { id = x.Id, name = x.Name, preview = $"/icons/{x.Id}.png" }).ToArray(),
     languages = Loc.Languages, audio = mix != null, board = opt.Board,
     version = "OpenMix PC " + (typeof(ContentPaths).Assembly.GetName().Version?.ToString(3) ?? "0.2.0") + " (unofficial; plays content imported from DropMix 1.9.0)"
@@ -768,6 +827,8 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     if (req.DiscordRpc is bool drp) discordRpcEnabled = drp;
     if (req.DiscordClientId is string dci) discordClientId = dci.Trim();
     if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
+    if (req.LiveLyrics is bool llb) liveLyrics = llb;
+    if (req.ChameleonColors is bool chb) chameleonColors = chb;
     if (req.Language is string lg && Loc.Languages.Contains(lg)) { language = lg; table.Touch(); }
     ApplySettings();
     try
@@ -778,6 +839,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
             dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId,
+            liveLyrics, chameleonColors,
         }));
     }
     catch { }
@@ -2597,6 +2659,263 @@ app.MapPost("/api/record/open", () =>
     return Results.Ok(new { ok = true });
 });
 
+// ---- Live Low-Latency WAV Audio Stream (Video Clip Recorder + Online Remote Friends) ----
+app.MapGet("/api/audio-stream", async (HttpContext ctx) =>
+{
+    if (mix == null) { ctx.Response.StatusCode = 503; return; }
+    ctx.Response.ContentType = "audio/wav";
+    ctx.Response.Headers.CacheControl = "no-store, no-cache";
+    ctx.Response.Headers["X-Accel-Buffering"] = "no";
+    var header = LiveRecorder.BuildStreamingWavHeader(mix.SampleRate);
+    var (subId, reader) = liveRecorder.SubscribeStream();
+    try
+    {
+        await ctx.Response.Body.WriteAsync(header, ctx.RequestAborted);
+        await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+        await foreach (var chunk in reader.ReadAllAsync(ctx.RequestAborted))
+        {
+            await ctx.Response.Body.WriteAsync(chunk, ctx.RequestAborted);
+            await ctx.Response.Body.FlushAsync(ctx.RequestAborted);
+        }
+    }
+    catch (OperationCanceledException) { }
+    catch { }
+    finally { liveRecorder.UnsubscribeStream(subId); }
+});
+
+// ---- Animated Music Video Clip Save (Documents/OpenMix Recordings) ----
+app.MapPost("/api/record/video", async (HttpRequest req) =>
+{
+    try
+    {
+        Directory.CreateDirectory(recFolder);
+        string ext = (req.Query["ext"].ToString() ?? "").Trim().ToLowerInvariant();
+        if (ext is not ("mp4" or "webm")) ext = "webm";
+        string fname = $"OpenMix_Video_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}";
+        string full = Path.Combine(recFolder, fname);
+        await using (var fs = new FileStream(full, FileMode.Create, FileAccess.Write, FileShare.Read))
+            await req.Body.CopyToAsync(fs);
+        lastRecPath = full;
+        lastRecName = fname;
+        long bytes = new FileInfo(full).Length;
+        Console.WriteLine($"record: saved video {full} ({bytes / 1024} KB)");
+        return Results.Ok(new { ok = true, fileName = fname, savedTo = full, folder = recFolder, bytes });
+    }
+    catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+// ---- Live Synced Lyrics Lookup (cached lrclib.net proxy) ----
+var lyricsCache = new System.Collections.Concurrent.ConcurrentDictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+var lyricsHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+lyricsHttp.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "OpenMix/1.0 (https://github.com/DogeManTen10/OpenMix-Android)");
+static string CleanTrackForLyrics(string s)
+{
+    s = System.Text.RegularExpressions.Regex.Replace(s ?? "", @"\s*[\(\[](?:ft\.?|feat\.?|featuring|remix|radio edit|edit|explicit|clean)[^\)\]]*[\)\]]", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    s = System.Text.RegularExpressions.Regex.Replace(s, @"\s+(?:ft\.?|feat\.?)\s+.*$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+    return s.Trim();
+}
+static List<object> ParseLrc(string? lrc)
+{
+    var list = new List<object>();
+    if (string.IsNullOrWhiteSpace(lrc)) return list;
+    var rx = new System.Text.RegularExpressions.Regex(@"\[(\d+):(\d+(?:\.\d+)?)\](.*)");
+    foreach (var raw in lrc.Split('\n'))
+    {
+        var m = rx.Match(raw);
+        if (!m.Success) continue;
+        double min = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        double sec = double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+        string text = m.Groups[3].Value.Trim();
+        if (text.Length > 0) list.Add(new { t = Math.Round(min * 60.0 + sec, 2), text });
+    }
+    return list;
+}
+app.MapGet("/api/lyrics", async (string? artist, string? title) =>
+{
+    string a = CleanTrackForLyrics(artist ?? ""), t = CleanTrackForLyrics(title ?? "");
+    if (string.IsNullOrWhiteSpace(t)) return Results.Ok(new { ok = false, lines = Array.Empty<object>() });
+    string key = $"{a}|{t}";
+    if (lyricsCache.TryGetValue(key, out var cached)) return Results.Ok(cached);
+    try
+    {
+        string url = $"https://lrclib.net/api/get?artist_name={Uri.EscapeDataString(a)}&track_name={Uri.EscapeDataString(t)}";
+        using var resp = await lyricsHttp.GetAsync(url);
+        JsonElement hit = default;
+        bool found = false;
+        if (resp.IsSuccessStatusCode)
+        {
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+            hit = doc.RootElement.Clone();
+            found = true;
+        }
+        if (!found)
+        {
+            string sUrl = $"https://lrclib.net/api/search?q={Uri.EscapeDataString((a + " " + t).Trim())}";
+            using var sResp = await lyricsHttp.GetAsync(sUrl);
+            if (sResp.IsSuccessStatusCode)
+            {
+                using var doc = JsonDocument.Parse(await sResp.Content.ReadAsStringAsync());
+                if (doc.RootElement.ValueKind == JsonValueKind.Array && doc.RootElement.GetArrayLength() > 0)
+                {
+                    foreach (var el in doc.RootElement.EnumerateArray())
+                    {
+                        if (el.TryGetProperty("syncedLyrics", out var sl) && sl.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(sl.GetString()))
+                        { hit = el.Clone(); found = true; break; }
+                    }
+                    if (!found) { hit = doc.RootElement[0].Clone(); found = true; }
+                }
+            }
+        }
+        if (found)
+        {
+            string? synced = hit.TryGetProperty("syncedLyrics", out var slp) && slp.ValueKind == JsonValueKind.String ? slp.GetString() : null;
+            string? plain = hit.TryGetProperty("plainLyrics", out var plp) && plp.ValueKind == JsonValueKind.String ? plp.GetString() : null;
+            var lines = ParseLrc(synced);
+            bool hasSynced = lines.Count > 0;
+            if (!hasSynced && !string.IsNullOrWhiteSpace(plain))
+            {
+                int idx = 0;
+                foreach (var pl in plain.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0).Take(80))
+                    lines.Add(new { t = Math.Round(idx++ * 3.2, 2), text = pl });
+            }
+            var result = (object)new { ok = lines.Count > 0, synced = hasSynced, lines, track = t, artist = a };
+            lyricsCache[key] = result;
+            return Results.Ok(result);
+        }
+    }
+    catch { }
+    var miss = (object)new { ok = false, synced = false, lines = Array.Empty<object>(), track = t, artist = a };
+    lyricsCache[key] = miss;
+    return Results.Ok(miss);
+});
+
+// ---- Online Remote Friends Room (Public Internet Tunnel, PC Host) ----
+app.MapGet("/api/online/status", () => Results.Ok(onlineRoom.Status()));
+app.MapPost("/api/online/start", async () => Results.Ok(await onlineRoom.StartAsync(opt.Port)));
+app.MapPost("/api/online/stop", () => { onlineRoom.Stop(); return Results.Ok(onlineRoom.Status()); });
+
+// ---- PC-Only Custom Song-to-Card Studio Endpoints ----
+app.MapGet("/api/art/lookup", async (string? q) =>
+{
+    if (string.IsNullOrWhiteSpace(q)) return Results.Ok(new { results = Array.Empty<object>() });
+    try
+    {
+        var url = $"https://itunes.apple.com/search?term={Uri.EscapeDataString(q.Trim())}&media=music&entity=song&limit=6";
+        using var resp = await lyricsHttp.GetAsync(url);
+        if (!resp.IsSuccessStatusCode) return Results.Ok(new { results = Array.Empty<object>() });
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
+        var list = new List<object>();
+        if (doc.RootElement.TryGetProperty("results", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in arr.EnumerateArray())
+            {
+                string art100 = item.TryGetProperty("artworkUrl100", out var au) ? (au.GetString() ?? "") : "";
+                if (string.IsNullOrEmpty(art100)) continue;
+                string art600 = art100.Replace("100x100bb", "600x600bb");
+                list.Add(new
+                {
+                    title = item.TryGetProperty("trackName", out var tn) ? (tn.GetString() ?? "") : "",
+                    artist = item.TryGetProperty("artistName", out var an) ? (an.GetString() ?? "") : "",
+                    artUrl = art600
+                });
+            }
+        }
+        return Results.Ok(new { results = list });
+    }
+    catch { return Results.Ok(new { results = Array.Empty<object>() }); }
+});
+
+app.MapGet("/api/customcards", () =>
+{
+    lock (customStudioLock) return Results.Ok(customStudioCards.ToArray());
+});
+
+app.MapPost("/api/customcard/create", async (CustomStudioCreateRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Name)) return Results.BadRequest(new { error = "Song title is required." });
+    if (string.IsNullOrWhiteSpace(req.AudioBase64)) return Results.BadRequest(new { error = "Audio loop data is required." });
+    try
+    {
+        Directory.CreateDirectory(customAudioDir);
+        Directory.CreateDirectory(customArtDir);
+
+        string slug = string.Concat(req.Name.Trim().ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_'));
+        while (slug.Contains("__")) slug = slug.Replace("__", "_");
+        slug = slug.Trim('_');
+        if (slug.Length > 24) slug = slug[..24];
+        if (slug.Length == 0) slug = "track";
+        string shortId = Guid.NewGuid().ToString("N")[..6];
+        string cid = $"custom_{slug}_{shortId}";
+
+        // Save WAV loop
+        string audioFile = $"{cid}.wav";
+        string ab64 = req.AudioBase64;
+        int ac = ab64.IndexOf(','); if (ac >= 0) ab64 = ab64[(ac + 1)..];
+        await File.WriteAllBytesAsync(Path.Combine(customAudioDir, audioFile), Convert.FromBase64String(ab64));
+
+        // Save Cover Art (base64 upload or remote iTunes URL)
+        string imgFile = $"{cid}.jpg";
+        if (!string.IsNullOrWhiteSpace(req.ArtBase64))
+        {
+            string ib64 = req.ArtBase64;
+            int ic = ib64.IndexOf(','); if (ic >= 0) ib64 = ib64[(ic + 1)..];
+            string ext = req.ArtBase64.StartsWith("data:image/png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
+            imgFile = $"{cid}{ext}";
+            await File.WriteAllBytesAsync(Path.Combine(customArtDir, imgFile), Convert.FromBase64String(ib64));
+        }
+        else if (!string.IsNullOrWhiteSpace(req.ArtUrl) && req.ArtUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            var imgBytes = await lyricsHttp.GetByteArrayAsync(req.ArtUrl);
+            await File.WriteAllBytesAsync(Path.Combine(customArtDir, imgFile), imgBytes);
+        }
+        else
+        {
+            imgFile = "";
+        }
+
+        var rec = new CustomStudioCardRecord(
+            Cid: cid,
+            Name: req.Name.Trim(),
+            Artist: string.IsNullOrWhiteSpace(req.Artist) ? "Custom Artist" : req.Artist.Trim(),
+            Type: string.IsNullOrWhiteSpace(req.Type) ? "Lead" : req.Type.Trim(),
+            Bpm: Math.Clamp(req.Bpm ?? 120f, 60f, 220f),
+            Key: string.IsNullOrWhiteSpace(req.Key) ? "C" : req.Key.Trim(),
+            Mode: string.IsNullOrWhiteSpace(req.Mode) ? "Minor" : req.Mode.Trim(),
+            Power: Math.Clamp(req.Power ?? 3, 1, 3),
+            NumBars: Math.Clamp(req.NumBars ?? 8, 4, 32),
+            Instrument: string.IsNullOrWhiteSpace(req.Instrument) ? "synth" : req.Instrument.Trim(),
+            AudioFile: audioFile,
+            ImageFile: imgFile);
+
+        var card = BuildStudioCard(rec);
+        lock (customStudioLock)
+        {
+            customStudioCards.Add(rec);
+            Directory.CreateDirectory(Path.GetDirectoryName(customCardsFile)!);
+            File.WriteAllText(customCardsFile, JsonSerializer.Serialize(customStudioCards, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+        }
+        db.Add(card);
+        table.AddCustomCard(card);
+        table.Touch();
+        Console.WriteLine($"studio: created custom playable card {cid} ({rec.Name} - {rec.Bpm:F0} BPM)");
+        return Results.Ok(new { ok = true, cid, card = new { cid = card.Cid, name = card.Name, artist = card.Artist, type = card.Type.ToString(), power = card.Power, bpm = card.Tempo, key = card.Key.ToString(), mode = card.Mode.ToString(), image = card.ImageName, deck = "CUSTOM STUDIO", instruments = card.Instruments } });
+    }
+    catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapPost("/api/customcard/delete", (CustomStudioDeleteRequest req) =>
+{
+    if (string.IsNullOrWhiteSpace(req.Cid)) return Results.BadRequest(new { error = "Missing cid." });
+    lock (customStudioLock)
+    {
+        customStudioCards.RemoveAll(x => string.Equals(x.Cid, req.Cid, StringComparison.OrdinalIgnoreCase));
+        File.WriteAllText(customCardsFile, JsonSerializer.Serialize(customStudioCards, new JsonSerializerOptions(JsonSerializerDefaults.Web) { WriteIndented = true }));
+    }
+    table.RemoveCustomCard(req.Cid);
+    table.Touch();
+    return Results.Ok(new { ok = true });
+});
+
 // ---- Full Ecosystem Sync: Wear OS (Pixel Watch) & Phone DJ Remote API + UDP :5051 Auto-Discovery ----
 string PcPackNameFor(Card? c) => c == null || string.IsNullOrEmpty(c.Icon) ? "" : (decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, c.Icon, StringComparison.OrdinalIgnoreCase))?.Name ?? c.Icon);
 static string PcFormatGenres(string[]? gs) => gs == null || gs.Length == 0 ? "" : string.Join(" · ", gs.Select(g => (g.StartsWith("genre_", StringComparison.OrdinalIgnoreCase) ? g[6..] : g).Replace('_', ' ').ToUpperInvariant()));
@@ -2814,7 +3133,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { liveRecorder.Stop(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {
@@ -2990,7 +3309,11 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? ClassicDropMixMode = null, string? UiStyle = null, string? AppIcon = null,
     bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, string? ControllerLightbar = null,
     bool? AdaptiveTriggers = null, bool? PadSpeakerSfx = null,
-    bool? DiscordRpc = null, string? DiscordClientId = null);
+    bool? DiscordRpc = null, string? DiscordClientId = null,
+    bool? LiveLyrics = null, bool? ChameleonColors = null);
+record CustomStudioCardRecord(string Cid, string Name, string Artist, string Type, float Bpm, string Key, string Mode, int Power, int NumBars, string Instrument, string AudioFile, string ImageFile);
+record CustomStudioCreateRequest(string? Name, string? Artist, string? Type, float? Bpm, string? Key, string? Mode, int? Power, int? NumBars, string? Instrument, string? AudioBase64, string? ArtBase64, string? ArtUrl);
+record CustomStudioDeleteRequest(string? Cid);
 record DiscordActivityRequest(string? Label);
 record DiscordRelayRequest(bool Active, string? Details, string? State);
 record PauseRequest(bool On);
