@@ -29,6 +29,12 @@
       #om-vrec-pill .vr-stop{padding:6px 13px;border-radius:999px;border:0;background:#FF2D55;color:#fff;
         font:900 11px/1 inherit;letter-spacing:.12em;cursor:pointer}
       #om-vrec-pill .vr-stop:active{transform:scale(.94)}
+      @media (max-height:540px){
+        #om-vrec-pill{top:6px;gap:7px;padding:5px 11px}
+        #om-vrec-pill .vr-dot{width:8px;height:8px}
+        #om-vrec-pill .vr-tm{font-size:11px;letter-spacing:.1em}
+        #om-vrec-pill .vr-stop{padding:4px 9px;font-size:10px}
+      }
     `;
     document.head.appendChild(s);
   }

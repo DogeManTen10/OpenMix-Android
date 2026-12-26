@@ -3,20 +3,11 @@
 // live BeatPosition modulo loopBeats — zero drift and zero skipped lines! Positioned cleanly right under the song title.
 (() => {
   const cache = new Map();
-  let savedCal = {};
-  try { savedCal = JSON.parse(localStorage.getItem('om-lyr-cal') || '{}') || {}; } catch {}
-
-  function saveCalibration(cid, nudgeBeats) {
-    if (!cid) return;
-    savedCal[cid] = Math.round(nudgeBeats * 100) / 100;
-    try { localStorage.setItem('om-lyr-cal', JSON.stringify(savedCal)); } catch {}
-  }
-
-  let bgEl = null, ctlEl = null, rafId = 0;
+  let bgEl = null, rafId = 0;
   let activeCid = '', activePad = -1, activeCard = null;
-  let beatSynced = false, loopBeats = 128, lines = [], nudgeBeats = 0;
+  let beatSynced = false, loopBeats = 128, lines = [];
   let loadingKey = '', lastRenderedIdx = -999, currentText = '';
-  let hiddenByUser = false, fallbackClockStart = 0;
+  let fallbackClockStart = 0;
 
   function ensureStyle() {
     if (document.getElementById('om-lyr-style')) return;
@@ -54,21 +45,6 @@
       #om-lyrics-bg.mob .ly-next{font-size:clamp(10px,2.1vw,13px)}
       body.fold-tall #om-lyrics-bg.mob .ly-cur{font-size:clamp(16px,2.7vw,24px)}
       body.fold-tall #om-lyrics-bg.mob .ly-next{font-size:clamp(11.5px,1.8vw,15px)}
-
-      /* Subtle corner nudge pill */
-      #om-lyrics-ctl{position:fixed;right:14px;bottom:130px;z-index:7200;display:flex;align-items:center;gap:4px;
-        padding:4px 7px;border-radius:999px;background:rgba(8,10,18,.48);border:1px solid rgba(255,255,255,.14);
-        backdrop-filter:blur(8px);opacity:.22;transition:opacity .2s ease;user-select:none;
-        font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif)}
-      #om-lyrics-ctl:hover,#om-lyrics-ctl.lit{opacity:.94}
-      #om-lyrics-ctl.in-ss{z-index:9615;bottom:106px}
-      #om-lyrics-ctl.off{opacity:0;pointer-events:none}
-      #om-lyrics-ctl button{border:0;background:rgba(255,255,255,.12);color:#eef4ff;border-radius:999px;
-        padding:4px 8px;font:800 10px/1 inherit;letter-spacing:.08em;cursor:pointer}
-      #om-lyrics-ctl button:active{transform:scale(.92)}
-      @media (max-width:720px){
-        #om-lyrics-ctl{bottom:86px;right:8px}
-      }
     `;
     document.head.appendChild(s);
   }
@@ -127,7 +103,6 @@
     beatSynced = !!(d && d.beatSynced);
     const cardBars = (card && card.numBars > 0 && card.numBars <= 64) ? card.numBars : 32;
     loopBeats = (d && d.loopBeats > 0) ? d.loopBeats : (cardBars * 4);
-    nudgeBeats = typeof savedCal[card.cid] === 'number' ? savedCal[card.cid] : 0;
     lastRenderedIdx = -999;
   }
 
@@ -147,36 +122,6 @@
     const isMob = !(sets && sets.isDesktop) || window.innerWidth < 900;
     bgEl.classList.toggle('mob', isMob);
     bgEl.classList.toggle('in-ss', inSs);
-
-    if (!ctlEl) {
-      ctlEl = document.createElement('div');
-      ctlEl.id = 'om-lyrics-ctl';
-      ctlEl.className = 'off';
-      ctlEl.innerHTML = `
-        <button id="ly-m" title="Nudge −0.5 beat">◀</button>
-        <button id="ly-p" title="Nudge +0.5 beat">▶</button>
-        <button id="ly-x" title="Hide lyrics until next card">✕</button>`;
-      document.body.appendChild(ctlEl);
-      const bump = () => {
-        ctlEl.classList.add('lit');
-        clearTimeout(ctlEl._t);
-        ctlEl._t = setTimeout(() => ctlEl && ctlEl.classList.remove('lit'), 2200);
-      };
-      ctlEl.querySelector('#ly-m').onclick = () => {
-        nudgeBeats -= 0.5;
-        saveCalibration(activeCid, nudgeBeats);
-        lastRenderedIdx = -999; bump();
-        window.OMToast?.(`LYRIC SYNC: ${nudgeBeats >= 0 ? '+' : ''}${nudgeBeats.toFixed(1)} BEATS`);
-      };
-      ctlEl.querySelector('#ly-p').onclick = () => {
-        nudgeBeats += 0.5;
-        saveCalibration(activeCid, nudgeBeats);
-        lastRenderedIdx = -999; bump();
-        window.OMToast?.(`LYRIC SYNC: ${nudgeBeats >= 0 ? '+' : ''}${nudgeBeats.toFixed(1)} BEATS`);
-      };
-      ctlEl.querySelector('#ly-x').onclick = () => { hiddenByUser = true; };
-    }
-    ctlEl.classList.toggle('in-ss', inSs);
   }
 
   // Place lyrics cleanly in the exact vertical zone right under the Freestyle song title (.f-ticker) and above .f-bar!
@@ -214,9 +159,9 @@
   }
 
   function shouldShow(st) {
-    if (!isEnabled() || hiddenByUser) return false;
+    if (!isEnabled()) return false;
     if (!st || !lines.length) return false;
-    if (document.getElementById('om-dh') || document.getElementById('om-cstudio') || document.getElementById('om-cp-layer') || document.getElementById('dc-layer')) return false;
+    if (document.getElementById('om-dh') || document.getElementById('om-cstudio') || document.getElementById('om-cp-layer') || document.getElementById('dc-layer') || document.getElementById('pc-remote-layer') || document.getElementById('om-adj-layer') || document.getElementById('rm-layer') || document.getElementById('dk-layer') || document.getElementById('cs-layer') || document.getElementById('upd-layer') || document.getElementById('drpc-layer') || document.querySelector('#ostage .f-info')) return false;
     const ssEl = document.getElementById('om-ss');
     if (ssEl) {
       // Never show lyrics over the pure decorative Edge-to-Edge Art screensaver!
@@ -242,7 +187,6 @@
       lines = [];
       beatSynced = false;
       currentText = '';
-      hiddenByUser = false;
       lastRenderedIdx = -999;
       if (card && isEnabled()) loadLyricsFor(card);
     } else if (pick) {
@@ -254,7 +198,6 @@
 
     if (!shouldShow(st)) {
       bgEl.classList.add('off');
-      ctlEl.classList.add('off');
       currentText = '';
       rafId = requestAnimationFrame(tick);
       return;
@@ -262,7 +205,6 @@
 
     syncPlacement(inSs);
     bgEl.classList.remove('off');
-    ctlEl.classList.remove('off');
 
     const neo = window.__neoAudio;
     let beatPos = (neo && typeof neo.clock === 'number' && neo.clock >= 0) ? neo.clock : -1;
@@ -274,7 +216,7 @@
     let idx = -1;
     if (beatSynced) {
       // Exact beat-locked lookup: pick the LAST line whose start beat <= current beat — NEVER skips short lines!
-      const b = (((beatPos + nudgeBeats + 0.18) % loopBeats) + loopBeats) % loopBeats;
+      const b = (((beatPos + 0.18) % loopBeats) + loopBeats) % loopBeats;
       for (let i = 0; i < lines.length; i++) {
         const lb = Number(lines[i].b) || 0;
         if (lb <= b) idx = i;
@@ -290,7 +232,7 @@
     } else {
       const bpm = Math.max(60, Number(activeCard && activeCard.bpm) || 120);
       const lSec = (loopBeats * 60) / bpm;
-      const b = (((beatPos + nudgeBeats) % loopBeats) + loopBeats) % loopBeats;
+      const b = ((beatPos % loopBeats) + loopBeats) % loopBeats;
       const t = (b / loopBeats) * lSec;
       for (let i = 0; i < lines.length; i++) {
         if ((Number(lines[i].t) || 0) <= t) idx = i;

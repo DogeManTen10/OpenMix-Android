@@ -187,9 +187,10 @@ body.fold-tall .f-ticker {
   line-height: 1.2 !important;
 }
 body.fold-tall .f-info {
-  top: calc(180px - var(--pad-y, 0px) * 0.18);
-  transform: scale(1.1);
-  transform-origin: center top;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(1.06);
+  transform-origin: center center;
 }
 body.fold-tall .p-tiles {
   top: calc(175px - var(--pad-y, 0px) * 0.22);
