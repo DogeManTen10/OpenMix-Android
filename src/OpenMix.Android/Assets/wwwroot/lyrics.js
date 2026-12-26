@@ -1,6 +1,6 @@
-// OpenMix — Audio-Aligned Beat-Locked Ambient Background Live Lyrics (Freestyle & Screensaver)
+// OpenMix — Audio-Aligned Beat-Locked Live Lyrics (Freestyle & Screensaver)
 // Uses exact audio-transcribed beat timestamps from /api/lyrics?cid=... (lyrics_sync.json) locked 1:1 to MixEngine's
-// live BeatPosition modulo loopBeats — zero drift at any BPM! Blends cleanly into the background behind the cards.
+// live BeatPosition modulo loopBeats — zero drift and zero skipped lines! Positioned cleanly right under the song title.
 (() => {
   const cache = new Map();
   let savedCal = {};
@@ -23,43 +23,50 @@
     const s = document.createElement('style');
     s.id = 'om-lyr-style';
     s.textContent = `
-      /* Ambient background lyrics — sits BEHIND #ostage cards & blends seamlessly into the backdrop */
-      #om-lyrics-bg{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden;
-        display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
-        padding:0 5vw clamp(128px,15vh,188px);box-sizing:border-box;text-align:center;
+      /* Positioned dynamically right beneath the Freestyle song title (.f-ticker) — zero box, blended cleanly */
+      #om-lyrics-bg{position:fixed;left:0;right:0;top:78vh;z-index:45;pointer-events:none;overflow:hidden;
+        display:flex;flex-direction:column;align-items:center;justify-content:center;
+        padding:0 5vw;box-sizing:border-box;text-align:center;
         font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif);
-        -webkit-mask-image:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.55) 28%,#000 58%,#000 84%,transparent 100%);
-        mask-image:linear-gradient(180deg,transparent 0%,rgba(0,0,0,.55) 28%,#000 58%,#000 84%,transparent 100%);
-        transition:opacity .45s ease}
-      #om-lyrics-bg.in-ss{position:fixed;inset:0;z-index:9602;justify-content:flex-end;
-        padding:0 6vw clamp(106px,13vh,154px)}
+        transition:opacity .28s ease}
+      #om-lyrics-bg.in-ss{z-index:9612;top:auto;bottom:clamp(108px,13vh,152px);height:auto}
       #om-lyrics-bg.off{opacity:0}
-      #om-lyrics-bg .ly-stack{display:flex;flex-direction:column;align-items:center;gap:4px;max-width:min(1180px,92vw);
-        mix-blend-mode:screen;will-change:transform,opacity}
-      #om-lyrics-bg .ly-prev{font:700 clamp(13px,1.55vw,20px)/1.25 inherit;letter-spacing:.05em;
-        color:rgba(255,255,255,.15);text-transform:uppercase;filter:blur(.6px);
-        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86vw}
-      #om-lyrics-bg .ly-cur{font:900 clamp(22px,3.4vw,48px)/1.12 inherit;letter-spacing:.04em;
-        color:rgba(255,255,255,var(--ly-a,.58));text-transform:uppercase;
-        text-shadow:0 0 36px rgba(255,255,255,.26),0 4px 26px rgba(0,0,0,.5);
-        transition:opacity .2s ease;animation:ly-bg-in .24s cubic-bezier(.16,1,.3,1);max-width:90vw}
-      @keyframes ly-bg-in{from{opacity:.2;transform:translateY(6px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-      #om-lyrics-bg .ly-next{font:700 clamp(13px,1.55vw,20px)/1.25 inherit;letter-spacing:.05em;
-        color:rgba(255,255,255,.20);text-transform:uppercase;filter:blur(.35px);
-        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86vw}
 
+      #om-lyrics-bg .ly-stack{display:flex;flex-direction:column;align-items:center;gap:3px;max-width:min(1260px,92vw);
+        will-change:transform,opacity}
+
+      /* Bright, crisp current lyric — bigger on PC, compact & non-clipping on mobile */
+      #om-lyrics-bg .ly-cur{font:900 clamp(26px,2.75vw,44px)/1.12 inherit;letter-spacing:.04em;
+        color:rgba(255,255,255,var(--ly-a,.96));text-transform:uppercase;
+        text-shadow:0 0 28px rgba(255,255,255,.42),0 3px 16px rgba(0,0,0,.85);
+        animation:ly-bg-in .2s cubic-bezier(.16,1,.3,1);
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:92vw}
+      @keyframes ly-bg-in{from{opacity:.35;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+
+      /* Subtle upcoming line right underneath (NO previous line above!) */
+      #om-lyrics-bg .ly-next{font:700 clamp(14px,1.45vw,22px)/1.18 inherit;letter-spacing:.05em;
+        color:rgba(255,255,255,.46);text-transform:uppercase;
+        text-shadow:0 2px 10px rgba(0,0,0,.78);
+        white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:88vw}
+
+      /* Mobile sizing (smaller so it fits cleanly under the song title without clipping) */
+      #om-lyrics-bg.mob .ly-cur{font-size:clamp(13px,3.1vw,19px)}
+      #om-lyrics-bg.mob .ly-next{font-size:clamp(10px,2.1vw,13px)}
+      body.fold-tall #om-lyrics-bg.mob .ly-cur{font-size:clamp(16px,2.7vw,24px)}
+      body.fold-tall #om-lyrics-bg.mob .ly-next{font-size:clamp(11.5px,1.8vw,15px)}
+
+      /* Subtle corner nudge pill */
       #om-lyrics-ctl{position:fixed;right:14px;bottom:130px;z-index:7200;display:flex;align-items:center;gap:4px;
-        padding:4px 7px;border-radius:999px;background:rgba(8,10,18,.44);border:1px solid rgba(255,255,255,.12);
-        backdrop-filter:blur(8px);opacity:.2;transition:opacity .2s ease;user-select:none;
+        padding:4px 7px;border-radius:999px;background:rgba(8,10,18,.48);border:1px solid rgba(255,255,255,.14);
+        backdrop-filter:blur(8px);opacity:.22;transition:opacity .2s ease;user-select:none;
         font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif)}
-      #om-lyrics-ctl:hover,#om-lyrics-ctl.lit{opacity:.92}
+      #om-lyrics-ctl:hover,#om-lyrics-ctl.lit{opacity:.94}
       #om-lyrics-ctl.in-ss{z-index:9615;bottom:106px}
       #om-lyrics-ctl.off{opacity:0;pointer-events:none}
-      #om-lyrics-ctl button{border:0;background:rgba(255,255,255,.1);color:#e4ecff;border-radius:999px;
+      #om-lyrics-ctl button{border:0;background:rgba(255,255,255,.12);color:#eef4ff;border-radius:999px;
         padding:4px 8px;font:800 10px/1 inherit;letter-spacing:.08em;cursor:pointer}
       #om-lyrics-ctl button:active{transform:scale(.92)}
       @media (max-width:720px){
-        #om-lyrics-bg{padding-bottom:84px}
         #om-lyrics-ctl{bottom:86px;right:8px}
       }
     `;
@@ -76,7 +83,6 @@
     if (!st || !st.pads) return null;
     const playing = st.pads.map((p, i) => ({ pad: i, card: p && p.top })).filter(x => x.card);
     if (!playing.length) return null;
-    // Prefer Lead cards with Vocals, then Wild cards with Vocals, then any Lead/Wild
     return playing.find(x => x.card.type === 'Lead' && hasVocal(x.card))
       || playing.find(x => x.card.type === 'Wild' && hasVocal(x.card))
       || playing.find(x => hasVocal(x.card))
@@ -119,20 +125,14 @@
       bgEl.id = 'om-lyrics-bg';
       bgEl.className = 'off';
       bgEl.innerHTML = `<div class="ly-stack" id="ly-stack">
-        <div class="ly-prev" id="ly-prev"></div>
         <div class="ly-cur" id="ly-cur"></div>
         <div class="ly-next" id="ly-next"></div>
       </div>`;
+      document.body.appendChild(bgEl);
     }
-    const desiredParent = inSs ? document.body : (document.getElementById('ostage-wrap') || document.body);
-    if (bgEl.parentElement !== desiredParent) {
-      if (!inSs && desiredParent.id === 'ostage-wrap') {
-        const ostage = document.getElementById('ostage');
-        desiredParent.insertBefore(bgEl, ostage || null);
-      } else {
-        desiredParent.appendChild(bgEl);
-      }
-    }
+    const sets = window.OMSettings && window.OMSettings();
+    const isMob = !(sets && sets.isDesktop) || window.innerWidth < 900;
+    bgEl.classList.toggle('mob', isMob);
     bgEl.classList.toggle('in-ss', inSs);
 
     if (!ctlEl) {
@@ -166,6 +166,35 @@
     ctlEl.classList.toggle('in-ss', inSs);
   }
 
+  // Place lyrics cleanly in the exact vertical zone right under the Freestyle song title (.f-ticker) and above .f-bar!
+  function syncPlacement(inSs) {
+    if (!bgEl) return;
+    if (inSs) {
+      bgEl.style.top = '';
+      bgEl.style.height = '';
+      return;
+    }
+    const tk = document.querySelector('#ostage .f-ticker');
+    const bar = document.querySelector('#ostage .f-bar');
+    if (tk && bar) {
+      const tr = tk.getBoundingClientRect();
+      const br = bar.getBoundingClientRect();
+      if (tr.height > 2 && br.top > tr.bottom + 8) {
+        const topPx = Math.round(tr.bottom + 4);
+        const availH = Math.max(24, Math.round(br.top - topPx - 4));
+        bgEl.style.top = topPx + 'px';
+        bgEl.style.height = availH + 'px';
+        const nextEl = bgEl.querySelector('#ly-next');
+        // Hide upcoming line only if vertical space is super tight (e.g. very short landscape phone)
+        if (nextEl) nextEl.style.display = availH < 40 ? 'none' : '';
+        return;
+      }
+    }
+    // Fallback if title isn't rendered yet
+    bgEl.style.top = '78vh';
+    bgEl.style.height = '10vh';
+  }
+
   function isEnabled() {
     const sets = window.OMSettings && window.OMSettings();
     return !(sets && sets.liveLyrics === false);
@@ -178,6 +207,7 @@
     const inSs = !!document.getElementById('om-ss');
     if (inSs) return true;
     if (window.__menu) return false;
+    if (document.body.classList.contains('studio-open')) return false;
     return !st.mode || st.mode.id === 'freestyle';
   }
 
@@ -213,6 +243,7 @@
       return;
     }
 
+    syncPlacement(inSs);
     bgEl.classList.remove('off');
     ctlEl.classList.remove('off');
 
@@ -225,19 +256,21 @@
 
     let idx = -1;
     if (beatSynced) {
-      // Exact beat-locked lookup against the real Whisper audio-transcribed DropMix stem!
-      // Slight +0.25 beat anticipation compensates for visual reaction time.
-      const b = (((beatPos + nudgeBeats + 0.25) % loopBeats) + loopBeats) % loopBeats;
+      // Exact beat-locked lookup: pick the LAST line whose start beat <= current beat — NEVER skips short lines!
+      const b = (((beatPos + nudgeBeats + 0.18) % loopBeats) + loopBeats) % loopBeats;
       for (let i = 0; i < lines.length; i++) {
         const lb = Number(lines[i].b) || 0;
-        const le = Number(lines[i].e) || (lb + 8);
-        if (b >= lb && b <= le + 0.8) { idx = i; break; }
         if (lb <= b) idx = i;
+        else break;
       }
-      // If we're in an instrumental break far before the first lyric line, keep clear
-      if (idx >= 0 && b < (Number(lines[0].b) || 0) - 0.5) idx = -1;
+      // Clear only if we're in a long instrumental gap (> 4 beats after previous line ended)
+      if (idx >= 0) {
+        const le = Number(lines[idx].e);
+        if (!Number.isNaN(le) && b > le + 4.5 && (idx + 1 >= lines.length || (Number(lines[idx + 1].b) || 0) - b > 2.0)) {
+          idx = -1;
+        }
+      }
     } else {
-      // Fallback for custom studio cards without pre-aligned beat table
       const bpm = Math.max(60, Number(activeCard && activeCard.bpm) || 120);
       const lSec = (loopBeats * 60) / bpm;
       const b = (((beatPos + nudgeBeats) % loopBeats) + loopBeats) % loopBeats;
@@ -248,21 +281,18 @@
       }
     }
 
-    // Breathe subtly with the vocal slot's real-time VU energy
-    const vu = (neo && neo.shown && activePad >= 0) ? (Number(neo.shown[activePad]) || 0) : 0.35;
-    const alpha = idx >= 0 ? Math.max(0.28, Math.min(0.76, 0.36 + vu * 0.42)) : 0.0;
+    // Bright, vivid opacity breathing gently with the vocal VU meter
+    const vu = (neo && neo.shown && activePad >= 0) ? (Number(neo.shown[activePad]) || 0) : 0.4;
+    const alpha = idx >= 0 ? Math.max(0.84, Math.min(1.0, 0.86 + vu * 0.14)) : 0.0;
     bgEl.style.setProperty('--ly-a', alpha.toFixed(2));
 
     if (idx !== lastRenderedIdx) {
       lastRenderedIdx = idx;
-      const prev = idx > 0 ? lines[idx - 1].text : '';
       const cur = idx >= 0 && lines[idx] ? lines[idx].text : '';
-      const next = idx + 1 < lines.length ? lines[idx + 1].text : '';
+      const next = (idx >= 0 && idx + 1 < lines.length) ? lines[idx + 1].text : (idx === -1 && lines.length ? lines[0].text : '');
       currentText = cur;
-      const pEl = bgEl.querySelector('#ly-prev');
       const cEl = bgEl.querySelector('#ly-cur');
       const nEl = bgEl.querySelector('#ly-next');
-      if (pEl) pEl.textContent = prev;
       if (cEl) {
         cEl.textContent = cur;
         cEl.style.animation = 'none';
