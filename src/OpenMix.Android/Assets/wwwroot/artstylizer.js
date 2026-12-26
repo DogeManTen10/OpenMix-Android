@@ -1,120 +1,116 @@
-// OpenMix — Authentic DropMix Card Art Generator
-// Procedural vector/screenprint graphic-design art engine studied directly from official Harmonix/Hasbro DropMix cards:
-//   • COSMIC RIBBON      (24K Magic style)
-//   • NEON PULSE DISC    (Sci-Fi Loop style)
-//   • PUNK ZINE COLLAGE  (Centuries style)
-//   • SONIC BOLT POSTER  (Barbra Streisand style)
-//   • MIDNIGHT PRINT     (Save A Horse style)
-//   • ELECTRIC ZIGZAG    (Good Vibrations style)
-//   • BAUHAUS FX         (MVP FX style)
-//   • NEON BOTANICAL     (Blown Away style)
-// 100% crisp vector & screenprint illustration — zero AI artifacts, zero photo-filter mud, 720x720 HD!
+// OpenMix — Authentic DropMix Card Art Generator (v3)
+// Studied directly from 100+ official Harmonix/Hasbro DropMix cards across all genres & illustrators.
+// 12 completely distinct visual worlds — spanning realistic atmospheric landscapes & cinematic architecture,
+// tactile 3D paper-cut & isometric editorial, pulp comic noir, vintage printmaking, playful retro cartoon,
+// psychedelic ripples, neon city scenes, and Swiss abstract printmaking. Zero AI artifacts!
 (() => {
   const SIZE = 720;
 
   const PALETTES = {
     Lead: {
       frame: '#FFF100',
-      bgDark: '#3A1116',
-      bgBright: '#F6BE18',
-      mid: '#D91A34',
-      main: '#FFDF28',
-      accent: '#23C9C9',
-      light: '#FAF3DC',
-      ink: '#2A0810',
-      bands: ['#E8342C', '#F8981D', '#FFF02A', '#56C446', '#16A8E6'],
-      mono: ['#2B1B05', '#7B540A', '#D6A118', '#F4D45C', '#FCF2C2'],
+      deep: '#1F1406',
+      dark: '#4D2B08',
+      mid: '#D98C12',
+      main: '#F8D424',
+      bright: '#FFF27A',
+      accent: '#E82E58',
+      accent2: '#1EC8C8',
+      paper: '#FAF4DF',
+      skyTop: '#2E1E08',
+      skyMid: '#C77A12',
+      skyLow: '#FFE878',
     },
     Loop: {
       frame: '#EB0C6D',
-      bgDark: '#260314',
-      bgBright: '#DC1852',
-      mid: '#8F0C42',
-      main: '#FF1B6B',
-      accent: '#FFC41E',
-      light: '#F6ECEB',
-      ink: '#220312',
-      bands: ['#FF1B6B', '#FF6E3A', '#FFD228', '#B828E8', '#15B8EE'],
-      mono: ['#240314', '#7C0838', '#D8145B', '#F86B9C', '#FCE1EC'],
+      deep: '#1E0412',
+      dark: '#5C082D',
+      mid: '#C41252',
+      main: '#F2226E',
+      bright: '#FF86B4',
+      accent: '#FFC624',
+      accent2: '#24C8F0',
+      paper: '#FBF0F4',
+      skyTop: '#24051A',
+      skyMid: '#B81658',
+      skyLow: '#FF9A7A',
     },
     Beat: {
       frame: '#00BFF3',
-      bgDark: '#071726',
-      bgBright: '#1B8ED8',
-      mid: '#1554A6',
-      main: '#12C2F5',
-      accent: '#F45B96',
-      light: '#E0FBF2',
-      ink: '#2C1948',
-      bands: ['#0A4EA6', '#159BE8', '#3EE0F5', '#B9F9E6', '#F45B96'],
-      mono: ['#07192C', '#0E4E86', '#1998DF', '#6ADBF8', '#E2FAFF'],
+      deep: '#061422',
+      dark: '#0C3559',
+      mid: '#1576B8',
+      main: '#1BBBF0',
+      bright: '#8EEBFF',
+      accent: '#F55B8E',
+      accent2: '#FFE342',
+      paper: '#E8FBF8',
+      skyTop: '#071B30',
+      skyMid: '#136CA8',
+      skyLow: '#9CECF8',
     },
     Bass: {
       frame: '#50B048',
-      bgDark: '#081F17',
-      bgBright: '#3EA844',
-      mid: '#1A7648',
-      main: '#66D448',
-      accent: '#FFE62B',
-      light: '#EDF9DC',
-      ink: '#0F2A1E',
-      bands: ['#125C3C', '#2EA64A', '#7EE048', '#E8F238', '#1AC9C9'],
-      mono: ['#092216', '#1B663A', '#44B54A', '#9CE66E', '#EEFAD8'],
+      deep: '#071811',
+      dark: '#103D27',
+      mid: '#238246',
+      main: '#52C44B',
+      bright: '#A8F078',
+      accent: '#FFE638',
+      accent2: '#20D0C8',
+      paper: '#EFFAE2',
+      skyTop: '#0A2218',
+      skyMid: '#1F7A46',
+      skyLow: '#C8F278',
     },
     Wild: {
       frame: '#FFFFFF',
-      bgDark: '#5A0226',
-      bgBright: '#16112B',
-      mid: '#E62B45',
-      main: '#FFCE1F',
-      accent: '#18B6E8',
-      light: '#FAF5E8',
-      ink: '#1C0826',
-      bands: ['#EC3B2F', '#F99D24', '#F8E72A', '#6EC444', '#18A4E0'],
-      mono: ['#1E0B2B', '#D91862', '#F8C822', '#17B4E6', '#F8F4EC'],
+      deep: '#170624',
+      dark: '#480A3E',
+      mid: '#D91C64',
+      main: '#00B8EE',
+      bright: '#FFE438',
+      accent: '#54CC4C',
+      accent2: '#FF7C2E',
+      paper: '#FBF6EA',
+      skyTop: '#1D0936',
+      skyMid: '#B81C68',
+      skyLow: '#FFD858',
     },
     Fx: {
       frame: '#FFFFFF',
-      bgDark: '#0A0A0E',
-      bgBright: '#14141C',
-      mid: '#525666',
-      main: '#E6EAF2',
+      deep: '#08080C',
+      dark: '#22242E',
+      mid: '#646A7C',
+      main: '#D8DDE8',
+      bright: '#FFFFFF',
       accent: '#00E5FF',
-      light: '#FFFFFF',
-      ink: '#050508',
-      bands: ['#111116', '#464A58', '#9DA3B4', '#ECEFF6', '#00E5FF'],
-      mono: ['#08080B', '#3E414C', '#9399A8', '#D6DAE4', '#FFFFFF'],
+      accent2: '#FF2A7A',
+      paper: '#F5F7FC',
+      skyTop: '#0A0B10',
+      skyMid: '#3C404E',
+      skyLow: '#E6EAF4',
     },
   };
 
+  // Grouped across Realistic/Atmospheric, Editorial/Print, and Cartoony/Experimental!
   const STYLES = [
-    { id: 'cosmic',     name: 'COSMIC RIBBON',     ref: '24K Magic style',       desc: 'Looping layered ribbon, striped planets & gold space flecks' },
-    { id: 'pulsedisc',  name: 'NEON PULSE DISC',   ref: 'Sci-Fi Loop style',     desc: 'Giant neon sun disc, orbiting motion arcs & graphic centerpiece' },
-    { id: 'punkzine',   name: 'PUNK ZINE COLLAGE', ref: 'Centuries style',       desc: 'Cut-paper screenprint blocks, halftone accents & ink splatters' },
-    { id: 'sonicbolt',  name: 'SONIC BOLT POSTER', ref: 'Barbra Streisand style',desc: '4-tone monochrome comic poster with jagged energy lightning' },
-    { id: 'midnight',   name: 'MIDNIGHT PRINT',    ref: 'Save A Horse style',    desc: 'Pitch-black starry ink, horizon sparkle & duotone crosshatch art' },
-    { id: 'zigzag',     name: 'ELECTRIC ZIGZAG',   ref: 'Good Vibrations style', desc: 'Layered diagonal lightning bands & bold plum-ink graphic emblem' },
-    { id: 'bauhaus',    name: 'BAUHAUS FX',        ref: 'MVP FX style',          desc: 'High-contrast perspective tile grid, bold curves & graphic pop' },
-    { id: 'botanical',  name: 'NEON BOTANICAL',    ref: 'Blown Away style',      desc: 'Velvet dark ground with lush layered geometric neon blooms' },
-  ];
-
-  const MOTIFS = [
-    { id: 'auto',      label: 'AUTO' },
-    { id: 'none',      label: 'ABSTRACT' },
-    { id: 'turntable', label: 'TURNTABLE' },
-    { id: 'boombox',   label: 'BOOMBOX' },
-    { id: 'cassette',  label: 'CASSETTE' },
-    { id: 'mic',       label: 'STUDIO MIC' },
-    { id: 'speaker',   label: 'SPEAKER' },
-    { id: 'synth',     label: 'SYNTH KEYS' },
-    { id: 'bolt',      label: 'LIGHTNING' },
-    { id: 'crown',     label: 'CROWN' },
-    { id: 'skull',     label: 'VINYL SKULL' },
+    { id: 'horizon',       cat: 'REALISTIC',  name: 'GOLDEN HORIZON',    desc: 'Atmospheric sun/moon over misty peaks & mirrored lake' },
+    { id: 'skyline',       cat: 'REALISTIC',  name: 'VERTIGO SKYLINE',   desc: 'Dramatic upward 3-point view between towering skyscrapers' },
+    { id: 'temple',        cat: 'REALISTIC',  name: 'MONOLITH TEMPLE',   desc: 'Monumental lit pillars, floor reflections & floating prism' },
+    { id: 'megastructure', cat: 'REALISTIC',  name: 'ORBITAL MONOLITH',  desc: 'Detailed sci-fi ringed monolith in atmospheric nebula' },
+    { id: 'isocassette',   cat: 'EDITORIAL',  name: 'ISOMETRIC TAPE',    desc: 'Tactile 3D isometric cassette/vinyl with unspooled tape' },
+    { id: 'papercut',      cat: 'EDITORIAL',  name: 'LAYERED PAPER-CUT', desc: 'Tactile multi-depth paper sculpture with soft cast shadows' },
+    { id: 'medallion',     cat: 'EDITORIAL',  name: 'VINTAGE MEDALLION', desc: 'Ornate engraved crest frame, corner stars & sunburst' },
+    { id: 'noir',          cat: 'EDITORIAL',  name: 'PULP NOIR',         desc: 'High-contrast graphic novel shadows & crosshair ring' },
+    { id: 'metro',         cat: 'CARTOONY',   name: 'NEON TRANSIT',      desc: 'Illustrated elevated subway train, street & glowing skyline' },
+    { id: 'rubberhose',    cat: 'CARTOONY',   name: 'CARTOON BURST',     desc: 'Playful vintage ink sun, dancing notes & starburst rays' },
+    { id: 'psychedelic',   cat: 'ABSTRACT',   name: 'LIQUID RIPPLE',     desc: 'Nested psychedelic contour waves & hypnotic print motif' },
+    { id: 'dada',          cat: 'ABSTRACT',   name: 'SWISS INK COLLAGE', desc: 'Gallery printmaking: brush slashes, halftones & shapes' },
   ];
 
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  // Fast deterministic PRNG (mulberry32) so every seed reproduces exact crisp artwork!
   function makeRng(seed) {
     let a = (seed >>> 0) || 1337;
     return () => {
@@ -124,756 +120,943 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-
   function hashStr(s) {
     let h = 2166136261;
     const str = String(s || 'OpenMix');
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
     return h >>> 0;
   }
 
-  function resolveMotif(motifId, instrument, cardType, rng) {
-    if (motifId && motifId !== 'auto') return motifId;
-    const inst = String(instrument || '').toLowerCase();
-    if (inst.includes('vocal')) return 'mic';
-    if (inst.includes('drum')) return 'speaker';
-    if (inst.includes('synth')) return 'synth';
-    if (inst.includes('guitar')) return 'bolt';
-    if (inst.includes('sampler')) return 'turntable';
-    if (cardType === 'Wild') return 'none';
-    if (cardType === 'Lead') return 'mic';
-    if (cardType === 'Loop') return 'cassette';
-    if (cardType === 'Beat') return 'boombox';
-    if (cardType === 'Bass') return 'speaker';
-    const picks = ['turntable', 'boombox', 'cassette', 'mic', 'speaker', 'bolt', 'crown'];
-    return picks[Math.floor(rng() * picks.length)];
-  }
-
-  // ---- Crisp Hand-Crafted Graphic Centerpiece Motifs (Pure Vector — Zero AI Slop!) ----
-  function drawMotif(ctx, motif, cx, cy, sz, colors, rng) {
-    if (!motif || motif === 'none') return;
-    const { fill1, fill2, accent, light, ink } = colors;
-    const lw = Math.max(5, sz * 0.022);
+  // Subtle organic paper/print micro-grain (makes illustrations feel printed, never digital-sterile!)
+  function addPrintGrain(ctx, W, H, amount, rng) {
     ctx.save();
-    ctx.translate(cx, cy);
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
-
-    const strokeFill = (fill, wMult = 1) => {
-      if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-      ctx.lineWidth = lw * wMult;
-      ctx.strokeStyle = ink;
-      ctx.stroke();
-    };
-
-    const rrect = (x, y, w, h, r) => {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
-    };
-
-    // Slight energetic DropMix poster tilt
-    ctx.rotate((rng() - 0.5) * 0.22);
-
-    // Bold offset ink shadow behind the motif (classic screenprint depth!)
-    ctx.save();
-    ctx.translate(sz * 0.032, sz * 0.036);
-    ctx.globalAlpha = 0.34;
-    if (motif === 'turntable' || motif === 'speaker') {
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.44, 0, Math.PI * 2); ctx.fillStyle = ink; ctx.fill();
-    } else if (motif === 'boombox' || motif === 'cassette' || motif === 'synth') {
-      rrect(-sz * 0.46, -sz * 0.30, sz * 0.92, sz * 0.60, sz * 0.05); ctx.fillStyle = ink; ctx.fill();
-    }
-    ctx.restore();
-
-    if (motif === 'turntable') {
-      // Iconic vinyl record + geometric tonearm
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.44, 0, Math.PI * 2); strokeFill(ink, 1.3);
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.40, 0, Math.PI * 2); strokeFill(fill1, 0.7);
-      // Vinyl grooves + comic sheen wedge
-      ctx.save();
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.39, 0, Math.PI * 2); ctx.clip();
-      ctx.fillStyle = light; ctx.globalAlpha = 0.22;
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, sz * 0.42, -0.75, -0.25); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, sz * 0.42, 2.38, 2.88); ctx.closePath(); ctx.fill();
-      ctx.restore();
-      for (let g = 0.33; g >= 0.20; g -= 0.045) {
-        ctx.beginPath(); ctx.arc(0, 0, sz * g, 0, Math.PI * 2);
-        ctx.lineWidth = lw * 0.42; ctx.strokeStyle = ink; ctx.stroke();
-      }
-      // Center label
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.16, 0, Math.PI * 2); strokeFill(accent, 1.1);
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.045, 0, Math.PI * 2); strokeFill(light, 0.9);
-      // Tonearm
-      ctx.beginPath(); ctx.arc(sz * 0.34, -sz * 0.30, sz * 0.085, 0, Math.PI * 2); strokeFill(light, 1.1);
-      ctx.beginPath();
-      ctx.moveTo(sz * 0.34, -sz * 0.30);
-      ctx.lineTo(sz * 0.32, sz * 0.05);
-      ctx.lineTo(sz * 0.17, sz * 0.21);
-      ctx.lineWidth = lw * 2.1; ctx.strokeStyle = ink; ctx.stroke();
-      ctx.lineWidth = lw * 1.05; ctx.strokeStyle = light; ctx.stroke();
-      // Headshell
-      ctx.save(); ctx.translate(sz * 0.15, sz * 0.23); ctx.rotate(0.75);
-      rrect(-sz * 0.045, -sz * 0.025, sz * 0.09, sz * 0.11, sz * 0.015); strokeFill(fill2, 1.0);
-      ctx.restore();
-    } else if (motif === 'boombox') {
-      // Handle
-      ctx.beginPath();
-      ctx.moveTo(-sz * 0.28, -sz * 0.28); ctx.lineTo(-sz * 0.24, -sz * 0.42);
-      ctx.lineTo(sz * 0.24, -sz * 0.42); ctx.lineTo(sz * 0.28, -sz * 0.28);
-      ctx.lineWidth = lw * 2.2; ctx.strokeStyle = ink; ctx.stroke();
-      ctx.lineWidth = lw * 1.0; ctx.strokeStyle = light; ctx.stroke();
-      // Main chassis
-      rrect(-sz * 0.46, -sz * 0.28, sz * 0.92, sz * 0.56, sz * 0.055); strokeFill(fill1, 1.3);
-      // Top control strip
-      rrect(-sz * 0.42, -sz * 0.24, sz * 0.84, sz * 0.12, sz * 0.02); strokeFill(fill2, 0.9);
-      // Equalizer bars in top strip
-      for (let k = 0; k < 6; k++) {
-        const bx = -sz * 0.14 + k * sz * 0.052;
-        const bh = sz * (0.035 + ((k * 37) % 5) * 0.014);
-        ctx.fillStyle = k % 2 ? accent : light;
-        ctx.fillRect(bx, -sz * 0.14 - bh, sz * 0.032, bh);
-      }
-      // Twin speakers
-      for (const sx of [-sz * 0.26, sz * 0.26]) {
-        ctx.beginPath(); ctx.arc(sx, sz * 0.06, sz * 0.165, 0, Math.PI * 2); strokeFill(ink, 1.1);
-        ctx.beginPath(); ctx.arc(sx, sz * 0.06, sz * 0.135, 0, Math.PI * 2); strokeFill(light, 0.8);
-        ctx.beginPath(); ctx.arc(sx, sz * 0.06, sz * 0.095, 0, Math.PI * 2); strokeFill(fill2, 0.9);
-        ctx.beginPath(); ctx.arc(sx, sz * 0.06, sz * 0.042, 0, Math.PI * 2); strokeFill(accent, 0.8);
-      }
-      // Center tape deck
-      rrect(-sz * 0.085, -sz * 0.04, sz * 0.17, sz * 0.20, sz * 0.02); strokeFill(light, 1.0);
-      rrect(-sz * 0.06, 0.01 * sz, sz * 0.12, sz * 0.08, sz * 0.01); strokeFill(ink, 0.7);
-    } else if (motif === 'cassette') {
-      rrect(-sz * 0.46, -sz * 0.30, sz * 0.92, sz * 0.60, sz * 0.055); strokeFill(fill1, 1.3);
-      // Bold top label with DropMix color stripes
-      rrect(-sz * 0.39, -sz * 0.23, sz * 0.78, sz * 0.34, sz * 0.03); strokeFill(light, 1.0);
-      ctx.fillStyle = accent; ctx.fillRect(-sz * 0.38, -sz * 0.22, sz * 0.76, sz * 0.075);
-      ctx.fillStyle = fill2;  ctx.fillRect(-sz * 0.38, -sz * 0.145, sz * 0.76, sz * 0.045);
-      // Tape window
-      rrect(-sz * 0.28, -sz * 0.06, sz * 0.56, sz * 0.14, sz * 0.06); strokeFill(ink, 1.0);
-      for (const rx of [-sz * 0.16, sz * 0.16]) {
-        ctx.beginPath(); ctx.arc(rx, sz * 0.01, sz * 0.055, 0, Math.PI * 2); strokeFill(light, 0.9);
-        ctx.beginPath(); ctx.arc(rx, sz * 0.01, sz * 0.022, 0, Math.PI * 2); strokeFill(ink, 0.7);
-      }
-      // Bottom trapezoid
-      ctx.beginPath();
-      ctx.moveTo(-sz * 0.30, sz * 0.30); ctx.lineTo(-sz * 0.23, sz * 0.16);
-      ctx.lineTo(sz * 0.23, sz * 0.16);  ctx.lineTo(sz * 0.30, sz * 0.30);
-      ctx.closePath(); strokeFill(fill2, 1.1);
-      for (const hx of [-sz * 0.14, sz * 0.14]) {
-        ctx.beginPath(); ctx.arc(hx, sz * 0.235, sz * 0.025, 0, Math.PI * 2); strokeFill(ink, 0.7);
-      }
-    } else if (motif === 'mic') {
-      // Classic vintage chrome/comic radio microphone
-      // Soundwave arcs flanking mic
-      for (const side of [-1, 1]) {
-        for (let k = 1; k <= 2; k++) {
-          ctx.beginPath();
-          ctx.arc(side * sz * 0.10, -sz * 0.12, sz * (0.20 + k * 0.095), side > 0 ? -0.7 : Math.PI - 0.7, side > 0 ? 0.7 : Math.PI + 0.7);
-          ctx.lineWidth = lw * 1.15; ctx.strokeStyle = k === 1 ? accent : light; ctx.stroke();
-        }
-      }
-      // Stand & cradle
-      ctx.beginPath();
-      ctx.arc(0, -sz * 0.06, sz * 0.23, 0.15, Math.PI - 0.15);
-      ctx.lineWidth = lw * 2.1; ctx.strokeStyle = ink; ctx.stroke();
-      ctx.lineWidth = lw * 1.0; ctx.strokeStyle = fill2; ctx.stroke();
-      rrect(-sz * 0.045, sz * 0.16, sz * 0.09, sz * 0.22, sz * 0.02); strokeFill(fill2, 1.1);
-      rrect(-sz * 0.20, sz * 0.35, sz * 0.40, sz * 0.085, sz * 0.04); strokeFill(fill1, 1.2);
-      // Capsule
-      rrect(-sz * 0.16, -sz * 0.40, sz * 0.32, sz * 0.46, sz * 0.16); strokeFill(light, 1.3);
-      // Center accent band & grille slots
-      ctx.fillStyle = accent; ctx.fillRect(-sz * 0.155, -sz * 0.20, sz * 0.31, sz * 0.06);
-      ctx.lineWidth = lw * 0.8; ctx.strokeStyle = ink;
-      for (let gy = -0.33; gy <= -0.02; gy += 0.055) {
-        if (Math.abs(gy + 0.17) < 0.03) continue;
-        ctx.beginPath(); ctx.moveTo(-sz * 0.11, sz * gy); ctx.lineTo(sz * 0.11, sz * gy); ctx.stroke();
-      }
-    } else if (motif === 'speaker') {
-      // Towering graphic subwoofer cabinet with shockwave rings
-      rrect(-sz * 0.34, -sz * 0.44, sz * 0.68, sz * 0.88, sz * 0.06); strokeFill(fill2, 1.3);
-      // Top tweeter
-      ctx.beginPath(); ctx.arc(0, -sz * 0.24, sz * 0.115, 0, Math.PI * 2); strokeFill(ink, 1.1);
-      ctx.beginPath(); ctx.arc(0, -sz * 0.24, sz * 0.075, 0, Math.PI * 2); strokeFill(accent, 0.9);
-      // Giant bottom woofer
-      ctx.beginPath(); ctx.arc(0, sz * 0.12, sz * 0.245, 0, Math.PI * 2); strokeFill(ink, 1.3);
-      ctx.beginPath(); ctx.arc(0, sz * 0.12, sz * 0.205, 0, Math.PI * 2); strokeFill(fill1, 0.9);
-      ctx.beginPath(); ctx.arc(0, sz * 0.12, sz * 0.135, 0, Math.PI * 2); strokeFill(light, 0.9);
-      ctx.beginPath(); ctx.arc(0, sz * 0.12, sz * 0.068, 0, Math.PI * 2); strokeFill(accent, 1.0);
-      // Corner rivets
-      for (const rx of [-sz * 0.26, sz * 0.26]) for (const ry of [-sz * 0.36, sz * 0.36]) {
-        ctx.beginPath(); ctx.arc(rx, ry, sz * 0.022, 0, Math.PI * 2); strokeFill(light, 0.7);
-      }
-    } else if (motif === 'synth') {
-      // Retro keytar / synth keyboard with pitch wheels
-      rrect(-sz * 0.46, -sz * 0.26, sz * 0.92, sz * 0.52, sz * 0.05); strokeFill(fill1, 1.3);
-      rrect(-sz * 0.41, -sz * 0.21, sz * 0.82, sz * 0.14, sz * 0.02); strokeFill(fill2, 0.9);
-      // Knobs + waveform LED screen
-      rrect(-sz * 0.14, -sz * 0.19, sz * 0.28, sz * 0.10, sz * 0.015); strokeFill(ink, 0.8);
-      ctx.beginPath();
-      for (let i = 0; i <= 14; i++) {
-        const kx = -sz * 0.12 + (i / 14) * sz * 0.24;
-        const ky = -sz * 0.14 + Math.sin(i * 1.1) * sz * 0.032;
-        if (i === 0) ctx.moveTo(kx, ky); else ctx.lineTo(kx, ky);
-      }
-      ctx.lineWidth = lw * 0.7; ctx.strokeStyle = accent; ctx.stroke();
-      for (const kx of [-sz * 0.34, -sz * 0.24, sz * 0.24, sz * 0.34]) {
-        ctx.beginPath(); ctx.arc(kx, -sz * 0.14, sz * 0.032, 0, Math.PI * 2); strokeFill(light, 0.7);
-      }
-      // Piano keys
-      const wk = 8, kw = (sz * 0.80) / wk;
-      for (let k = 0; k < wk; k++) {
-        rrect(-sz * 0.40 + k * kw, -sz * 0.04, kw - 2, sz * 0.25, sz * 0.01); strokeFill(light, 0.75);
-      }
-      for (let k = 0; k < wk - 1; k++) {
-        if (k === 2 || k === 6) continue;
-        rrect(-sz * 0.40 + (k + 0.65) * kw, -sz * 0.04, kw * 0.65, sz * 0.15, sz * 0.008); strokeFill(ink, 0.7);
-      }
-    } else if (motif === 'bolt') {
-      // Graphic electric lightning bolt + concentric burst rings
-      ctx.beginPath(); ctx.arc(0, 0, sz * 0.36, 0, Math.PI * 2);
-      ctx.lineWidth = lw * 1.2; ctx.strokeStyle = accent; ctx.setLineDash([sz * 0.08, sz * 0.05]); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(sz * 0.10, -sz * 0.46);
-      ctx.lineTo(-sz * 0.28, sz * 0.05);
-      ctx.lineTo(-sz * 0.02, sz * 0.05);
-      ctx.lineTo(-sz * 0.14, sz * 0.46);
-      ctx.lineTo(sz * 0.30, -sz * 0.07);
-      ctx.lineTo(sz * 0.04, -sz * 0.07);
-      ctx.closePath();
-      strokeFill(fill1, 1.45);
-      // Inner highlight facet
-      ctx.beginPath();
-      ctx.moveTo(sz * 0.06, -sz * 0.36);
-      ctx.lineTo(-sz * 0.16, -sz * 0.01);
-      ctx.lineTo(sz * 0.02, -sz * 0.01);
-      ctx.closePath();
-      ctx.fillStyle = light; ctx.globalAlpha = 0.7; ctx.fill();
-      ctx.globalAlpha = 1;
-    } else if (motif === 'crown') {
-      // Bold hip-hop / DropMix royal crown with jewel orbs
-      ctx.beginPath();
-      ctx.moveTo(-sz * 0.38, sz * 0.24);
-      ctx.lineTo(-sz * 0.44, -sz * 0.20);
-      ctx.lineTo(-sz * 0.18, sz * 0.02);
-      ctx.lineTo(0, -sz * 0.32);
-      ctx.lineTo(sz * 0.18, sz * 0.02);
-      ctx.lineTo(sz * 0.44, -sz * 0.20);
-      ctx.lineTo(sz * 0.38, sz * 0.24);
-      ctx.closePath();
-      strokeFill(fill1, 1.4);
-      rrect(-sz * 0.38, sz * 0.20, sz * 0.76, sz * 0.12, sz * 0.03); strokeFill(fill2, 1.2);
-      for (const [jx, jy] of [[-sz * 0.44, -sz * 0.23], [0, -sz * 0.35], [sz * 0.44, -sz * 0.23]]) {
-        ctx.beginPath(); ctx.arc(jx, jy, sz * 0.052, 0, Math.PI * 2); strokeFill(accent, 1.0);
-      }
-      for (const gx of [-sz * 0.20, 0, sz * 0.20]) {
-        ctx.beginPath(); ctx.arc(gx, sz * 0.26, sz * 0.028, 0, Math.PI * 2); strokeFill(light, 0.7);
-      }
-    } else if (motif === 'skull') {
-      // Stylized DropMix street-art skull with headphones!
-      // Headphone band
-      ctx.beginPath(); ctx.arc(0, -sz * 0.02, sz * 0.38, Math.PI * 1.02, Math.PI * 1.98);
-      ctx.lineWidth = lw * 2.6; ctx.strokeStyle = ink; ctx.stroke();
-      ctx.lineWidth = lw * 1.4; ctx.strokeStyle = accent; ctx.stroke();
-      for (const sx of [-sz * 0.37, sz * 0.37]) {
-        rrect(sx - sz * 0.06, -sz * 0.12, sz * 0.12, sz * 0.24, sz * 0.05); strokeFill(fill2, 1.1);
-      }
-      // Cranium + sculpted cheekbones + jaw
-      ctx.beginPath();
-      ctx.moveTo(-sz * 0.27, -sz * 0.04);
-      ctx.bezierCurveTo(-sz * 0.30, -sz * 0.36, sz * 0.30, -sz * 0.36, sz * 0.27, -sz * 0.04);
-      ctx.bezierCurveTo(sz * 0.29, sz * 0.12, sz * 0.23, sz * 0.17, sz * 0.16, sz * 0.20);
-      ctx.lineTo(sz * 0.14, sz * 0.34);
-      ctx.lineTo(-sz * 0.14, sz * 0.34);
-      ctx.lineTo(-sz * 0.16, sz * 0.20);
-      ctx.bezierCurveTo(-sz * 0.23, sz * 0.17, -sz * 0.29, sz * 0.12, -sz * 0.27, -sz * 0.04);
-      ctx.closePath();
-      strokeFill(light, 1.35);
-      // Comic cel-shadow crescent on right side of cranium
-      ctx.save(); ctx.clip();
-      ctx.fillStyle = fill2; ctx.globalAlpha = 0.26;
-      ctx.beginPath(); ctx.arc(sz * 0.16, sz * 0.02, sz * 0.24, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      // Expressive tilted comic eye sockets + glowing neon pupils
-      for (const side of [-1, 1]) {
-        ctx.save(); ctx.translate(side * sz * 0.11, -sz * 0.01); ctx.rotate(side * -0.18);
-        ctx.beginPath(); ctx.ellipse(0, 0, sz * 0.082, sz * 0.068, 0, 0, Math.PI * 2); strokeFill(ink, 1.0);
-        ctx.beginPath(); ctx.arc(0, 0, sz * 0.032, 0, Math.PI * 2); fillStyleSafe(ctx, fill1);
-        ctx.restore();
-      }
-      // Sharp nasal cavity + comic teeth row + brow crack
-      ctx.beginPath(); ctx.moveTo(0, sz * 0.06); ctx.lineTo(-sz * 0.038, sz * 0.16); ctx.lineTo(0, sz * 0.14); ctx.lineTo(sz * 0.038, sz * 0.16); ctx.closePath(); strokeFill(ink, 0.8);
-      ctx.lineWidth = lw * 0.85; ctx.strokeStyle = ink;
-      ctx.beginPath(); ctx.moveTo(-sz * 0.14, sz * 0.24); ctx.lineTo(sz * 0.14, sz * 0.24); ctx.stroke();
-      for (let tx = -0.095; tx <= 0.10; tx += 0.064) {
-        ctx.beginPath(); ctx.moveTo(sz * tx, sz * 0.20); ctx.lineTo(sz * tx, sz * 0.34); ctx.stroke();
-      }
-      // Lightning crack on forehead
-      ctx.beginPath(); ctx.moveTo(-sz * 0.08, -sz * 0.27); ctx.lineTo(-sz * 0.03, -sz * 0.20); ctx.lineTo(-sz * 0.07, -sz * 0.16);
-      ctx.lineWidth = lw * 0.7; ctx.strokeStyle = ink; ctx.stroke();
-    }
-
-    ctx.restore();
-  }
-
-  function fillStyleSafe(ctx, col) { ctx.fillStyle = col; ctx.fill(); }
-
-  // ---- Helper: Striped/Swirled Vector Planet (24K Magic style!) ----
-  function drawPlanet(ctx, x, y, r, colA, colB, hasRing, rng) {
-    ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate((rng() - 0.5) * 0.8);
-    if (hasRing) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI * 2);
-      ctx.lineWidth = Math.max(4, r * 0.22);
-      ctx.strokeStyle = colB;
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.fillStyle = colA; ctx.fill();
-    ctx.save();
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = colB;
-    const mode = Math.floor(rng() * 3);
-    if (mode === 0) {
-      // Stripes
-      for (let sy = -r; sy < r; sy += r * 0.42)
-        ctx.fillRect(-r * 1.2, sy, r * 2.4, r * 0.18);
-    } else if (mode === 1) {
-      // Wavy bands
-      for (let sy = -r * 0.7; sy <= r * 0.7; sy += r * 0.45) {
-        ctx.beginPath();
-        ctx.moveTo(-r, sy);
-        ctx.bezierCurveTo(-r * 0.3, sy - r * 0.25, r * 0.3, sy + r * 0.25, r, sy);
-        ctx.lineWidth = r * 0.20; ctx.strokeStyle = colB; ctx.stroke();
-      }
-    } else {
-      // Spots
-      for (let k = 0; k < 6; k++) {
-        ctx.beginPath();
-        ctx.arc((rng() - 0.5) * r * 1.4, (rng() - 0.5) * r * 1.4, r * (0.14 + rng() * 0.16), 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-    if (hasRing) {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, r * 1.75, r * 0.42, 0, 0, Math.PI);
-      ctx.lineWidth = Math.max(4, r * 0.22);
-      ctx.strokeStyle = colB;
-      ctx.stroke();
+    const n = Math.floor(amount * 2600);
+    for (let i = 0; i < n; i++) {
+      const x = rng() * W, y = rng() * H;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.055)' : 'rgba(0,0,0,0.065)';
+      ctx.fillRect(x, y, 1.5 + rng() * 2, 1.5 + rng() * 2);
     }
     ctx.restore();
   }
 
-  // ---- 8 Authentic DropMix Card Archetype Renderers ----
-
-  // 1. COSMIC RIBBON (Studied from 24K Magic Wild!)
-  function renderCosmic(ctx, W, H, pal, motif, rng) {
-    ctx.fillStyle = pal.bgDark;
+  // ---- 1. GOLDEN HORIZON (Realistic Painterly Atmospheric Landscape — Sheet 4 R1C4 + Sheet 2 R2C5) ----
+  function renderHorizon(ctx, W, H, pal, rng) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.78);
+    sky.addColorStop(0, pal.skyTop);
+    sky.addColorStop(0.45, pal.skyMid);
+    sky.addColorStop(1, pal.skyLow);
+    ctx.fillStyle = sky;
     ctx.fillRect(0, 0, W, H);
 
-    // Organic gold/bright paint splatters across deep space (exact 24K Magic look!)
-    for (let i = 0; i < 130; i++) {
-      const x = rng() * W, y = rng() * H;
-      const r = 1.5 + Math.pow(rng(), 2.6) * 12;
-      ctx.fillStyle = i % 5 === 0 ? pal.light : pal.bands[2];
+    // Subtle starry zenith
+    for (let i = 0; i < 45; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.18 + rng() * 0.45})`;
+      ctx.beginPath(); ctx.arc(rng() * W, rng() * H * 0.38, 1 + rng() * 2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Luminous sun / huge moon with atmospheric halo
+    const sunX = W * (0.30 + rng() * 0.40);
+    const sunY = H * (0.24 + rng() * 0.14);
+    const sunR = 78 + rng() * 44;
+    const halo = ctx.createRadialGradient(sunX, sunY, sunR * 0.3, sunX, sunY, sunR * 3.1);
+    halo.addColorStop(0, pal.paper);
+    halo.addColorStop(0.28, pal.bright + '99');
+    halo.addColorStop(0.65, pal.main + '28');
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, W, H);
+    ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
+    ctx.fillStyle = pal.paper; ctx.fill();
+
+    // Soft sculpted painterly clouds drifting across the sun
+    const drawCloud = (cx, cy, cw, ch, alpha) => {
+      ctx.save(); ctx.fillStyle = pal.paper; ctx.globalAlpha = alpha;
       ctx.beginPath();
-      ctx.ellipse(x, y, r, r * (0.6 + rng() * 0.7), rng() * Math.PI, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, cw * 0.5, ch * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx - cw * 0.28, cy + ch * 0.08, cw * 0.32, ch * 0.35, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + cw * 0.30, cy + ch * 0.06, cw * 0.34, ch * 0.36, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.restore();
+    };
+    drawCloud(sunX + sunR * 0.65, sunY + sunR * 0.28, 175 + rng() * 55, 58, 0.85);
+    drawCloud(W * (0.15 + rng() * 0.25), H * (0.14 + rng() * 0.14), 140, 40, 0.35);
+
+    // Optional jet contrail cutting diagonally (Sheet 2 R2C5 touch!)
+    if (rng() > 0.45) {
+      const jy = H * (0.36 + rng() * 0.14);
+      ctx.save();
+      const trail = ctx.createLinearGradient(0, jy + 80, W * 0.82, jy - 30);
+      trail.addColorStop(0, 'rgba(255,255,255,0)');
+      trail.addColorStop(0.6, pal.paper + 'AA');
+      trail.addColorStop(1, pal.paper);
+      ctx.strokeStyle = trail; ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(W * 0.05, jy + 85);
+      ctx.quadraticCurveTo(W * 0.42, jy + 15, W * 0.80, jy - 24); ctx.stroke();
+      // Tiny aircraft silhouette
+      ctx.fillStyle = pal.deep;
+      ctx.beginPath();
+      ctx.moveTo(W * 0.83, jy - 28); ctx.lineTo(W * 0.78, jy - 32); ctx.lineTo(W * 0.79, jy - 20); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
+    // 4 atmospheric depth-layered mountain ridges (far -> near)
+    const ridgeCols = [pal.mid + 'AA', pal.dark + 'DD', pal.deep];
+    const lakeY = H * 0.72;
+    for (let layer = 0; layer < 3; layer++) {
+      const baseY = H * (0.52 + layer * 0.09);
+      const amp = 95 - layer * 18;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      const pts = 7 + layer * 2;
+      for (let i = 0; i <= pts; i++) {
+        const px = (i / pts) * W;
+        const ridgeH = Math.sin(i * 1.45 + layer * 2.1 + rng() * 0.8) * amp * 0.55 + (rng() * amp * 0.55);
+        ctx.lineTo(px, baseY - ridgeH);
+      }
+      ctx.lineTo(W, H); ctx.closePath();
+      ctx.fillStyle = ridgeCols[layer]; ctx.fill();
+
+      // Atmospheric mist band between ridges
+      const mist = ctx.createLinearGradient(0, baseY - 20, 0, baseY + 60);
+      mist.addColorStop(0, 'rgba(255,255,255,0)');
+      mist.addColorStop(0.5, pal.skyLow + '28');
+      mist.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = mist; ctx.fillRect(0, baseY - 20, W, 80);
+    }
+
+    // Reflective mountain lake + shimmering light column
+    const lake = ctx.createLinearGradient(0, lakeY, 0, H);
+    lake.addColorStop(0, pal.skyMid);
+    lake.addColorStop(0.55, pal.dark);
+    lake.addColorStop(1, pal.deep);
+    ctx.fillStyle = lake;
+    ctx.fillRect(0, lakeY, W, H - lakeY);
+
+    // Shimmering water reflection streaks directly beneath the sun
+    for (let i = 0; i < 24; i++) {
+      const t = i / 24;
+      const ry = lakeY + 8 + t * (H - lakeY - 16);
+      const rw = (sunR * 1.35) * (1 - t * 0.65) * (0.6 + rng() * 0.5);
+      ctx.fillStyle = pal.paper;
+      ctx.globalAlpha = (1 - t * 0.7) * 0.72;
+      ctx.fillRect(sunX - rw / 2 + (rng() - 0.5) * 14, ry, rw, 3 + rng() * 3.5);
+    }
+    ctx.globalAlpha = 1;
+
+    // Foreground curved dark hillside banks & crisp pine silhouettes!
+    const drawPine = (px, py, ph) => {
+      ctx.fillStyle = pal.deep;
+      for (let t = 0; t < 4; t++) {
+        const y0 = py - ph * (0.25 + t * 0.22);
+        const w = ph * (0.36 - t * 0.065);
+        ctx.beginPath(); ctx.moveTo(px, y0 - ph * 0.28); ctx.lineTo(px - w, y0); ctx.lineTo(px + w, y0); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillRect(px - ph * 0.04, py - ph * 0.25, ph * 0.08, ph * 0.28);
+    };
+    ctx.fillStyle = pal.deep;
+    ctx.beginPath(); ctx.moveTo(0, lakeY - 10); ctx.quadraticCurveTo(W * 0.24, lakeY + 20, W * 0.44, H); ctx.lineTo(0, H); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(W, lakeY + 12); ctx.quadraticCurveTo(W * 0.76, lakeY + 35, W * 0.62, H); ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    for (let p = 0; p < 7; p++) drawPine(W * (0.04 + p * 0.048), lakeY + 26 + p * 12, 46 + rng() * 58);
+    for (let p = 0; p < 5; p++) drawPine(W * (0.76 + p * 0.055), lakeY + 42 + (4 - p) * 10, 42 + rng() * 50);
+
+    addPrintGrain(ctx, W, H, 0.45, rng);
+  }
+
+  // ---- 2. VERTIGO SKYLINE (Realistic 3-Point Upward Architecture — Sheet 3 R5C3) ----
+  function renderSkyline(ctx, W, H, pal, rng) {
+    const sky = ctx.createRadialGradient(W * 0.5, H * 0.46, 20, W * 0.5, H * 0.46, W * 0.72);
+    sky.addColorStop(0, pal.paper);
+    sky.addColorStop(0.55, pal.bright);
+    sky.addColorStop(1, pal.mid);
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle wispy clouds overhead
+    for (let c = 0; c < 6; c++) {
+      ctx.fillStyle = 'rgba(255,255,255,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(W * (0.2 + rng() * 0.6), H * (0.2 + rng() * 0.6), 90 + rng() * 110, 26 + rng() * 24, (rng() - 0.5) * 0.6, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Seamless infinity S-loop 5-band DropMix rainbow ribbon (exact 24K Magic geometry!)
-    const bands = pal.bands;
-    const rot = -0.62 + (rng() - 0.5) * 0.36;
-    const drawHalf = (dx, dy, flip) => {
-      ctx.save();
-      ctx.translate(W * 0.5, H * 0.5);
-      ctx.rotate(rot);
-      ctx.translate(dx, dy);
-      if (flip) ctx.scale(-1, -1);
-      ctx.shadowColor = 'rgba(0,0,0,0.44)';
-      ctx.shadowBlur = 24;
-      ctx.shadowOffsetX = flip ? -10 : 10;
-      ctx.shadowOffsetY = 12;
-      for (let b = 0; b < bands.length; b++) {
-        const rad = 228 - b * 36;
-        ctx.beginPath();
-        ctx.arc(0, 0, rad, -Math.PI * 0.5, Math.PI * 0.5);
-        ctx.lineTo(-150, rad);
-        ctx.arc(-150, 0, rad, Math.PI * 0.5, Math.PI * 1.5);
-        ctx.closePath();
-        ctx.fillStyle = bands[b];
-        ctx.fill();
-        ctx.shadowColor = 'transparent';
-      }
-      ctx.beginPath(); ctx.arc(0, 0, 44, 0, Math.PI * 2);
-      ctx.fillStyle = pal.bgDark; ctx.fill();
-      ctx.restore();
-    };
-    drawHalf(-88, 92, true);
-    drawHalf(88, -92, false);
+    // Vanishing point slightly off-center for cinematic tension!
+    const vx = W * (0.48 + (rng() - 0.5) * 0.14);
+    const vy = H * (0.44 + (rng() - 0.5) * 0.14);
 
-    // Striped/swirled vector planets orbiting the ribbon!
-    const planetSpots = [
-      [W * 0.40, H * 0.14, 52, bands[2], bands[1], false],
-      [W * 0.86, H * 0.11, 36, bands[4], bands[3], false],
-      [W * 0.14, H * 0.37, 22, bands[1], bands[0], true],
-      [W * 0.21, H * 0.59, 34, bands[4], bands[0], false],
-      [W * 0.68, H * 0.74, 48, bands[1], bands[0], false],
-      [W * 0.80, H * 0.90, 28, bands[0], bands[2], false],
-    ];
-    for (const [px, py, pr, ca, cb, ring] of planetSpots) {
-      drawPlanet(ctx, px + (rng() - 0.5) * 44, py + (rng() - 0.5) * 44, pr * (0.85 + rng() * 0.3), ca, cb, ring, rng);
-    }
+    // Draw 4-6 towering buildings converging sharply toward the sky vanishing point
+    const drawTower = (angle, spread, reach, shadeA, shadeB) => {
+      const rNear = W * 0.85;
+      const rFar = W * (0.14 + reach * 0.16);
+      const aL = angle - spread;
+      const aM = angle;
+      const aR = angle + spread * 0.78;
 
-    drawMotif(ctx, motif, W * 0.5, H * 0.5, 340, { fill1: pal.main, fill2: pal.mid, accent: pal.accent, light: pal.light, ink: pal.ink }, rng);
-  }
+      const pt = (a, r) => [vx + Math.cos(a) * r, vy + Math.sin(a) * r];
+      const nL = pt(aL, rNear), nM = pt(aM, rNear), nR = pt(aR, rNear);
+      const fL = pt(aL, rFar),  fM = pt(aM, rFar),  fR = pt(aR, rFar);
 
-  // 2. NEON PULSE DISC (Studied from Sci-Fi Loop!)
-  function renderPulseDisc(ctx, W, H, pal, motif, rng) {
-    ctx.fillStyle = pal.bgDark;
-    ctx.fillRect(0, 0, W, H);
+      // Left sunlit facade
+      ctx.beginPath(); ctx.moveTo(...nL); ctx.lineTo(...fL); ctx.lineTo(...fM); ctx.lineTo(...nM); ctx.closePath();
+      ctx.fillStyle = shadeA; ctx.fill();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = pal.deep; ctx.stroke();
 
-    const cx = W * (0.5 + (rng() - 0.5) * 0.08);
-    const cy = H * (0.5 + (rng() - 0.5) * 0.08);
-    const discR = W * 0.35;
+      // Right shadowed facade
+      ctx.beginPath(); ctx.moveTo(...nM); ctx.lineTo(...fM); ctx.lineTo(...fR); ctx.lineTo(...nR); ctx.closePath();
+      ctx.fillStyle = shadeB; ctx.fill();
+      ctx.lineWidth = 3.5; ctx.strokeStyle = pal.deep; ctx.stroke();
 
-    // Massive glowing solid neon disc
-    ctx.save();
-    ctx.shadowColor = pal.main;
-    ctx.shadowBlur = 46;
-    ctx.beginPath(); ctx.arc(cx, cy, discR, 0, Math.PI * 2);
-    ctx.fillStyle = pal.main; ctx.fill();
-    ctx.restore();
-
-    // Swirling orbital neon motion arcs around the disc (signature Sci-Fi Loop detail!)
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 62; i++) {
-      const r = discR * (0.94 + rng() * 0.55);
-      const a0 = rng() * Math.PI * 2;
-      const len = 0.08 + rng() * 0.26;
-      ctx.beginPath();
-      ctx.arc(cx, cy, r, a0, a0 + len);
-      ctx.lineWidth = 4 + rng() * 7;
-      ctx.strokeStyle = i % 3 === 0 ? pal.accent : (i % 3 === 1 ? pal.main : pal.mid);
-      ctx.stroke();
-    }
-
-    // Crisp diagonal graphic slash hatch lines cutting across edges
-    ctx.lineWidth = 5;
-    for (let g = 0; g < 2; g++) {
-      const gx = g === 0 ? W * 0.72 : W * 0.56;
-      const gy = g === 0 ? H * 0.16 : H * 0.78;
-      ctx.strokeStyle = g === 0 ? pal.mid : pal.ink;
-      for (let k = 0; k < 10; k++) {
-        ctx.beginPath();
-        ctx.moveTo(gx + k * 14, gy);
-        ctx.lineTo(gx + k * 14 + 34, gy - 68);
-        ctx.stroke();
-      }
-    }
-
-    drawMotif(ctx, motif === 'none' ? 'turntable' : motif, cx, cy, 410, {
-      fill1: pal.mid, fill2: pal.ink, accent: pal.accent, light: pal.light, ink: '#06030A',
-    }, rng);
-  }
-
-  // 3. PUNK ZINE COLLAGE (Studied from Centuries Lead & Loop!)
-  function renderPunkZine(ctx, W, H, pal, motif, rng) {
-    ctx.fillStyle = pal.bgBright;
-    ctx.fillRect(0, 0, W, H);
-
-    // Dynamic cut-paper zine blocks with heavy hand-inked outlines
-    for (let i = 0; i < 5; i++) {
-      ctx.save();
-      const bx = W * (0.2 + rng() * 0.6);
-      const by = H * (0.2 + rng() * 0.6);
-      const bw = 180 + rng() * 240;
-      const bh = 120 + rng() * 190;
-      ctx.translate(bx, by);
-      ctx.rotate((rng() - 0.5) * 0.55);
-      ctx.fillStyle = i % 3 === 0 ? pal.mid : (i % 3 === 1 ? pal.light : pal.ink);
-      ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
-      ctx.lineWidth = 7; ctx.strokeStyle = pal.ink;
-      ctx.strokeRect(-bw / 2, -bh / 2, bw, bh);
-      // Selective halftone dots ONLY inside paper cutouts (like Centuries!)
-      if (i % 2 === 1) {
-        ctx.fillStyle = pal.mid;
-        for (let dy = -bh / 2 + 14; dy < bh / 2 - 10; dy += 16) {
-          for (let dx = -bw / 2 + 14; dx < bw / 2 - 10; dx += 16) {
-            if (rng() > 0.32) {
-              ctx.beginPath(); ctx.arc(dx, dy, 3.2, 0, Math.PI * 2); ctx.fill();
-            }
+      // Perspective window grids on BOTH facades!
+      const drawWindows = (p0, p1, q0, q1, cols, rows, litCol) => {
+        for (let r = 0; r < rows; r++) {
+          const t0 = Math.pow(r / rows, 1.35);
+          const t1 = Math.pow((r + 0.72) / rows, 1.35);
+          for (let c = 0; c < cols; c++) {
+            const u0 = (c + 0.16) / cols, u1 = (c + 0.84) / cols;
+            const bilerp = (u, t) => [
+              (1 - t) * ((1 - u) * p0[0] + u * q0[0]) + t * ((1 - u) * p1[0] + u * q1[0]),
+              (1 - t) * ((1 - u) * p0[1] + u * q0[1]) + t * ((1 - u) * p1[1] + u * q1[1]),
+            ];
+            ctx.beginPath();
+            ctx.moveTo(...bilerp(u0, t0)); ctx.lineTo(...bilerp(u1, t0));
+            ctx.lineTo(...bilerp(u1, t1)); ctx.lineTo(...bilerp(u0, t1)); ctx.closePath();
+            const isLit = rng() > 0.72;
+            ctx.fillStyle = isLit ? litCol : pal.deep + '66';
+            ctx.fill();
           }
         }
-      }
-      ctx.restore();
+      };
+      drawWindows(fL, nL, fM, nM, 4 + Math.floor(rng() * 3), 12, pal.paper + 'CC');
+      drawWindows(fM, nM, fR, nR, 3 + Math.floor(rng() * 3), 12, pal.bright + '88');
+    };
+
+    const baseRot = rng() * Math.PI * 0.4;
+    const angles = [Math.PI * 0.32, Math.PI * 0.68, Math.PI * 1.18, Math.PI * 1.56, Math.PI * 1.92];
+    for (let i = 0; i < angles.length; i++) {
+      drawTower(angles[i] + baseRot, 0.24 + rng() * 0.08, rng(), i % 2 === 0 ? pal.main : pal.mid, i % 2 === 0 ? pal.dark : pal.deep);
     }
 
-    // Color-bar swatch strip (iconic Centuries detail!)
-    const swX = W * 0.16, swY = H * 0.78;
-    const swCols = [pal.light, pal.main, pal.mid, pal.ink];
-    for (let k = 0; k < swCols.length; k++) {
-      ctx.fillStyle = swCols[k];
-      ctx.fillRect(swX + k * 66, swY, 66, 26);
-    }
-    ctx.lineWidth = 5; ctx.strokeStyle = pal.ink;
-    ctx.strokeRect(swX, swY, 66 * swCols.length, 26);
-
-    // Bold ink splatter droplets
-    for (let i = 0; i < 45; i++) {
-      ctx.fillStyle = i % 3 === 0 ? pal.light : pal.ink;
+    // Optional flock of tiny birds circling high in the open sky gap!
+    ctx.strokeStyle = pal.deep; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+    for (let b = 0; b < 7; b++) {
+      const bx = vx + (rng() - 0.5) * 140, by = vy + (rng() - 0.5) * 120, bs = 5 + rng() * 5;
       ctx.beginPath();
-      ctx.arc(rng() * W, rng() * H, 2 + rng() * 7, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(bx - bs, by + bs * 0.3); ctx.quadraticCurveTo(bx - bs * 0.4, by - bs * 0.5, bx, by);
+      ctx.quadraticCurveTo(bx + bs * 0.4, by - bs * 0.5, bx + bs, by + bs * 0.3); ctx.stroke();
     }
-
-    drawMotif(ctx, motif, W * 0.5, H * 0.47, 420, {
-      fill1: pal.main, fill2: pal.mid, accent: pal.accent, light: pal.light, ink: pal.ink,
-    }, rng);
-
-    // Organic hand-brushed distressed screenprint paper edge (exact Centuries card edge!)
-    ctx.save();
-    ctx.fillStyle = pal.light;
-    for (let s = 0; s < 4; s++) {
-      for (let pos = 0; pos < W; pos += 14) {
-        if (rng() < 0.24) continue;
-        const t = 4 + rng() * 11;
-        const len = 10 + rng() * 18;
-        if (s === 0) ctx.fillRect(pos, 0, len, t);
-        else if (s === 1) ctx.fillRect(pos, H - t, len, t);
-        else if (s === 2) ctx.fillRect(0, pos, t, len);
-        else ctx.fillRect(W - t, pos, t, len);
-      }
-    }
-    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.55, rng);
   }
 
-  // 4. SONIC BOLT POSTER (Studied from Barbra Streisand Lead!)
-  function renderSonicBolt(ctx, W, H, pal, motif, rng) {
-    const [m0, m1, m2, m3, m4] = pal.mono;
-    ctx.fillStyle = m3;
-    ctx.fillRect(0, 0, W, H);
+  // ---- 3. MONOLITH TEMPLE (Cinematic Surreal Architecture — Sheet 3 R5C4) ----
+  function renderTemple(ctx, W, H, pal, rng) {
+    // Dramatic painted cloud sky
+    const sky = ctx.createLinearGradient(0, 0, 0, H * 0.75);
+    sky.addColorStop(0, pal.skyTop);
+    sky.addColorStop(0.45, pal.mid);
+    sky.addColorStop(1, pal.paper);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
 
-    // Dramatic jagged comic lightning-energy rays radiating behind subject!
-    const ox = W * 0.5, oy = H * 0.54;
-    for (let b = 0; b < 6; b++) {
-      const ang = (b / 6) * Math.PI * 2 + (rng() - 0.5) * 0.35;
-      ctx.save();
-      ctx.translate(ox, oy);
-      ctx.rotate(ang);
+    // Painterly cloud puffs
+    for (let i = 0; i < 16; i++) {
+      const cx = rng() * W, cy = rng() * H * 0.55;
+      const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, 80 + rng() * 90);
+      g.addColorStop(0, pal.bright + '55');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H * 0.75);
+    }
+
+    const hy = H * 0.72;
+    const vx = W * 0.5;
+
+    // Reflective perspective tile floor!
+    const fl = ctx.createLinearGradient(0, hy, 0, H);
+    fl.addColorStop(0, pal.paper);
+    fl.addColorStop(0.5, pal.dark);
+    fl.addColorStop(1, pal.deep);
+    ctx.fillStyle = fl; ctx.fillRect(0, hy, W, H - hy);
+
+    ctx.strokeStyle = pal.deep + 'AA'; ctx.lineWidth = 2.5;
+    for (let i = -8; i <= 8; i++) {
+      ctx.beginPath(); ctx.moveTo(vx, hy); ctx.lineTo(vx + i * 110, H); ctx.stroke();
+    }
+    for (let r = 1; r <= 7; r++) {
+      const y = hy + Math.pow(r / 7, 1.8) * (H - hy);
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+    }
+
+    // Symmetrical towering white-lit monolith columns receding to the horizon!
+    const depths = [0.18, 0.36, 0.62, 0.92];
+    for (const d of depths) {
+      const pw = 24 + d * 68;
+      const ph = 110 + d * 360;
+      const offX = 76 + d * 245;
+      const yBot = hy + d * 175;
+      const yTop = yBot - ph;
+      for (const side of [-1, 1]) {
+        const px = vx + side * offX - pw / 2;
+        // Soft floor reflection
+        ctx.fillStyle = pal.paper; ctx.globalAlpha = 0.22;
+        ctx.fillRect(px, yBot, pw, Math.min(H - yBot, ph * 0.35));
+        ctx.globalAlpha = 1;
+        // Pillar body + side shadow facet
+        ctx.fillStyle = pal.paper;
+        ctx.fillRect(px, yTop, pw, ph);
+        ctx.fillStyle = pal.main + '66';
+        ctx.fillRect(side > 0 ? px : px + pw * 0.68, yTop, pw * 0.32, ph);
+        ctx.fillStyle = pal.bright;
+        ctx.fillRect(side > 0 ? px + pw * 0.85 : px, yTop, pw * 0.15, ph);
+      }
+    }
+
+    // Floating sacred geometric polyhedron / glowing portal suspended in the center!
+    const gx = vx, gy = H * (0.34 + (rng() - 0.5) * 0.06), gr = 88 + rng() * 24;
+    const glow = ctx.createRadialGradient(gx, gy, 10, gx, gy, gr * 2.1);
+    glow.addColorStop(0, pal.accent + '88');
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow; ctx.fillRect(gx - gr * 2.1, gy - gr * 2.1, gr * 4.2, gr * 4.2);
+
+    const sides = rng() > 0.5 ? 6 : 8;
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(rng() * Math.PI);
+    const poly = r => {
       ctx.beginPath();
-      ctx.moveTo(0, -18);
-      ctx.lineTo(150, -56); ctx.lineTo(135, -18);
-      ctx.lineTo(310, -76); ctx.lineTo(280, -24);
-      ctx.lineTo(480, -48); ctx.lineTo(480, 40);
-      ctx.lineTo(260, 14);  ctx.lineTo(290, 62);
-      ctx.lineTo(120, 12);  ctx.lineTo(140, 48);
-      ctx.lineTo(0, 18);
+      for (let i = 0; i < sides; i++) {
+        const a = (i / sides) * Math.PI * 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+        else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
       ctx.closePath();
-      ctx.fillStyle = b % 2 === 0 ? m4 : m2;
-      ctx.fill();
-      ctx.restore();
+    };
+    poly(gr); ctx.fillStyle = pal.deep; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = pal.main; ctx.stroke();
+    for (let k = 0; k < 3; k++) {
+      ctx.rotate(0.28);
+      poly(gr * (0.76 - k * 0.2));
+      ctx.lineWidth = 3; ctx.strokeStyle = k % 2 === 0 ? pal.accent : pal.paper; ctx.stroke();
     }
-
-    // Sweeping motion rings & halftone spark dots
-    ctx.strokeStyle = m4; ctx.lineWidth = 12;
-    ctx.beginPath(); ctx.arc(ox, oy, 235, -0.4, 2.3); ctx.stroke();
-    for (let i = 0; i < 65; i++) {
-      ctx.fillStyle = i % 2 === 0 ? m2 : m1;
-      ctx.beginPath();
-      ctx.arc(rng() * W, rng() * H, 2 + rng() * 9, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    drawMotif(ctx, motif === 'none' ? 'bolt' : motif, W * 0.5, H * 0.5, 430, {
-      fill1: m2, fill2: m1, accent: m4, light: m4, ink: m0,
-    }, rng);
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.5, rng);
   }
 
-  // 5. MIDNIGHT SCREENPRINT (Studied from Save A Horse Beat!)
-  function renderMidnight(ctx, W, H, pal, motif, rng) {
-    // Pitch-black starry night sky
-    ctx.fillStyle = '#05080D';
-    ctx.fillRect(0, 0, W, H);
+  // ---- 4. ORBITAL MONOLITH (Surreal Sci-Fi Mechanical Sphere — Sheet 2 R5C4 & Sheet 4 R5C1) ----
+  function renderMegastructure(ctx, W, H, pal, rng) {
+    // Deep moody smoky nebula sky
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.45, 30, W * 0.5, H * 0.5, W * 0.78);
+    bg.addColorStop(0, pal.dark);
+    bg.addColorStop(0.6, pal.deep);
+    bg.addColorStop(1, '#040407');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-    // Floor horizon with crisp cross-hatched ink lines (exact Save A Horse layout!)
-    const hy = H * 0.78;
-    ctx.fillStyle = '#142029';
-    ctx.fillRect(0, hy, W, H - hy);
-    ctx.fillStyle = pal.light;
-    ctx.fillRect(0, hy - 8, W, 10);
-    // Perspective floor ink marks
-    ctx.strokeStyle = '#05080D'; ctx.lineWidth = 5;
-    for (let i = 0; i < 42; i++) {
-      const fx = rng() * W, fy = hy + 16 + rng() * (H - hy - 20);
-      ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx + 28 + rng() * 36, fy + (rng() - 0.5) * 14); ctx.stroke();
+    // Subtle atmospheric smoke puffs
+    for (let i = 0; i < 18; i++) {
+      const cx = rng() * W, cy = rng() * H;
+      const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 70 + rng() * 100);
+      g.addColorStop(0, pal.mid + '26');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
 
-    // Fine colored dust stars in sky
-    for (let i = 0; i < 110; i++) {
-      ctx.fillStyle = i % 4 === 0 ? pal.light : pal.main;
+    const cx = W * 0.5, cy = H * 0.5, R = 175 + rng() * 35;
+    const isLight = rng() > 0.5;
+    const hullCol = isLight ? pal.paper : pal.deep;
+    const lineCol = isLight ? pal.deep : pal.paper;
+
+    // Radiating spikes or orbital ring!
+    ctx.save(); ctx.translate(cx, cy);
+    for (let s = 0; s < 14; s++) {
+      const a = (s / 14) * Math.PI * 2 + rng() * 0.15;
+      const len = R * (1.22 + rng() * 0.25);
       ctx.beginPath();
-      ctx.arc(rng() * W, rng() * (hy - 18), 1 + rng() * 3.2, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(Math.cos(a - 0.06) * R * 0.92, Math.sin(a - 0.06) * R * 0.92);
+      ctx.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+      ctx.lineTo(Math.cos(a + 0.06) * R * 0.92, Math.sin(a + 0.06) * R * 0.92);
+      ctx.closePath();
+      ctx.fillStyle = hullCol; ctx.fill();
+      ctx.lineWidth = 3; ctx.strokeStyle = lineCol; ctx.stroke();
     }
 
-    // Signature 4-point comic sparkle glint!
-    const drawGlint = (gx, gy, gr) => {
-      ctx.save(); ctx.translate(gx, gy); ctx.fillStyle = pal.light;
-      ctx.beginPath();
-      ctx.moveTo(0, -gr); ctx.quadraticCurveTo(0, 0, gr, 0);
-      ctx.quadraticCurveTo(0, 0, 0, gr); ctx.quadraticCurveTo(0, 0, -gr, 0);
-      ctx.quadraticCurveTo(0, 0, 0, -gr); ctx.fill();
-      ctx.restore();
-    };
-    drawGlint(W * 0.86, hy - 14, 34);
-    drawGlint(W * 0.18, H * 0.22, 22);
-
-    // Grounded cast shadow on horizon floor
-    ctx.save();
-    ctx.beginPath(); ctx.ellipse(W * 0.5, hy + 28, 210, 26, 0, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.68)'; ctx.fill();
+    // Back orbital ring
+    ctx.save(); ctx.rotate(-0.22);
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 1.62, R * 0.38, 0, Math.PI, Math.PI * 2);
+    ctx.lineWidth = 16; ctx.strokeStyle = pal.main; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = lineCol; ctx.stroke();
     ctx.restore();
 
-    drawMotif(ctx, motif === 'none' ? 'speaker' : motif, W * 0.5, H * 0.56, 460, {
-      fill1: pal.main, fill2: pal.mid, accent: pal.light, light: pal.light, ink: '#04060A',
-    }, rng);
-  }
+    // Main spherical/tapered megastructure body
+    ctx.beginPath();
+    ctx.moveTo(-R, -R * 0.08);
+    ctx.bezierCurveTo(-R, -R * 1.12, R, -R * 1.12, R, -R * 0.08);
+    ctx.bezierCurveTo(R * 0.95, R * 0.72, R * 0.35, R * 1.12, 0, R * 1.16);
+    ctx.bezierCurveTo(-R * 0.35, R * 1.12, -R * 0.95, R * 0.72, -R, -R * 0.08);
+    ctx.closePath();
+    ctx.fillStyle = hullCol; ctx.fill();
+    ctx.lineWidth = 4.5; ctx.strokeStyle = lineCol; ctx.stroke();
 
-  // 6. ELECTRIC ZIGZAG (Studied from Good Vibrations Beat!)
-  function renderZigzag(ctx, W, H, pal, motif, rng) {
-    // Rich blue/card-color background gradient with slight warm corner glow
-    const bg = ctx.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, pal.mid);
-    bg.addColorStop(0.55, pal.main);
-    bg.addColorStop(1, pal.accent);
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, W, H);
-
-    // Bold diagonal jagged lightning ribbons with soft glowing outer edge (Good Vibrations signature!)
-    const drawBoltBand = (yOff, thick) => {
-      ctx.beginPath();
-      let x = -40, y = yOff;
-      ctx.moveTo(x, y);
-      while (x < W + 60) {
-        x += 48 + rng() * 54;
-        y += (rng() > 0.5 ? 1 : -1) * (28 + rng() * 36) + 18;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineJoin = 'miter';
-      ctx.lineWidth = thick + 18; ctx.strokeStyle = 'rgba(202,248,236,0.48)'; ctx.stroke();
-      ctx.lineWidth = thick;      ctx.strokeStyle = pal.light; ctx.stroke();
-    };
-    for (let k = -1; k < 5; k++) drawBoltBand(k * 155 + 40, 22 + rng() * 14);
-
-    drawMotif(ctx, motif === 'none' ? 'bolt' : motif, W * 0.5, H * 0.5, 420, {
-      fill1: pal.light, fill2: pal.main, accent: pal.accent, light: '#FFFFFF', ink: pal.ink,
-    }, rng);
-  }
-
-  // 7. BAUHAUS FX (Studied from MVP FX!)
-  function renderBauhaus(ctx, W, H, pal, motif, rng) {
-    ctx.fillStyle = '#07070A';
-    ctx.fillRect(0, 0, W, H);
-
-    // Crisp tilted white perspective tile grid (exact MVP FX visual hook!)
-    ctx.save();
-    ctx.translate(W * 0.52, H * 0.34);
-    ctx.rotate(-0.34 + (rng() - 0.5) * 0.25);
-    const gw = 440, gh = 260;
-    ctx.fillStyle = '#F5F6FA';
-    ctx.fillRect(-gw / 2, -gh / 2, gw, gh);
-    ctx.strokeStyle = '#C4C8D4'; ctx.lineWidth = 3;
-    for (let x = -gw / 2; x <= gw / 2; x += 44) { ctx.beginPath(); ctx.moveTo(x, -gh / 2); ctx.lineTo(x, gh / 2); ctx.stroke(); }
-    for (let y = -gh / 2; y <= gh / 2; y += 44) { ctx.beginPath(); ctx.moveTo(-gw / 2, y); ctx.lineTo(gw / 2, y); ctx.stroke(); }
+    // Intricate sci-fi latitude/longitude architectural paneling & glowing ports!
+    ctx.save(); ctx.clip();
+    ctx.strokeStyle = lineCol; ctx.lineWidth = 2;
+    for (let y = -R; y <= R * 1.1; y += 22) {
+      ctx.beginPath(); ctx.ellipse(0, y, R * 1.1, 18, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    for (let k = 0; k < 42; k++) {
+      const px = (rng() - 0.5) * R * 1.7, py = (rng() - 0.5) * R * 1.8;
+      const pw = 12 + rng() * 34, ph = 8 + rng() * 18;
+      ctx.fillStyle = k % 5 === 0 ? pal.main : (k % 3 === 0 ? pal.accent : lineCol + '33');
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+    }
+    // Deep crescent shadow for 3D volume
+    const sh = ctx.createRadialGradient(-R * 0.35, -R * 0.35, R * 0.2, 0, 0, R * 1.25);
+    sh.addColorStop(0, 'rgba(255,255,255,0)');
+    sh.addColorStop(0.65, 'rgba(0,0,0,0.22)');
+    sh.addColorStop(1, 'rgba(0,0,0,0.68)');
+    ctx.fillStyle = sh; ctx.fillRect(-R * 1.5, -R * 1.5, R * 3, R * 3);
     ctx.restore();
 
-    // Sweeping dramatic modernist arc pool in bottom-left
-    ctx.beginPath();
-    ctx.arc(W * 0.12, H * 0.92, W * 0.56, -Math.PI * 0.55, Math.PI * 0.15);
-    ctx.lineTo(0, H); ctx.closePath();
-    ctx.fillStyle = '#C9CDD6'; ctx.fill();
-
-    // Electric card-color accent geometric circle
-    ctx.beginPath();
-    ctx.arc(W * 0.88, H * 0.76, 108, 0, Math.PI * 2);
-    ctx.fillStyle = pal.frame; ctx.fill();
-
-    drawMotif(ctx, motif, W * 0.5, H * 0.52, 390, {
-      fill1: '#E8ECF4', fill2: '#555A68', accent: pal.frame, light: '#FFFFFF', ink: '#06060A',
-    }, rng);
+    // Front orbital ring
+    ctx.save(); ctx.rotate(-0.22);
+    ctx.beginPath(); ctx.ellipse(0, 0, R * 1.62, R * 0.38, 0, 0, Math.PI);
+    ctx.lineWidth = 16; ctx.strokeStyle = pal.main; ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = lineCol; ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.55, rng);
   }
 
-  // 8. NEON BOTANICAL (Studied from Blown Away Loop!)
-  function renderBotanical(ctx, W, H, pal, motif, rng) {
-    ctx.fillStyle = '#06050A';
+  // ---- 5. ISOMETRIC TAPE (Tactile Editorial 3D Object — Sheet 4 R2C1) ----
+  function renderIsoCassette(ctx, W, H, pal, rng) {
+    ctx.fillStyle = pal.mid;
     ctx.fillRect(0, 0, W, H);
 
-    const drawBloom = (bx, by, br, petalCol, coreCol, petals) => {
-      ctx.save();
-      ctx.translate(bx, by);
-      ctx.rotate(rng() * Math.PI * 2);
-      for (let i = 0; i < petals; i++) {
-        ctx.save();
-        ctx.rotate((i / petals) * Math.PI * 2);
-        ctx.beginPath();
-        ctx.ellipse(br * 0.62, 0, br * 0.52, br * 0.19, 0, 0, Math.PI * 2);
-        ctx.fillStyle = petalCol; ctx.fill();
-        ctx.lineWidth = 3; ctx.strokeStyle = '#08060E'; ctx.stroke();
+    // Clean warm cream disc backdrop with thin concentric ring
+    const cx = W * 0.5, cy = H * 0.5;
+    ctx.beginPath(); ctx.arc(cx, cy, 248, 0, Math.PI * 2);
+    ctx.fillStyle = pal.paper; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = pal.dark + '44'; ctx.stroke();
+
+    // Unspooled flowing magnetic tape ribbon curving gracefully across the disc!
+    ctx.save();
+    ctx.strokeStyle = pal.deep;
+    ctx.lineWidth = 22; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx + 30, cy + 50);
+    ctx.bezierCurveTo(cx + 180, cy + 85, cx + 10, cy + 215, cx + 150, cy + 175);
+    ctx.bezierCurveTo(cx + 265, cy + 140, cx + 210, cy + 25, cx + 280, cy + 80);
+    ctx.stroke();
+    ctx.strokeStyle = pal.accent2;
+    ctx.lineWidth = 6;
+    ctx.stroke();
+    ctx.restore();
+
+    // 3D Isometric Cassette Shell tilted in crisp axonometric projection!
+    ctx.save();
+    ctx.translate(cx - 25, cy - 18);
+    ctx.rotate(-0.34 + (rng() - 0.5) * 0.14);
+
+    // Soft realistic cast shadow beneath cassette
+    ctx.save();
+    ctx.translate(18, 46);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.roundRect(-195, -110, 390, 220, 18); ctx.fill();
+    ctx.restore();
+
+    // Extruded 3D thickness edge (bottom-left side depth!)
+    ctx.fillStyle = pal.dark;
+    ctx.beginPath(); ctx.roundRect(-195, -82, 390, 220, 18); ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = pal.deep; ctx.stroke();
+
+    // Top face of cassette
+    const topG = ctx.createLinearGradient(-195, -110, 195, 110);
+    topG.addColorStop(0, pal.bright);
+    topG.addColorStop(0.55, pal.main);
+    topG.addColorStop(1, pal.accent);
+    ctx.fillStyle = topG;
+    ctx.beginPath(); ctx.roundRect(-195, -110, 390, 220, 18); ctx.fill();
+    ctx.lineWidth = 4.5; ctx.strokeStyle = pal.deep; ctx.stroke();
+
+    // Inner label sticker
+    ctx.fillStyle = pal.paper;
+    ctx.beginPath(); ctx.roundRect(-165, -84, 330, 130, 10); ctx.fill();
+    ctx.strokeStyle = pal.deep; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = pal.mid; ctx.fillRect(-163, -82, 326, 28);
+    ctx.fillStyle = pal.accent2; ctx.fillRect(-163, -54, 326, 12);
+
+    // Recessed twin tape reels with teeth
+    ctx.fillStyle = pal.deep;
+    ctx.beginPath(); ctx.roundRect(-118, -22, 236, 56, 26); ctx.fill();
+    for (const rx of [-66, 66]) {
+      ctx.beginPath(); ctx.arc(rx, 6, 32, 0, Math.PI * 2); ctx.fillStyle = pal.dark; ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, 6, 20, 0, Math.PI * 2); ctx.fillStyle = pal.paper; ctx.fill();
+      ctx.beginPath(); ctx.arc(rx, 6, 9, 0, Math.PI * 2); ctx.fillStyle = pal.deep; ctx.fill();
+    }
+
+    // Bottom beveled trapezoidal lip
+    ctx.beginPath();
+    ctx.moveTo(-124, 110); ctx.lineTo(-98, 64); ctx.lineTo(98, 64); ctx.lineTo(124, 110); ctx.closePath();
+    ctx.fillStyle = pal.dark; ctx.fill(); ctx.strokeStyle = pal.deep; ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.5, rng);
+  }
+
+  // ---- 6. LAYERED PAPER-CUT (Tactile 3D Paper Sculpture — Sheet 1 R2C5 & Sheet 2 R4C2) ----
+  function renderPaperCut(ctx, W, H, pal, rng) {
+    ctx.fillStyle = pal.deep;
+    ctx.fillRect(0, 0, W, H);
+
+    // Soft bokeh orbs in deep background
+    for (let i = 0; i < 14; i++) {
+      ctx.fillStyle = i % 2 === 0 ? pal.main + '18' : pal.accent + '18';
+      ctx.beginPath(); ctx.arc(rng() * W, rng() * H, 28 + rng() * 68, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Layered tactile paper-cut geometric "sound owl / twin-turntable emblem" with genuine soft 3D shadows!
+    const cx = W * 0.5, cy = H * 0.52;
+    const shadow = (blur = 28, dy = 14) => {
+      ctx.shadowColor = 'rgba(0,0,0,0.52)';
+      ctx.shadowBlur = blur; ctx.shadowOffsetX = 0; ctx.shadowOffsetY = dy;
+    };
+
+    // Outer scalloped paper wings/feathers
+    ctx.save(); shadow(34, 18);
+    ctx.beginPath(); ctx.ellipse(cx, cy + 40, 290, 260, 0, 0, Math.PI * 2);
+    ctx.fillStyle = pal.dark; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx - 290, cy - 160); ctx.lineTo(cx, cy - 70); ctx.lineTo(cx + 290, cy - 160);
+    ctx.lineTo(cx + 220, cy - 270); ctx.lineTo(cx, cy - 180); ctx.lineTo(cx - 220, cy - 270); ctx.closePath();
+    ctx.fillStyle = pal.accent2; ctx.fill();
+    ctx.restore();
+
+    // Twin giant concentric paper-cut vinyl / reel-to-reel eyes!
+    const eyeSep = 152;
+    for (const side of [-1, 1]) {
+      const ex = cx + side * eyeSep, ey = cy - 12;
+      const rings = [
+        [152, pal.mid],
+        [124, pal.main],
+        [94,  pal.dark],
+        [68,  pal.paper],
+      ];
+      for (const [r, col] of rings) {
+        ctx.save(); shadow(22, 10);
+        ctx.beginPath(); ctx.arc(ex, ey, r, 0, Math.PI * 2);
+        ctx.fillStyle = col; ctx.fill();
         ctx.restore();
       }
-      ctx.beginPath(); ctx.arc(0, 0, br * 0.34, 0, Math.PI * 2);
-      ctx.fillStyle = coreCol; ctx.fill();
-      ctx.lineWidth = 4; ctx.strokeStyle = '#08060E'; ctx.stroke();
-      // Center pollen dots
-      ctx.fillStyle = '#FFFFFF';
-      for (let k = 0; k < 10; k++) {
-        const a = rng() * Math.PI * 2, d = rng() * br * 0.22;
-        ctx.beginPath(); ctx.arc(Math.cos(a) * d, Math.sin(a) * d, 2.6, 0, Math.PI * 2); ctx.fill();
+      // Reel-to-reel 3-spoke cutout inside each eye!
+      ctx.save(); ctx.translate(ex, ey); ctx.rotate(rng() * Math.PI);
+      for (let k = 0; k < 3; k++) {
+        ctx.rotate((Math.PI * 2) / 3);
+        ctx.beginPath(); ctx.arc(0, 0, 52, -0.35, 0.35); ctx.arc(0, 0, 18, 0.35, -0.35, true); ctx.closePath();
+        ctx.fillStyle = pal.deep; ctx.fill();
       }
+      ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fillStyle = pal.accent; ctx.fill();
+      ctx.restore();
+    }
+
+    // Center folded paper geometric diamond beak!
+    ctx.save(); shadow(24, 12);
+    ctx.beginPath(); ctx.moveTo(cx, cy + 28); ctx.lineTo(cx - 46, cy + 96); ctx.lineTo(cx, cy + 162); ctx.closePath();
+    ctx.fillStyle = pal.bright; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(cx, cy + 28); ctx.lineTo(cx + 46, cy + 96); ctx.lineTo(cx, cy + 162); ctx.closePath();
+    ctx.fillStyle = pal.mid; ctx.fill();
+    ctx.restore();
+
+    addPrintGrain(ctx, W, H, 0.4, rng);
+  }
+
+  // ---- 7. VINTAGE MEDALLION (Ornate Engraved Crest Frame — Sheet 3 R3C3 & Sheet 4 R2C4) ----
+  function renderMedallion(ctx, W, H, pal, rng) {
+    // Rich weathered print background
+    const bg = ctx.createRadialGradient(W * 0.5, H * 0.5, 60, W * 0.5, H * 0.5, W * 0.72);
+    bg.addColorStop(0, pal.mid);
+    bg.addColorStop(1, pal.dark);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+    // Ornate double-line vintage poster frame with scalloped corners!
+    const m = 34;
+    ctx.strokeStyle = pal.paper; ctx.lineWidth = 4;
+    ctx.strokeRect(m, m, W - m * 2, H - m * 2);
+    ctx.lineWidth = 2; ctx.strokeStyle = pal.bright;
+    ctx.strokeRect(m + 12, m + 12, W - (m + 12) * 2, H - (m + 12) * 2);
+
+    // Corner vintage 5-point stars inside medallions
+    const drawStar = (sx, sy, r1, r2, col) => {
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        const r = i % 2 === 0 ? r1 : r2;
+        if (i === 0) ctx.moveTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+        else ctx.lineTo(sx + Math.cos(a) * r, sy + Math.sin(a) * r);
+      }
+      ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    };
+    for (const sx of [78, W - 78]) for (const sy of [78, H - 78]) {
+      ctx.beginPath(); ctx.arc(sx, sy, 28, 0, Math.PI * 2);
+      ctx.fillStyle = pal.deep; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = pal.paper; ctx.stroke();
+      drawStar(sx, sy, 18, 7, pal.bright);
+    }
+
+    // Center circular sunburst medallion!
+    const cx = W * 0.5, cy = H * 0.5, R = 236;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = pal.deep; ctx.fill();
+    ctx.clip();
+    // Engraving sunburst rays
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a) * R * 1.2, cy + Math.sin(a) * R * 1.2);
+      ctx.lineWidth = i % 2 === 0 ? 7 : 3;
+      ctx.strokeStyle = i % 2 === 0 ? pal.main + '66' : pal.paper + '44';
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Outer ornate ring
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.lineWidth = 10; ctx.strokeStyle = pal.paper; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, R - 12, 0, Math.PI * 2);
+    ctx.lineWidth = 3; ctx.strokeStyle = pal.bright; ctx.stroke();
+
+    // Engraved heraldic emblem (vintage crown + winged vinyl / guitar crest!)
+    ctx.save(); ctx.translate(cx, cy);
+    // Stylized engraved wings behind disc
+    for (const side of [-1, 1]) {
+      for (let f = 0; f < 5; f++) {
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.rotate(-0.32 + f * 0.19);
+        ctx.beginPath(); ctx.ellipse(120 - f * 8, 0, 88 - f * 8, 22, 0, 0, Math.PI * 2);
+        ctx.fillStyle = f % 2 === 0 ? pal.paper : pal.bright; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = pal.deep; ctx.stroke();
+        ctx.restore();
+      }
+    }
+    // Center engraved golden vinyl disc + crown
+    ctx.beginPath(); ctx.arc(0, 12, 92, 0, Math.PI * 2);
+    ctx.fillStyle = pal.main; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = pal.deep; ctx.stroke();
+    for (let g = 74; g >= 44; g -= 10) {
+      ctx.beginPath(); ctx.arc(0, 12, g, 0, Math.PI * 2); ctx.lineWidth = 2; ctx.strokeStyle = pal.deep; ctx.stroke();
+    }
+    ctx.beginPath(); ctx.arc(0, 12, 30, 0, Math.PI * 2); ctx.fillStyle = pal.accent; ctx.fill(); ctx.stroke();
+    // Crest crown on top
+    ctx.beginPath();
+    ctx.moveTo(-58, -74); ctx.lineTo(-68, -132); ctx.lineTo(-28, -104); ctx.lineTo(0, -148);
+    ctx.lineTo(28, -104); ctx.lineTo(68, -132); ctx.lineTo(58, -74); ctx.closePath();
+    ctx.fillStyle = pal.bright; ctx.fill(); ctx.lineWidth = 5; ctx.strokeStyle = pal.deep; ctx.stroke();
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.85, rng);
+  }
+
+  // ---- 8. PULP NOIR (High-Contrast Graphic Novel — Sheet 1 R1C2 & Sheet 2 R2C3) ----
+  function renderNoir(ctx, W, H, pal, rng) {
+    ctx.fillStyle = '#050508';
+    ctx.fillRect(0, 0, W, H);
+
+    // Fine starry sky specks
+    for (let i = 0; i < 95; i++) {
+      ctx.fillStyle = i % 3 === 0 ? pal.bright : pal.main;
+      ctx.fillRect(rng() * W, rng() * H, 2 + rng() * 2.5, 2 + rng() * 2.5);
+    }
+
+    // Iconic Pulp Noir glowing neon target crosshair ring (exact Sheet 1 R1C2 & Sheet 2 R2C3!)
+    const cx = W * 0.5, cy = H * 0.46, R = 248;
+    ctx.strokeStyle = pal.main; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 20, 0, Math.PI * 2); ctx.stroke();
+    // Crosshair arms
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(0, cy); ctx.lineTo(W, cy);
+    ctx.moveTo(cx, 0); ctx.lineTo(cx, H);
+    ctx.stroke();
+
+    // Dramatic noir silhouetted DJ / detective figure with stark single-color key light!
+    ctx.save(); ctx.translate(cx, H * 0.56);
+    // Fedora / headphones dramatic silhouette
+    ctx.fillStyle = '#050508';
+    // Coat shoulders
+    ctx.beginPath();
+    ctx.moveTo(-250, 320); ctx.quadraticCurveTo(-210, 40, -90, -10);
+    ctx.lineTo(90, -10); ctx.quadraticCurveTo(210, 40, 250, 320); ctx.closePath();
+    ctx.fill();
+    // Stark comic key-light highlights on the coat lapels & collar (exact noir comic style!)
+    ctx.fillStyle = pal.main;
+    ctx.beginPath();
+    ctx.moveTo(-180, 310); ctx.lineTo(-145, 78); ctx.lineTo(-60, 12); ctx.lineTo(-22, 145); ctx.lineTo(-98, 310); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(180, 310); ctx.lineTo(148, 86); ctx.lineTo(66, 16); ctx.lineTo(30, 148); ctx.lineTo(106, 310); ctx.closePath(); ctx.fill();
+    // Glowing tie / collar highlight
+    ctx.fillStyle = pal.paper;
+    ctx.beginPath(); ctx.moveTo(-24, -4); ctx.lineTo(24, -4); ctx.lineTo(8, 72); ctx.lineTo(-8, 72); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = pal.accent;
+    ctx.beginPath(); ctx.moveTo(-10, 20); ctx.lineTo(10, 20); ctx.lineTo(18, 130); ctx.lineTo(0, 152); ctx.lineTo(-18, 130); ctx.closePath(); ctx.fill();
+
+    // Head + dramatic noir hat + glowing sunglasses!
+    ctx.beginPath(); ctx.ellipse(0, -95, 68, 82, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#050508'; ctx.fill();
+    // Lit right cheek facet
+    ctx.beginPath(); ctx.ellipse(24, -85, 38, 62, 0.1, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.fillStyle = pal.main; ctx.fill();
+    // Hat brim & crown
+    ctx.beginPath(); ctx.ellipse(0, -148, 132, 26, -0.06, 0, Math.PI * 2);
+    ctx.fillStyle = '#050508'; ctx.fill(); ctx.lineWidth = 6; ctx.strokeStyle = pal.main; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-76, -152); ctx.lineTo(-56, -238); ctx.quadraticCurveTo(0, -252, 56, -238); ctx.lineTo(76, -152); ctx.closePath();
+    ctx.fillStyle = '#050508'; ctx.fill();
+    ctx.beginPath(); ctx.moveTo(10, -236); ctx.lineTo(54, -234); ctx.lineTo(66, -156); ctx.lineTo(18, -156); ctx.closePath();
+    ctx.fillStyle = pal.main; ctx.fill();
+    // Glowing neon shades!
+    ctx.fillStyle = pal.paper;
+    ctx.fillRect(-52, -112, 42, 20);
+    ctx.fillRect(10, -112, 42, 20);
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.45, rng);
+  }
+
+  // ---- 9. NEON TRANSIT (Illustrated Elevated City Subway Scene — Sheet 4 R5C4) ----
+  function renderMetro(ctx, W, H, pal, rng) {
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    sky.addColorStop(0, pal.skyTop);
+    sky.addColorStop(0.55, pal.skyMid);
+    sky.addColorStop(1, pal.deep);
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+    // Distant illustrated apartment blocks & water towers
+    let bx = -10;
+    while (bx < W + 20) {
+      const bw = 64 + rng() * 88;
+      const bh = 220 + rng() * 240;
+      ctx.fillStyle = rng() > 0.5 ? pal.dark : pal.deep;
+      ctx.fillRect(bx, H * 0.65 - bh, bw, bh + 200);
+      ctx.strokeStyle = '#05060A'; ctx.lineWidth = 3; ctx.strokeRect(bx, H * 0.65 - bh, bw, bh + 200);
+      // Lit windows
+      for (let wy = H * 0.65 - bh + 18; wy < H * 0.58; wy += 26) {
+        for (let wx = bx + 12; wx < bx + bw - 14; wx += 22) {
+          ctx.fillStyle = rng() > 0.55 ? pal.bright : pal.deep;
+          ctx.fillRect(wx, wy, 12, 16);
+        }
+      }
+      bx += bw - 6;
+    }
+
+    // Upper overpass roadway with tiny retro cars!
+    const roadY = H * 0.42;
+    ctx.fillStyle = '#2B303E'; ctx.fillRect(0, roadY, W, 38);
+    ctx.strokeStyle = '#05060A'; ctx.lineWidth = 4; ctx.strokeRect(-4, roadY, W + 8, 38);
+    for (let c = 0; c < 3; c++) {
+      const cx = 60 + c * 235 + (rng() - 0.5) * 60;
+      ctx.fillStyle = c % 2 === 0 ? pal.bright : pal.accent;
+      ctx.beginPath(); ctx.roundRect(cx, roadY - 40, 112, 38, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = pal.paper; ctx.fillRect(cx + 18, roadY - 34, 34, 16); ctx.fillRect(cx + 60, roadY - 34, 34, 16);
+      for (const wx of [cx + 24, cx + 88]) {
+        ctx.beginPath(); ctx.arc(wx, roadY - 2, 12, 0, Math.PI * 2); ctx.fillStyle = '#08090E'; ctx.fill();
+      }
+    }
+
+    // Main Elevated Subway Train Car with bold DropMix graffiti & glowing windows!
+    const trainY = H * 0.54;
+    const tx = 28 + (rng() - 0.5) * 40, tw = W - 56, th = 162;
+    ctx.fillStyle = pal.main;
+    ctx.beginPath(); ctx.roundRect(tx, trainY, tw, th, 16); ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#07080D'; ctx.stroke();
+    // Stripe + glowing passenger windows
+    ctx.fillStyle = pal.paper; ctx.fillRect(tx + 4, trainY + 96, tw - 8, 22);
+    for (let i = 0; i < 5; i++) {
+      const wx = tx + 28 + i * 124;
+      ctx.fillStyle = i === 2 ? pal.accent2 : pal.bright;
+      ctx.beginPath(); ctx.roundRect(wx, trainY + 22, 92, 62, 10); ctx.fill(); ctx.stroke();
+    }
+    // Bold stylized street-art tag swoosh across bottom half of train!
+    ctx.save(); ctx.strokeStyle = pal.deep; ctx.lineWidth = 10; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(tx + 60, trainY + 135);
+    ctx.bezierCurveTo(tx + 180, trainY + 88, tx + 260, trainY + 158, tx + 400, trainY + 112);
+    ctx.bezierCurveTo(tx + 490, trainY + 86, tx + 540, trainY + 150, tx + 610, trainY + 124);
+    ctx.stroke();
+    ctx.strokeStyle = pal.accent; ctx.lineWidth = 5; ctx.stroke();
+    ctx.restore();
+
+    // Heavy riveted steel elevated track girders underneath!
+    const girderY = trainY + th;
+    ctx.fillStyle = '#141B24'; ctx.fillRect(0, girderY, W, H - girderY);
+    ctx.strokeStyle = pal.accent2; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(0, girderY + 6); ctx.lineTo(W, girderY + 6); ctx.stroke();
+    // Diagonal steel trusses
+    ctx.strokeStyle = '#2B3A48'; ctx.lineWidth = 9;
+    for (let x = -20; x < W + 40; x += 90) {
+      ctx.beginPath(); ctx.moveTo(x, girderY + 12); ctx.lineTo(x + 45, H); ctx.lineTo(x + 90, girderY + 12); ctx.stroke();
+    }
+    addPrintGrain(ctx, W, H, 0.45, rng);
+  }
+
+  // ---- 10. CARTOON BURST (Playful Vintage Rubber-Hose Ink Cartoon — Sheet 4 R5C3) ----
+  function renderRubberhose(ctx, W, H, pal, rng) {
+    const cx = W * 0.56, cy = H * 0.44;
+    const rays = 24;
+    for (let i = 0; i < rays; i++) {
+      const a0 = (i / rays) * Math.PI * 2;
+      const a1 = ((i + 1) / rays) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(a0) * W * 1.2, cy + Math.sin(a0) * W * 1.2);
+      ctx.lineTo(cx + Math.cos(a1) * W * 1.2, cy + Math.sin(a1) * W * 1.2);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? pal.paper : (i % 4 === 1 ? '#0C0C10' : pal.main);
+      ctx.fill();
+    }
+
+    // Playful bouncing cartoon city skyline along bottom
+    ctx.fillStyle = pal.paper; ctx.strokeStyle = '#0C0C10'; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(0, H);
+    let sx = 0;
+    while (sx < W) {
+      const sw = 55 + rng() * 65, sh = 75 + rng() * 85;
+      ctx.lineTo(sx, H - sh); ctx.lineTo(sx + sw, H - sh);
+      sx += sw;
+    }
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); ctx.stroke();
+
+    // Big classic rubber-hose smiling cartoon sun / vinyl mascot!
+    ctx.save(); ctx.translate(cx, cy);
+    ctx.beginPath(); ctx.arc(0, 0, 138, 0, Math.PI * 2);
+    ctx.fillStyle = pal.bright; ctx.fill(); ctx.lineWidth = 8; ctx.strokeStyle = '#0C0C10'; ctx.stroke();
+    // Classic pie-cut cartoon eyes!
+    for (const ex of [-40, 40]) {
+      ctx.beginPath(); ctx.ellipse(ex, -22, 24, 38, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF'; ctx.fill(); ctx.lineWidth = 6; ctx.stroke();
+      ctx.beginPath(); ctx.arc(ex + 6, -16, 15, 0.35, Math.PI * 2 - 0.35); ctx.lineTo(ex + 6, -16); ctx.closePath();
+      ctx.fillStyle = '#0C0C10'; ctx.fill();
+    }
+    // Giant joyful cartoon grin!
+    ctx.beginPath(); ctx.arc(0, 22, 68, 0.12, Math.PI - 0.12); ctx.closePath();
+    ctx.fillStyle = '#0C0C10'; ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 22, 62, 0.15, Math.PI - 0.15);
+    ctx.fillStyle = pal.accent; ctx.fill();
+    ctx.fillStyle = '#FFFFFF'; ctx.fillRect(-54, 24, 108, 22);
+    ctx.strokeStyle = '#0C0C10'; ctx.lineWidth = 5; ctx.strokeRect(-54, 24, 108, 22);
+    ctx.restore();
+
+    // Cartoon gloved rubber-hose boombox / dancing music notes floating around!
+    const drawNote = (nx, ny, s, rot) => {
+      ctx.save(); ctx.translate(nx, ny); ctx.rotate(rot);
+      ctx.fillStyle = pal.accent; ctx.strokeStyle = '#0C0C10'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.ellipse(-18 * s, 28 * s, 22 * s, 16 * s, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(26 * s, 18 * s, 22 * s, 16 * s, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 24 * s); ctx.lineTo(0, -44 * s); ctx.lineTo(44 * s, -56 * s); ctx.lineTo(44 * s, 14 * s);
+      ctx.lineWidth = 10 * s; ctx.strokeStyle = '#0C0C10'; ctx.stroke();
       ctx.restore();
     };
+    drawNote(W * 0.20, H * 0.34, 1.35, -0.22);
+    drawNote(W * 0.24, H * 0.68, 1.0, 0.18);
+    drawNote(W * 0.84, H * 0.72, 1.1, -0.15);
+  }
 
-    // Deep atmospheric leaves in back
-    for (let i = 0; i < 16; i++) {
+  // ---- 11. LIQUID RIPPLE (Psychedelic Nested Contour Waves — Sheet 3 R1C5) ----
+  function renderPsychedelic(ctx, W, H, pal, rng) {
+    const cols = [pal.deep, pal.dark, pal.mid, pal.main, pal.bright, pal.accent, pal.accent2];
+    ctx.fillStyle = cols[0]; ctx.fillRect(0, 0, W, H);
+
+    const cx = W * (0.5 + (rng() - 0.5) * 0.12);
+    const cy = H * (0.5 + (rng() - 0.5) * 0.12);
+    const freq1 = 3 + Math.floor(rng() * 4);
+    const freq2 = 5 + Math.floor(rng() * 4);
+    const phase = rng() * Math.PI * 2;
+
+    // 14 nested organic psychedelic liquid contour rings!
+    for (let ring = 14; ring >= 1; ring--) {
+      const baseR = ring * 38;
+      ctx.beginPath();
+      const steps = 120;
+      for (let i = 0; i <= steps; i++) {
+        const a = (i / steps) * Math.PI * 2;
+        const wobble = Math.sin(a * freq1 + phase + ring * 0.35) * (18 + ring * 2.2)
+          + Math.cos(a * freq2 - ring * 0.45) * (10 + ring * 1.1);
+        const r = Math.max(10, baseR + wobble);
+        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = cols[ring % cols.length]; ctx.fill();
+      ctx.lineWidth = 4.5; ctx.strokeStyle = pal.deep; ctx.stroke();
+    }
+
+    // Crisp nested glowing graphic hand / soundwave totem at center!
+    ctx.save(); ctx.translate(cx, cy + 20);
+    for (let k = 2; k >= 0; k--) {
+      const sc = 0.55 + k * 0.28;
+      ctx.save(); ctx.scale(sc, sc);
+      ctx.beginPath();
+      ctx.roundRect(-72, -18, 144, 140, 48);
+      for (let f = 0; f < 4; f++) ctx.roundRect(-66 + f * 35, -135 + Math.abs(f - 1.5) * 16, 26, 132, 13);
+      ctx.fillStyle = k === 0 ? pal.paper : (k === 1 ? pal.bright : pal.accent);
+      ctx.fill(); ctx.lineWidth = 6 / sc; ctx.strokeStyle = pal.deep; ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.35, rng);
+  }
+
+  // ---- 12. SWISS INK COLLAGE (Gallery Abstract Printmaking — Sheet 1 R3C4, Sheet 3 R1C1 & Sheet 4 R2C2) ----
+  function renderDada(ctx, W, H, pal, rng) {
+    ctx.fillStyle = pal.paper;
+    ctx.fillRect(0, 0, W, H);
+
+    // Bold translucent layered modernist organic blobs & architectural strips
+    for (let i = 0; i < 6; i++) {
       ctx.save();
-      ctx.translate(rng() * W, rng() * H);
-      ctx.rotate(rng() * Math.PI * 2);
-      ctx.beginPath(); ctx.ellipse(0, 0, 110 + rng() * 60, 38 + rng() * 24, 0, 0, Math.PI * 2);
-      ctx.fillStyle = i % 2 === 0 ? '#183D46' : '#3C1D2D';
-      ctx.fill();
+      ctx.globalAlpha = 0.85;
+      ctx.fillStyle = [pal.main, pal.mid, pal.accent, pal.bright, pal.accent2, pal.dark][i % 6];
+      const bx = rng() * W, by = rng() * H;
+      if (i % 2 === 0) {
+        ctx.beginPath(); ctx.arc(bx, by, 85 + rng() * 115, 0, Math.PI * 2); ctx.fill();
+      } else {
+        ctx.translate(bx, by); ctx.rotate((rng() - 0.5) * 1.1);
+        ctx.fillRect(-140, -60, 280, 120);
+      }
       ctx.restore();
     }
 
-    // Lush glowing geometric DropMix blooms
-    const bloomCols = [
-      [pal.light, pal.mid],
-      [pal.main, pal.ink],
-      [pal.accent, pal.ink],
-      [pal.mid, pal.bgDark],
-    ];
-    for (let i = 0; i < 11; i++) {
-      const [pc, cc] = bloomCols[i % bloomCols.length];
-      drawBloom(rng() * W, rng() * H, 65 + rng() * 68, pc, cc, 10 + Math.floor(rng() * 6));
+    // Crisp graphic vertical rhythm bars (Sheet 1 R3C4 signature!)
+    for (let g = 0; g < 3; g++) {
+      const gx = 40 + rng() * (W - 220), gy = 40 + rng() * (H - 220);
+      ctx.fillStyle = g === 0 ? pal.deep : (g === 1 ? pal.mid : pal.accent);
+      for (let k = 0; k < 14; k++) {
+        ctx.fillRect(gx + k * 11, gy, 5, 110 + (k % 3) * 24);
+      }
     }
 
-    drawMotif(ctx, motif, W * 0.5, H * 0.5, 360, {
-      fill1: pal.main, fill2: pal.mid, accent: pal.accent, light: pal.light, ink: '#06050A',
-    }, rng);
+    // Selective halftone dot patch
+    const hx = W * (0.2 + rng() * 0.4), hy = H * (0.2 + rng() * 0.4);
+    ctx.fillStyle = pal.deep;
+    for (let y = 0; y < 180; y += 14) {
+      for (let x = 0; x < 180; x += 14) {
+        if (Math.hypot(x - 90, y - 90) < 92) {
+          ctx.beginPath(); ctx.arc(hx + x, hy + y, 3.6, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    // Expressive hand-drawn black ink squiggle & graphic eye motif (Sheet 3 R1C1!)
+    ctx.save();
+    ctx.strokeStyle = '#09090D'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(W * 0.14, H * 0.55);
+    ctx.bezierCurveTo(W * 0.32, H * 0.18, W * 0.62, H * 0.85, W * 0.86, H * 0.34);
+    ctx.stroke();
+
+    // Stylized graphic Dada eye
+    const ex = W * 0.34, ey = H * 0.32;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath(); ctx.moveTo(ex - 96, ey); ctx.quadraticCurveTo(ex, ey - 68, ex + 96, ey);
+    ctx.quadraticCurveTo(ex, ey + 68, ex - 96, ey); ctx.closePath(); ctx.fill(); ctx.lineWidth = 7; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, 34, 0, Math.PI * 2); ctx.fillStyle = pal.main; ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ex, ey, 14, 0, Math.PI * 2); ctx.fillStyle = '#09090D'; ctx.fill();
+
+    // Swiss barcode tick strip at bottom
+    ctx.fillStyle = '#09090D';
+    for (let x = W * 0.48; x < W * 0.88; x += 10) {
+      ctx.fillRect(x, H * 0.86, rng() > 0.5 ? 6 : 2.5, 42);
+    }
+    ctx.restore();
+    addPrintGrain(ctx, W, H, 0.5, rng);
   }
 
   function generateCardArt(canvas, opts) {
@@ -882,18 +1065,21 @@
     const ctx = canvas.getContext('2d');
     const pal = PALETTES[opts.cardType] || PALETTES.Lead;
     const rng = makeRng(opts.seed || 1337);
-    const motif = resolveMotif(opts.motif, opts.instrument, opts.cardType, rng);
-
     ctx.clearRect(0, 0, W, H);
+
     switch (opts.style) {
-      case 'pulsedisc': renderPulseDisc(ctx, W, H, pal, motif, rng); break;
-      case 'punkzine':  renderPunkZine(ctx, W, H, pal, motif, rng); break;
-      case 'sonicbolt': renderSonicBolt(ctx, W, H, pal, motif, rng); break;
-      case 'midnight':  renderMidnight(ctx, W, H, pal, motif, rng); break;
-      case 'zigzag':    renderZigzag(ctx, W, H, pal, motif, rng); break;
-      case 'bauhaus':   renderBauhaus(ctx, W, H, pal, motif, rng); break;
-      case 'botanical': renderBotanical(ctx, W, H, pal, motif, rng); break;
-      default:          renderCosmic(ctx, W, H, pal, motif, rng); break;
+      case 'skyline':       renderSkyline(ctx, W, H, pal, rng); break;
+      case 'temple':        renderTemple(ctx, W, H, pal, rng); break;
+      case 'megastructure': renderMegastructure(ctx, W, H, pal, rng); break;
+      case 'isocassette':   renderIsoCassette(ctx, W, H, pal, rng); break;
+      case 'papercut':      renderPaperCut(ctx, W, H, pal, rng); break;
+      case 'medallion':     renderMedallion(ctx, W, H, pal, rng); break;
+      case 'noir':          renderNoir(ctx, W, H, pal, rng); break;
+      case 'metro':         renderMetro(ctx, W, H, pal, rng); break;
+      case 'rubberhose':    renderRubberhose(ctx, W, H, pal, rng); break;
+      case 'psychedelic':   renderPsychedelic(ctx, W, H, pal, rng); break;
+      case 'dada':          renderDada(ctx, W, H, pal, rng); break;
+      default:              renderHorizon(ctx, W, H, pal, rng); break;
     }
   }
 
@@ -912,8 +1098,8 @@
       #om-sty-layer .sty-btn.pri{background:linear-gradient(120deg,#FFF100,#EB0C6D,#00BFF3);color:#05060b;border:0;box-shadow:0 6px 24px rgba(235,12,109,.35)}
       #om-sty-layer .sty-btn.cy{border-color:#00E5FF;color:#00E5FF;background:rgba(0,229,255,.14)}
 
-      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1.05fr) minmax(320px,470px);gap:18px;padding:16px 20px;overflow:auto;align-items:center}
-      @media (max-width:860px){#om-sty-layer .sty-main{grid-template-columns:1fr;padding:12px}}
+      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(330px,510px);gap:18px;padding:16px 20px;overflow:auto;align-items:center}
+      @media (max-width:880px){#om-sty-layer .sty-main{grid-template-columns:1fr;padding:12px}}
       #om-sty-layer .sty-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
       #om-sty-layer .sty-frame{position:relative;width:min(460px,78vw,58vh);aspect-ratio:1/1;border-radius:18px;overflow:hidden;
         border:3px solid var(--sc,#FFF100);box-shadow:0 24px 64px rgba(0,0,0,.9),0 0 36px -10px var(--sc,#FFF100);background:#0a0b12}
@@ -921,17 +1107,18 @@
       #om-sty-layer .sty-badge{position:absolute;top:10px;left:10px;padding:5px 11px;border-radius:999px;background:rgba(6,8,14,.86);
         border:1px solid #ffffff33;font:900 10px/1 inherit;letter-spacing:.12em;color:#fff;pointer-events:none}
 
-      #om-sty-layer .sty-panel{background:#111423;border:1.5px solid #ffffff1c;border-radius:18px;padding:15px 17px;display:flex;flex-direction:column;gap:12px;max-height:76vh;overflow-y:auto}
+      #om-sty-layer .sty-panel{background:#111423;border:1.5px solid #ffffff1c;border-radius:18px;padding:15px 17px;display:flex;flex-direction:column;gap:11px;max-height:78vh;overflow-y:auto}
       #om-sty-layer .sty-sec{font:900 10px/1 inherit;letter-spacing:.16em;color:#93a1c2;text-transform:uppercase}
       #om-sty-layer .sty-chips{display:flex;gap:6px;flex-wrap:wrap}
       #om-sty-layer .sty-chip{padding:6px 10px;border-radius:999px;border:1.5px solid #ffffff26;background:#0a0d17;color:#b8c2da;
         font:900 10px/1 inherit;letter-spacing:.09em;cursor:pointer}
       #om-sty-layer .sty-chip.on{border-color:var(--tc,#00E5FF);color:var(--tc,#00E5FF);background:rgba(255,255,255,.1)}
       #om-sty-layer .sty-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-      #om-sty-layer .sty-pre{padding:9px 10px;border-radius:11px;border:1.5px solid #ffffff1e;background:#0a0d17;color:#dbe2f5;
+      #om-sty-layer .sty-pre{padding:8px 10px;border-radius:11px;border:1.5px solid #ffffff1e;background:#0a0d17;color:#dbe2f5;
         text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
-      #om-sty-layer .sty-pre b{font:900 10.5px/1.1 inherit;letter-spacing:.09em}
-      #om-sty-layer .sty-pre small{font:600 9.5px/1.2 inherit;color:#8e9ab8}
+      #om-sty-layer .sty-pre b{font:900 10.5px/1.1 inherit;letter-spacing:.08em}
+      #om-sty-layer .sty-pre small{font:600 9px/1.2 inherit;color:#8e9ab8}
+      #om-sty-layer .sty-pre .tag{font:900 8px/1 inherit;letter-spacing:.12em;color:#00E5FF;margin-bottom:2px}
       #om-sty-layer .sty-pre.on{border-color:#FFF100;background:rgba(255,241,0,.12);color:#fff;box-shadow:0 0 16px -6px #FFF100}
       #om-sty-layer .sty-pre.on b{color:#FFF100}
     `;
@@ -941,26 +1128,16 @@
   let layer = null;
   function close() { if (layer) { layer.remove(); layer = null; } }
 
-  function open({ cardType = 'Lead', songName = '', artist = '', instrument = '', onApply } = {}) {
+  function open({ cardType = 'Lead', songName = '', artist = '', onApply } = {}) {
     ensureStyle();
     close();
 
-    const defaultStyleByType = {
-      Wild: 'cosmic',
-      Lead: 'punkzine',
-      Loop: 'pulsedisc',
-      Beat: 'zigzag',
-      Bass: 'midnight',
-      Fx:   'bauhaus',
-    };
-
     const typeKey = PALETTES[cardType] ? cardType : 'Lead';
+    const seed0 = hashStr(`${songName}|${artist}|${typeKey}|${Date.now()}`);
     const state = {
       cardType: typeKey,
-      style: defaultStyleByType[typeKey] || 'cosmic',
-      motif: 'auto',
-      instrument,
-      seed: hashStr(`${songName}|${artist}|${typeKey}|${Date.now()}`),
+      style: STYLES[seed0 % STYLES.length].id,
+      seed: seed0,
     };
 
     layer = document.createElement('div');
@@ -968,30 +1145,27 @@
     layer.innerHTML = `
       <div class="sty-hd">
         <b>🎨 DROPMIX CARD ART GENERATOR</b>
-        <button class="sty-btn cy" id="sty-rand">🎲 NEW VARIATION</button>
-        <button class="sty-btn pri" id="sty-apply">✨ USE THIS ART</button>
+        <button class="sty-btn cy" id="sty-surp">✨ SURPRISE STYLE</button>
+        <button class="sty-btn" id="sty-rand">🎲 REMIX VARIATION</button>
+        <button class="sty-btn pri" id="sty-apply">✓ USE THIS ART</button>
         <button class="sty-btn" id="sty-close">✕ CLOSE</button>
       </div>
       <div class="sty-main">
         <div class="sty-stage">
           <div class="sty-frame" id="sty-frame" style="--sc:${PALETTES[state.cardType].frame}">
             <canvas id="sty-cvs"></canvas>
-            <div class="sty-badge" id="sty-badge">COSMIC RIBBON</div>
+            <div class="sty-badge" id="sty-badge">DROPMIX</div>
           </div>
-          <div style="font:700 11.5px/1.3 inherit;color:#93a1c2;text-align:center">100% original crisp vector graphic art · Studied from official DropMix cards · 720×720 HD</div>
+          <div style="font:700 11.5px/1.3 inherit;color:#93a1c2;text-align:center">12 distinct illustrated worlds (Realistic · Editorial · Cartoony · Abstract) · 720×720 HD</div>
         </div>
         <div class="sty-panel">
           <div class="sty-sec">CARD COLOR PALETTE</div>
           <div class="sty-chips" id="sty-types">
             ${['Lead', 'Loop', 'Beat', 'Bass', 'Wild', 'Fx'].map(t => `<button type="button" class="sty-chip${t === state.cardType ? ' on' : ''}" data-ty="${t}" style="--tc:${PALETTES[t].frame}">${t.toUpperCase()}</button>`).join('')}
           </div>
-          <div class="sty-sec">OFFICIAL DROPMIX ART ARCHETYPE</div>
+          <div class="sty-sec">12 ILLUSTRATION WORLDS (STUDIED FROM 100+ OFFICIAL CARDS)</div>
           <div class="sty-grid" id="sty-styles">
-            ${STYLES.map(p => `<button type="button" class="sty-pre${p.id === state.style ? ' on' : ''}" data-st="${p.id}"><b>${esc(p.name)}</b><small>${esc(p.ref)}</small></button>`).join('')}
-          </div>
-          <div class="sty-sec">CENTERPIECE GRAPHIC</div>
-          <div class="sty-chips" id="sty-motifs">
-            ${MOTIFS.map(m => `<button type="button" class="sty-chip${m.id === state.motif ? ' on' : ''}" data-mf="${m.id}">${esc(m.label)}</button>`).join('')}
+            ${STYLES.map(p => `<button type="button" class="sty-pre${p.id === state.style ? ' on' : ''}" data-st="${p.id}"><span class="tag">${esc(p.cat)}</span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></button>`).join('')}
           </div>
         </div>
       </div>`;
@@ -1004,8 +1178,9 @@
     const redraw = () => {
       generateCardArt(cvs, state);
       const st = STYLES.find(x => x.id === state.style);
-      badge.textContent = `${st ? st.name : 'DROPMIX'} · ${state.cardType.toUpperCase()}`;
+      badge.textContent = `${st ? `${st.cat} · ${st.name}` : 'DROPMIX'} · ${state.cardType.toUpperCase()}`;
       frame.style.setProperty('--sc', (PALETTES[state.cardType] || PALETTES.Lead).frame);
+      layer.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x.dataset.st === state.style));
     };
 
     layer.querySelector('#sty-close').onclick = close;
@@ -1013,12 +1188,16 @@
       state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 42;
       redraw();
     };
+    layer.querySelector('#sty-surp').onclick = () => {
+      state.style = STYLES[Math.floor(Math.random() * STYLES.length)].id;
+      state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 99;
+      redraw();
+    };
     layer.querySelector('#sty-apply').onclick = () => {
       const dataUrl = cvs.toDataURL('image/png');
       if (typeof onApply === 'function') onApply(dataUrl);
       close();
     };
-
     layer.querySelectorAll('[data-ty]').forEach(btn => {
       btn.onclick = () => {
         state.cardType = btn.dataset.ty;
@@ -1029,14 +1208,6 @@
     layer.querySelectorAll('[data-st]').forEach(btn => {
       btn.onclick = () => {
         state.style = btn.dataset.st;
-        layer.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x === btn));
-        redraw();
-      };
-    });
-    layer.querySelectorAll('[data-mf]').forEach(btn => {
-      btn.onclick = () => {
-        state.motif = btn.dataset.mf;
-        layer.querySelectorAll('[data-mf]').forEach(x => x.classList.toggle('on', x === btn));
         redraw();
       };
     });
