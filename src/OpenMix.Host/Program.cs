@@ -3355,6 +3355,157 @@ app.MapPost("/api/customcard/delete", (CustomStudioDeleteRequest req) =>
     return Results.Ok(new { ok = true });
 });
 
+// ---- Local RTX 4090 AI Audio-to-DropMix-Art Bridge (127.0.0.1:5089) ----
+object aiProcLock = new();
+System.Diagnostics.Process? aiProc = null;
+using var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
+string aiDir = Path.Combine(root, "ai");
+string aiPython = Path.Combine(aiDir, "venv", "Scripts", "python.exe");
+string aiScript = Path.Combine(aiDir, "ai_server.py");
+const string AiBaseUrl = "http://127.0.0.1:5089";
+
+bool AiInstalled() => File.Exists(aiPython) && File.Exists(aiScript);
+
+async Task<bool> EnsureAiServerRunningAsync(bool waitReady = false)
+{
+    if (!AiInstalled()) return false;
+    try
+    {
+        using var ping = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
+        var r = await ping.GetAsync(AiBaseUrl + "/status");
+        if (r.IsSuccessStatusCode) return true;
+    }
+    catch { }
+
+    lock (aiProcLock)
+    {
+        bool alive = false;
+        try { alive = aiProc != null && !aiProc.HasExited; } catch { }
+        if (!alive)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = aiPython,
+                Arguments = $"\"{aiScript}\"",
+                WorkingDirectory = aiDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            psi.Environment["OPENMIX_AI_ROOT"] = aiDir;
+            psi.Environment["OPENMIX_CUSTOM_AUDIO_DIR"] = customAudioDir;
+            psi.Environment["OPENMIX_AI_PORT"] = "5089";
+            psi.Environment["PYTHONUNBUFFERED"] = "1";
+            try
+            {
+                aiProc = System.Diagnostics.Process.Start(psi);
+                if (aiProc != null)
+                {
+                    aiProc.OutputDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Console.WriteLine(e.Data); };
+                    aiProc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Console.WriteLine(e.Data); };
+                    aiProc.BeginOutputReadLine();
+                    aiProc.BeginErrorReadLine();
+                }
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"ai: failed to start python server: {ex.Message}");
+                return false;
+            }
+        }
+    }
+
+    int maxAttempts = waitReady ? 45 : 20;
+    for (int i = 0; i < maxAttempts; i++)
+    {
+        await Task.Delay(350);
+        try
+        {
+            using var ping = new HttpClient { Timeout = TimeSpan.FromMilliseconds(900) };
+            var r = await ping.GetAsync(AiBaseUrl + "/status");
+            if (r.IsSuccessStatusCode) return true;
+        }
+        catch { }
+    }
+    return false;
+}
+
+app.MapGet("/api/ai/art/status", async () =>
+{
+    if (!AiInstalled())
+        return Results.Ok(new { available = false, ready = false, loading = false, stage = "not_installed", gpu = "", error = "Local RTX AI engine not installed in D:\\OpenMix\\ai" });
+    try
+    {
+        using var ping = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        var txt = await ping.GetStringAsync(AiBaseUrl + "/status");
+        using var doc = JsonDocument.Parse(txt);
+        var rootEl = doc.RootElement;
+        return Results.Ok(new
+        {
+            available = true,
+            running = true,
+            ready = rootEl.TryGetProperty("ready", out var rd) && rd.GetBoolean(),
+            loading = rootEl.TryGetProperty("loading", out var ld) && ld.GetBoolean(),
+            stage = rootEl.TryGetProperty("stage", out var stg) ? stg.GetString() : "idle",
+            gpu = rootEl.TryGetProperty("gpu", out var gp) ? gp.GetString() : "",
+            error = rootEl.TryGetProperty("error", out var er) ? er.GetString() : "",
+            styles = rootEl.TryGetProperty("styles", out var sty) ? JsonSerializer.Deserialize<object>(sty.GetRawText()) : null,
+        });
+    }
+    catch
+    {
+        return Results.Ok(new { available = true, running = false, ready = false, loading = false, stage = "sleeping", gpu = "Local CUDA GPU", error = "" });
+    }
+});
+
+app.MapPost("/api/ai/art/warmup", async () =>
+{
+    if (!await EnsureAiServerRunningAsync(waitReady: false))
+        return Results.Ok(new { ok = false, available = AiInstalled(), error = "Could not start local AI worker." });
+    try { await aiHttp.PostAsync(AiBaseUrl + "/warmup", new StringContent("{}", System.Text.Encoding.UTF8, "application/json")); } catch { }
+    return Results.Ok(new { ok = true });
+});
+
+app.MapPost("/api/ai/art/generate", async (HttpRequest httpReq) =>
+{
+    if (!await EnsureAiServerRunningAsync(waitReady: true))
+        return Results.BadRequest(new { ok = false, error = "Local AI engine is not running or not installed." });
+    try
+    {
+        using var sr = new StreamReader(httpReq.Body);
+        string body = await sr.ReadToEndAsync();
+        // If a custom studio card cid was supplied without audioBase64/audioFile, resolve its saved audio file!
+        try
+        {
+            using var doc = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            var obj = JsonSerializer.Deserialize<Dictionary<string, object?>>(body) ?? new();
+            bool hasAud = (obj.TryGetValue("audioBase64", out var ab) && ab != null && !string.IsNullOrWhiteSpace(ab.ToString()))
+                       || (obj.TryGetValue("audioFile", out var af) && af != null && !string.IsNullOrWhiteSpace(af.ToString()));
+            if (!hasAud && obj.TryGetValue("cid", out var cidObj) && cidObj != null)
+            {
+                string cidStr = cidObj.ToString() ?? "";
+                CustomStudioCardRecord? found = null;
+                lock (customStudioLock) found = customStudioCards.FirstOrDefault(x => string.Equals(x.Cid, cidStr, StringComparison.OrdinalIgnoreCase));
+                if (found != null && !string.IsNullOrWhiteSpace(found.AudioFile))
+                {
+                    obj["audioFile"] = found.AudioFile;
+                    body = JsonSerializer.Serialize(obj);
+                }
+            }
+        }
+        catch { }
+
+        var resp = await aiHttp.PostAsync(AiBaseUrl + "/generate", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+        string resTxt = await resp.Content.ReadAsStringAsync();
+        return Results.Content(resTxt, "application/json", System.Text.Encoding.UTF8, (int)resp.StatusCode);
+    }
+    catch (Exception ex)
+    {
+        return Results.BadRequest(new { ok = false, error = ex.Message });
+    }
+});
+
 // ---- Full Ecosystem Sync: Wear OS (Pixel Watch) & Phone DJ Remote API + UDP :5051 Auto-Discovery ----
 string PcPackNameFor(Card? c) => c == null || string.IsNullOrEmpty(c.Icon) ? "" : (decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, c.Icon, StringComparison.OrdinalIgnoreCase))?.Name ?? c.Icon);
 static string PcFormatGenres(string[]? gs) => gs == null || gs.Length == 0 ? "" : string.Join(" · ", gs.Select(g => (g.StartsWith("genre_", StringComparison.OrdinalIgnoreCase) ? g[6..] : g).Replace('_', ' ').ToUpperInvariant()));
@@ -3572,7 +3723,7 @@ _ = Task.Run(async () =>
     catch { }
 });
 
-app.Lifetime.ApplicationStopping.Register(() => { onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
+app.Lifetime.ApplicationStopping.Register(() => { try { lock (aiProcLock) { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } } catch { } onlineRoom.Dispose(); liveRecorder.Dispose(); try { dualSenseSpeaker.Dispose(); } catch { } try { nativeGamepad.Dispose(); } catch { } try { udpDiscovery?.Close(); udpDiscovery?.Dispose(); } catch { } boardCts.Cancel(); player?.Dispose(); });
 if (opt.NoWindow) app.Run();
 else
 {

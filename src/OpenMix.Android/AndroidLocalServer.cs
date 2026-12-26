@@ -1483,6 +1483,79 @@ internal sealed class AndroidLocalServer : IDisposable
             await HandleUpdateInstallAsync(ctx, req, ct);
             return;
         }
+        if (method == "GET" && r == "ai/art/status")
+        {
+            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            if (string.IsNullOrEmpty(pcUrl))
+            {
+                await WriteJsonAsync(ctx, new { available = false, ready = false, loading = false, stage = "pc_offline", gpu = "", error = "Start OpenMix on your PC (same Wi-Fi) to use RTX 4090 AI Art!" });
+                return;
+            }
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+                var txt = await http.GetStringAsync(pcUrl + "/api/ai/art/status", ct);
+                await WriteTextAsync(ctx, txt, "application/json; charset=utf-8", 200);
+            }
+            catch
+            {
+                await WriteJsonAsync(ctx, new { available = false, ready = false, loading = false, stage = "pc_offline", gpu = "", error = "PC AI engine unreachable on Wi-Fi." });
+            }
+            return;
+        }
+        if (method == "POST" && r == "ai/art/warmup")
+        {
+            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            if (string.IsNullOrEmpty(pcUrl)) { await WriteJsonAsync(ctx, new { ok = false }); return; }
+            try
+            {
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+                var resp = await http.PostAsync(pcUrl + "/api/ai/art/warmup", new StringContent("{}", Encoding.UTF8, "application/json"), ct);
+                await WriteTextAsync(ctx, await resp.Content.ReadAsStringAsync(ct), "application/json; charset=utf-8", (int)resp.StatusCode);
+            }
+            catch { await WriteJsonAsync(ctx, new { ok = false }); }
+            return;
+        }
+        if (method == "POST" && r == "ai/art/generate")
+        {
+            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            if (string.IsNullOrEmpty(pcUrl))
+            {
+                await WriteJsonAsync(ctx, new { ok = false, error = "OpenMix PC is not connected on Wi-Fi." }, 400);
+                return;
+            }
+            try
+            {
+                using var sr = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                string body = await sr.ReadToEndAsync();
+                // If mobile has a local remapped audioFile, inline its bytes (up to 6 MB) so PC RTX 4090 can listen to it!
+                try
+                {
+                    var obj = JsonSerializer.Deserialize<Dictionary<string, object?>>(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                    if (obj != null
+                        && (!obj.TryGetValue("audioBase64", out var ab) || ab == null || string.IsNullOrWhiteSpace(ab.ToString()))
+                        && obj.TryGetValue("audioFile", out var af) && af != null && !string.IsNullOrWhiteSpace(af.ToString()))
+                    {
+                        string safe = IOPath.GetFileName(af.ToString()!);
+                        string full = IOPath.Combine(_customAudioDir, safe);
+                        if (File.Exists(full) && new FileInfo(full).Length <= 8 * 1024 * 1024)
+                        {
+                            obj["audioBase64"] = Convert.ToBase64String(await File.ReadAllBytesAsync(full, ct));
+                            body = JsonSerializer.Serialize(obj);
+                        }
+                    }
+                }
+                catch { }
+                using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+                var resp = await http.PostAsync(pcUrl + "/api/ai/art/generate", new StringContent(body, Encoding.UTF8, "application/json"), ct);
+                await WriteTextAsync(ctx, await resp.Content.ReadAsStringAsync(ct), "application/json; charset=utf-8", (int)resp.StatusCode);
+            }
+            catch (Exception ex)
+            {
+                await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500);
+            }
+            return;
+        }
         if (method == "POST" && r == "mixes/sync")
         {
             var req = await ReadJsonAsync<MixSyncRequest>(ctx);

@@ -951,36 +951,77 @@
     fn(ctx, W, H, pal, rng, addPrintGrain);
   }
 
+  const AI_STYLES = [
+    { id: 'auto', name: 'AUTO (AI SONG MATCH)', tag: 'SMART', desc: 'Listens to song & picks ideal medium' },
+    { id: 'risograph', name: 'RISOGRAPH SCREENPRINT', tag: 'PRINT', desc: 'Flat 3-ink soy riso print on matte paper' },
+    { id: 'indie_comic', name: '90s INDIE COMIC INK', tag: 'COMIC', desc: 'Brush pen ink, flat cel & Ben-Day dots' },
+    { id: 'linocut', name: 'LINOCUT WOODBLOCK', tag: 'PRINT', desc: 'Hand-carved black relief & gouge texture' },
+    { id: 'papercut', name: 'PAPER-CUT DIORAMA', tag: 'CRAFT', desc: 'Layered cut construction-paper collage' },
+    { id: 'midcentury', name: '1960s GOUACHE POSTER', tag: 'RETRO', desc: 'Saul Bass / Charley Harper flat gouache' },
+    { id: 'ukiyoe', name: 'UKIYO-E WOODBLOCK', tag: 'PRINT', desc: 'Traditional Japanese ink & mineral pigment' },
+    { id: 'psychedelic', name: '60s PSYCHEDELIC POSTER', tag: 'RETRO', desc: 'Vintage swirling gig poster screenprint' },
+    { id: 'noir_ink', name: 'NEO-NOIR INK', tag: 'COMIC', desc: 'Pitch-black india ink + bold spot color' },
+    { id: 'punk_zine', name: 'PUNK ZINE COLLAGE', tag: 'ZINE', desc: 'Ripped xerox photocopy + neon color wash' },
+    { id: 'marker_sketch', name: 'MARKER & INK SKETCH', tag: 'HAND', desc: 'Loose Copic marker & fineliner on cream' },
+    { id: 'rubberhose', name: '1930s CARTOON CEL', tag: 'TOON', desc: 'Wobbly rubber-hose ink cel animation' },
+    { id: 'airbrush_vinyl', name: '70s VINYL SLEEVE', tag: 'RETRO', desc: 'Hand-painted 1978 analog vinyl art' },
+    { id: 'bauhaus', name: 'BAUHAUS CONSTRUCTIVIST', tag: 'DESIGN', desc: '1920s avant-garde geometric newsprint' },
+    { id: 'stained_glass', name: 'STAINED GLASS FOLK', tag: 'CRAFT', desc: 'Thick black lead lines & jewel mosaic' },
+    { id: 'chalk_pastel', name: 'CHALK PASTEL EDITORIAL', tag: 'HAND', desc: 'Dry dusty pastel on dark charcoal paper' },
+    { id: 'pixel_16bit', name: '16-BIT PIXEL ART', tag: 'RETRO', desc: 'Crisp 1994 SNES pixels + dithering' },
+    { id: 'street_stencil', name: 'STENCIL GRAFFITI', tag: 'STREET', desc: 'Hand-cut spraypaint stencil on concrete' },
+    { id: 'tarot_etching', name: 'TAROT ENGRAVING', tag: 'PRINT', desc: 'Antique crosshatched ink wood engraving' },
+    { id: 'gouache_surreal', name: 'SURREAL EDITORIAL', tag: 'ART', desc: 'Whimsical matte gouache vinyl metaphor' },
+  ];
+
   function ensureStyle() {
     if (document.getElementById('om-gen-style')) return;
     const s = document.createElement('style');
     s.id = 'om-gen-style';
     s.textContent = `
-      #om-sty-layer{position:fixed;inset:0;z-index:9680;background:rgba(4,6,14,.95);color:#fff;
+      #om-sty-layer{position:fixed;inset:0;z-index:9680;background:rgba(4,6,14,.96);color:#fff;
         font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif);display:flex;flex-direction:column;backdrop-filter:blur(10px);user-select:none}
-      #om-sty-layer .sty-hd{display:flex;align-items:center;gap:9px;padding:11px 18px;background:#101322;border-bottom:1px solid #ffffff1c;flex-wrap:wrap}
-      #om-sty-layer .sty-hd b{font:900 15.5px/1 inherit;letter-spacing:.14em;color:#FFF100;flex:1;min-width:170px}
-      #om-sty-layer .sty-btn{padding:8px 14px;border-radius:999px;border:1.5px solid #ffffff38;background:#1a1e30;color:#fff;
-        font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
+      #om-sty-layer .sty-hd{display:flex;align-items:center;gap:8px;padding:10px 16px;background:#101322;border-bottom:1px solid #ffffff1c;flex-wrap:wrap}
+      #om-sty-layer .sty-hd b{font:900 14.5px/1 inherit;letter-spacing:.13em;color:#FFF100;margin-right:auto}
+      #om-sty-layer .sty-tabs{display:flex;gap:6px;background:#080a12;padding:4px;border-radius:999px;border:1px solid #ffffff20}
+      #om-sty-layer .sty-tab{padding:7px 13px;border-radius:999px;border:0;background:transparent;color:#9eb0d8;font:900 10.5px/1 inherit;letter-spacing:.1em;cursor:pointer}
+      #om-sty-layer .sty-tab.on{background:linear-gradient(120deg,#00E5FF,#39FF9E);color:#04060d}
+      #om-sty-layer .sty-btn{padding:8px 13px;border-radius:999px;border:1.5px solid #ffffff38;background:#1a1e30;color:#fff;
+        font:900 10.5px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
+      #om-sty-layer .sty-btn:disabled{opacity:.48;cursor:not-allowed}
       #om-sty-layer .sty-btn:active{transform:scale(.95)}
       #om-sty-layer .sty-btn.pri{background:linear-gradient(120deg,#FFF100,#EB0C6D,#00BFF3);color:#05060b;border:0;box-shadow:0 6px 24px rgba(235,12,109,.35)}
       #om-sty-layer .sty-btn.cy{border-color:#00E5FF;color:#00E5FF;background:rgba(0,229,255,.14)}
+      #om-sty-layer .sty-btn.ai-go{width:100%;padding:12px 16px;font-size:12px;background:linear-gradient(120deg,#00E5FF,#39FF9E);color:#050810;border:0;box-shadow:0 8px 26px rgba(0,229,255,.32)}
 
-      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(340px,540px);gap:18px;padding:14px 20px;overflow:auto;align-items:center}
+      #om-sty-layer .sty-main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,1fr) minmax(350px,560px);gap:18px;padding:14px 20px;overflow:auto;align-items:center}
       @media (max-width:880px){#om-sty-layer .sty-main{grid-template-columns:1fr;padding:12px}}
       #om-sty-layer .sty-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
-      #om-sty-layer .sty-frame{position:relative;width:min(450px,78vw,58vh);aspect-ratio:1/1;border-radius:18px;overflow:hidden;
+      #om-sty-layer .sty-frame{position:relative;width:min(450px,78vw,56vh);aspect-ratio:1/1;border-radius:18px;overflow:hidden;
         border:3px solid var(--sc,#FFF100);box-shadow:0 24px 64px rgba(0,0,0,.9),0 0 36px -10px var(--sc,#FFF100);background:#0a0b12}
       #om-sty-layer .sty-frame canvas{width:100%;height:100%;display:block}
       #om-sty-layer .sty-badge{position:absolute;top:10px;left:10px;padding:5px 11px;border-radius:999px;background:rgba(6,8,14,.86);
-        border:1px solid #ffffff33;font:900 10px/1 inherit;letter-spacing:.12em;color:#fff;pointer-events:none}
+        border:1px solid #ffffff33;font:900 10px/1 inherit;letter-spacing:.12em;color:#fff;pointer-events:none;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      #om-sty-layer .sty-spin{position:absolute;inset:0;background:rgba(5,7,14,.84);display:none;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
+      #om-sty-layer .sty-spin.on{display:flex}
+      #om-sty-layer .sty-spin b{font:900 13px/1.2 inherit;letter-spacing:.14em;color:#00E5FF}
+      #om-sty-layer .sty-spin small{font:700 11px/1.35 inherit;color:#b8c4e0;max-width:300px}
+      #om-sty-layer .sty-heard{width:min(450px,84vw);background:#0d1120;border:1px solid #00E5FF44;border-radius:12px;padding:9px 12px;font:700 10.5px/1.4 inherit;color:#c5d3f0;display:none}
+      #om-sty-layer .sty-heard.on{display:block}
+      #om-sty-layer .sty-heard b{color:#39FF9E;letter-spacing:.1em;display:block;margin-bottom:2px}
+      #om-sty-layer .sty-heard i{color:#FFF100;font-style:normal}
 
-      #om-sty-layer .sty-panel{background:#111423;border:1.5px solid #ffffff1c;border-radius:18px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
-      #om-sty-layer .sty-sec{font:900 10px/1 inherit;letter-spacing:.16em;color:#93a1c2;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center}
+      #om-sty-layer .sty-panel{background:#111423;border:1.5px solid #ffffff1c;border-radius:18px;padding:13px 15px;display:flex;flex-direction:column;gap:9px}
+      #om-sty-layer .sty-sec{font:900 10px/1 inherit;letter-spacing:.16em;color:#93a1c2;text-transform:uppercase;display:flex;justify-content:space-between;align-items:center;gap:8px}
       #om-sty-layer .sty-chips{display:flex;gap:6px;flex-wrap:wrap}
       #om-sty-layer .sty-chip{padding:5px 10px;border-radius:999px;border:1.5px solid #ffffff26;background:#0a0d17;color:#b8c2da;
         font:900 10px/1 inherit;letter-spacing:.09em;cursor:pointer}
       #om-sty-layer .sty-chip.on{border-color:var(--tc,#00E5FF);color:var(--tc,#00E5FF);background:rgba(255,255,255,.1)}
+
+      #om-sty-layer .sty-aud{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:#090c16;border:1px solid #00E5FF38;font:700 10.5px/1.25 inherit;color:#cfe0ff}
+      #om-sty-layer .sty-aud span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #om-sty-layer .sty-in{width:100%;padding:8px 11px;border-radius:10px;border:1.5px solid #ffffff24;background:#080b14;color:#fff;font:700 11.5px/1.2 inherit;outline:none;box-sizing:border-box}
+      #om-sty-layer .sty-in:focus{border-color:#00E5FF}
 
       #om-sty-layer .sty-pgr{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:12px;background:#0a0d17;border:1px solid #ffffff1a}
       #om-sty-layer .sty-pgr b{font:900 11px/1 inherit;letter-spacing:.12em;color:#00E5FF;text-align:center;flex:1}
@@ -991,11 +1032,11 @@
       #om-sty-layer .sty-dot.on{background:#FFF100;transform:scale(1.3)}
 
       #om-sty-layer .sty-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-      #om-sty-layer .sty-pre{padding:7px 9px;border-radius:10px;border:1.5px solid #ffffff1c;background:#0a0d17;color:#dbe2f5;
+      #om-sty-layer .sty-pre{padding:6.5px 9px;border-radius:10px;border:1.5px solid #ffffff1c;background:#0a0d17;color:#dbe2f5;
         text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px}
-      #om-sty-layer .sty-pre b{font:900 10px/1.1 inherit;letter-spacing:.08em}
-      #om-sty-layer .sty-pre small{font:600 8.8px/1.15 inherit;color:#8e9ab8}
-      #om-sty-layer .sty-pre .tag{font:900 7.8px/1 inherit;letter-spacing:.12em;color:#00E5FF}
+      #om-sty-layer .sty-pre b{font:900 9.8px/1.1 inherit;letter-spacing:.07em}
+      #om-sty-layer .sty-pre small{font:600 8.5px/1.15 inherit;color:#8e9ab8}
+      #om-sty-layer .sty-pre .tag{font:900 7.6px/1 inherit;letter-spacing:.12em;color:#00E5FF}
       #om-sty-layer .sty-pre.on{border-color:#FFF100;background:rgba(255,241,0,.12);color:#fff;box-shadow:0 0 14px -6px #FFF100}
       #om-sty-layer .sty-pre.on b{color:#FFF100}
     `;
@@ -1005,7 +1046,7 @@
   let layer = null;
   function close() { if (layer) { layer.remove(); layer = null; } }
 
-  function open({ cardType = 'Lead', songName = '', artist = '', onApply } = {}) {
+  function open({ cardType = 'Lead', songName = '', artist = '', instrument = '', cid = '', audioFile = '', audioLabel = '', getAudioBase64 = null, onApply } = {}) {
     ensureStyle();
     close();
 
@@ -1013,19 +1054,29 @@
     const seed0 = hashStr(`${songName}|${artist}|${typeKey}|${Date.now()}`);
     const initIdx = seed0 % ALL_STYLES.length;
     const state = {
+      mode: 'ai', // 'ai' | 'vector'
       cardType: typeKey,
       page: Math.floor(initIdx / 12),
       style: ALL_STYLES[initIdx].id,
+      aiPage: 0,
+      aiStyle: 'auto',
+      aiHint: '',
       seed: seed0,
+      pickedAudioBase64: '',
+      pickedAudioName: audioLabel || (audioFile ? `Audio: ${audioFile}` : ''),
+      aiDataUrl: '',
+      aiStatus: { available: false, ready: false, loading: false, gpu: '', stage: 'checking' },
     };
 
     layer = document.createElement('div');
     layer.id = 'om-sty-layer';
     layer.innerHTML = `
       <div class="sty-hd">
-        <b>🎨 DROPMIX ART GENERATOR · 84 STYLES</b>
-        <button class="sty-btn cy" id="sty-surp">✨ SURPRISE (84)</button>
-        <button class="sty-btn" id="sty-rand">🎲 REMIX</button>
+        <b>🎨 DROPMIX ART GENERATOR</b>
+        <div class="sty-tabs">
+          <button type="button" class="sty-tab on" data-md="ai">🎧 AI AUDIO ART</button>
+          <button type="button" class="sty-tab" data-md="vector">⚡ INSTANT (84)</button>
+        </div>
         <button class="sty-btn pri" id="sty-apply">✓ USE ART</button>
         <button class="sty-btn" id="sty-close">✕ CLOSE</button>
       </div>
@@ -1034,21 +1085,52 @@
           <div class="sty-frame" id="sty-frame" style="--sc:${PALETTES[state.cardType].frame}">
             <canvas id="sty-cvs"></canvas>
             <div class="sty-badge" id="sty-badge">DROPMIX</div>
+            <div class="sty-spin" id="sty-spin">
+              <b id="sty-spin-ttl">🎧 LISTENING TO SONG & PAINTING…</b>
+              <small id="sty-spin-sub">Analyzing lyrics, BPM, key, bass & mood on RTX 4090…</small>
+            </div>
           </div>
-          <div style="font:700 11px/1.3 inherit;color:#93a1c2;text-align:center">84 original illustration worlds across 7 pages · Studied from all 440 official DropMix cards · 720×720 HD</div>
+          <div class="sty-heard" id="sty-heard"></div>
+          <div id="sty-subcap" style="font:700 10.5px/1.3 inherit;color:#93a1c2;text-align:center">Listens to your custom song & paints authentic non-AI DropMix artwork locally on your RTX 4090</div>
         </div>
         <div class="sty-panel">
-          <div class="sty-sec"><span>CARD COLOR PALETTE</span></div>
+          <div class="sty-sec"><span>CARD COLOR PALETTE</span><span id="sty-gpu-pill" style="color:#39FF9E">CHECKING RTX AI…</span></div>
           <div class="sty-chips" id="sty-types">
             ${['Lead', 'Loop', 'Beat', 'Bass', 'Wild', 'Fx'].map(t => `<button type="button" class="sty-chip${t === state.cardType ? ' on' : ''}" data-ty="${t}" style="--tc:${PALETTES[t].frame}">${t.toUpperCase()}</button>`).join('')}
           </div>
-          <div class="sty-pgr">
-            <button type="button" class="sty-pgb" id="sty-prev">◀ PREV</button>
-            <b id="sty-pgttl">PAGE 1 / 7</b>
-            <button type="button" class="sty-pgb" id="sty-next">NEXT ▶</button>
+
+          <div id="sty-ai-box" style="display:flex;flex-direction:column;gap:8px">
+            <div class="sty-aud">
+              <span id="sty-aud-lbl">🎵 ${esc(state.pickedAudioName || 'No audio attached yet (optional: pick a song file)')}</span>
+              <button type="button" class="sty-pgb" id="sty-pick-aud">📂 PICK SONG</button>
+              <input type="file" id="sty-aud-in" accept="audio/*" style="display:none">
+            </div>
+            <input class="sty-in" id="sty-hint" placeholder="Optional visual idea (leave blank so AI invents from the song)…">
+            <div class="sty-pgr">
+              <button type="button" class="sty-pgb" id="sty-ai-prev">◀ PREV</button>
+              <b id="sty-ai-pgttl">HUMAN ART MEDIUMS · 1 / 2</b>
+              <button type="button" class="sty-pgb" id="sty-ai-next">NEXT ▶</button>
+            </div>
+            <div class="sty-grid" id="sty-ai-styles"></div>
+            <div style="display:flex;gap:8px">
+              <button type="button" class="sty-btn ai-go" id="sty-ai-gen">🎧 LISTEN & GENERATE AI ART</button>
+              <button type="button" class="sty-btn cy" id="sty-ai-reroll" title="New random variation">🎲</button>
+            </div>
           </div>
-          <div class="sty-dots" id="sty-dots">${PAGES.map((_, i) => `<span class="sty-dot${i === state.page ? ' on' : ''}" data-pg="${i}"></span>`).join('')}</div>
-          <div class="sty-grid" id="sty-styles"></div>
+
+          <div id="sty-vec-box" style="display:none;flex-direction:column;gap:8px">
+            <div style="display:flex;gap:6px">
+              <button type="button" class="sty-btn cy" id="sty-surp" style="flex:1">✨ SURPRISE (84)</button>
+              <button type="button" class="sty-btn" id="sty-rand" style="flex:1">🎲 REMIX SEED</button>
+            </div>
+            <div class="sty-pgr">
+              <button type="button" class="sty-pgb" id="sty-prev">◀ PREV</button>
+              <b id="sty-pgttl">PAGE 1 / 7</b>
+              <button type="button" class="sty-pgb" id="sty-next">NEXT ▶</button>
+            </div>
+            <div class="sty-dots" id="sty-dots">${PAGES.map((_, i) => `<span class="sty-dot${i === state.page ? ' on' : ''}" data-pg="${i}"></span>`).join('')}</div>
+            <div class="sty-grid" id="sty-styles"></div>
+          </div>
         </div>
       </div>`;
     document.body.appendChild(layer);
@@ -1058,18 +1140,51 @@
     const frame = layer.querySelector('#sty-frame');
     const gridEl = layer.querySelector('#sty-styles');
     const pgTtl = layer.querySelector('#sty-pgttl');
+    const aiGridEl = layer.querySelector('#sty-ai-styles');
+    const aiPgTtl = layer.querySelector('#sty-ai-pgttl');
+    const spinEl = layer.querySelector('#sty-spin');
+    const spinTtl = layer.querySelector('#sty-spin-ttl');
+    const spinSub = layer.querySelector('#sty-spin-sub');
+    const heardEl = layer.querySelector('#sty-heard');
+    const gpuPill = layer.querySelector('#sty-gpu-pill');
+    const aiBox = layer.querySelector('#sty-ai-box');
+    const vecBox = layer.querySelector('#sty-vec-box');
+    const aiGenBtn = layer.querySelector('#sty-ai-gen');
 
-    const renderGrid = () => {
+    const drawDataUrlToCanvas = url => new Promise(resolve => {
+      const im = new Image();
+      im.onload = () => {
+        cvs.width = SIZE; cvs.height = SIZE;
+        cvs.getContext('2d').drawImage(im, 0, 0, SIZE, SIZE);
+        resolve(true);
+      };
+      im.onerror = () => resolve(false);
+      im.src = url;
+    });
+
+    const renderAiGrid = () => {
+      const slice = AI_STYLES.slice(state.aiPage * 10, state.aiPage * 10 + 10);
+      aiPgTtl.textContent = `HUMAN ART MEDIUMS · ${state.aiPage + 1} / 2`;
+      aiGridEl.innerHTML = slice.map(p => `<button type="button" class="sty-pre${p.id === state.aiStyle ? ' on' : ''}" data-aist="${p.id}"><span class="tag">${esc(p.tag)}</span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></button>`).join('');
+      aiGridEl.querySelectorAll('[data-aist]').forEach(btn => {
+        btn.onclick = () => {
+          state.aiStyle = btn.dataset.aist;
+          aiGridEl.querySelectorAll('[data-aist]').forEach(x => x.classList.toggle('on', x.dataset.aist === state.aiStyle));
+        };
+      });
+    };
+
+    const renderVecGrid = () => {
       const pg = PAGES[state.page];
       pgTtl.textContent = `${state.page + 1}/${PAGES.length} · ${pg.title}`;
       layer.querySelectorAll('[data-pg]').forEach(d => d.classList.toggle('on', Number(d.dataset.pg) === state.page));
       gridEl.innerHTML = pg.items.map(p => `<button type="button" class="sty-pre${p.id === state.style ? ' on' : ''}" data-st="${p.id}"><span class="tag">${esc(p.cat)}</span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></button>`).join('');
       gridEl.querySelectorAll('[data-st]').forEach(btn => {
-        btn.onclick = () => { state.style = btn.dataset.st; redraw(); };
+        btn.onclick = () => { state.style = btn.dataset.st; state.aiDataUrl = ''; redrawVector(); };
       });
     };
 
-    const redraw = () => {
+    const redrawVector = () => {
       generateCardArt(cvs, state);
       const st = ALL_STYLES.find(x => x.id === state.style);
       badge.textContent = `${st ? `${st.cat} · ${st.name}` : 'DROPMIX'} · ${state.cardType.toUpperCase()}`;
@@ -1077,21 +1192,139 @@
       gridEl.querySelectorAll('[data-st]').forEach(x => x.classList.toggle('on', x.dataset.st === state.style));
     };
 
+    const switchMode = md => {
+      state.mode = md;
+      layer.querySelectorAll('[data-md]').forEach(b => b.classList.toggle('on', b.dataset.md === md));
+      aiBox.style.display = md === 'ai' ? 'flex' : 'none';
+      vecBox.style.display = md === 'vector' ? 'flex' : 'none';
+      if (md === 'vector') {
+        heardEl.classList.remove('on');
+        redrawVector();
+      } else if (state.aiDataUrl) {
+        drawDataUrlToCanvas(state.aiDataUrl);
+      }
+    };
+
+    async function pollAiStatus(triggerWarmup) {
+      try {
+        const st = await fetch('/api/ai/art/status').then(r => r.json());
+        if (!layer) return;
+        state.aiStatus = st;
+        if (!st.available) {
+          gpuPill.style.color = '#ff8090';
+          gpuPill.textContent = st.stage === 'pc_offline' ? 'PC OFFLINE (USE INSTANT)' : 'RTX AI OFFLINE';
+          aiGenBtn.textContent = '⚠ PC RTX AI OFFLINE';
+        } else if (st.ready) {
+          gpuPill.style.color = '#39FF9E';
+          gpuPill.textContent = `⚡ ${(st.gpu || 'RTX GPU').replace(/^NVIDIA GeForce\s+/i, '')} READY`;
+          aiGenBtn.textContent = '🎧 LISTEN & GENERATE AI ART';
+        } else {
+          gpuPill.style.color = '#FFF100';
+          gpuPill.textContent = st.loading ? '⏳ LOADING SDXL ON GPU…' : '⚡ RTX AI READY (WILL WAKE)';
+          aiGenBtn.textContent = '🎧 LISTEN & GENERATE AI ART';
+          if (triggerWarmup) fetch('/api/ai/art/warmup', { method: 'POST' }).catch(() => {});
+        }
+      } catch {
+        if (!layer) return;
+        gpuPill.style.color = '#ff8090';
+        gpuPill.textContent = 'AI SERVER UNREACHABLE';
+      }
+    }
+
+    async function runAiGenerate(newSeed) {
+      if (newSeed) state.seed = ((Math.random() * 0x7FFFFFFF) >>> 0) || 42;
+      state.aiHint = (layer.querySelector('#sty-hint').value || '').trim();
+      aiGenBtn.disabled = true;
+      spinTtl.textContent = state.pickedAudioBase64 || audioFile || getAudioBase64 ? '🎧 LISTENING TO YOUR SONG & PAINTING…' : '🎨 PAINTING OFFICIAL DROPMIX ART…';
+      spinSub.textContent = state.aiStatus.ready
+        ? 'Transcribing lyrics, analyzing BPM/bass/mood & rendering on RTX 4090 (~3s)…'
+        : 'First-time model load on RTX 4090 — once loaded, each card takes ~3s!';
+      spinEl.classList.add('on');
+      try {
+        let audB64 = state.pickedAudioBase64 || '';
+        if (!audB64 && typeof getAudioBase64 === 'function') {
+          try { audB64 = getAudioBase64() || ''; } catch {}
+        }
+        const payload = {
+          songName,
+          artist,
+          cardType: state.cardType,
+          instrument,
+          cid,
+          style: state.aiStyle,
+          hint: state.aiHint,
+          seed: state.seed,
+          audioBase64: audB64 || null,
+          audioFile: audB64 ? null : (audioFile || null),
+        };
+        const resp = await fetch('/api/ai/art/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await resp.json();
+        if (!layer) return;
+        if (!data || !data.ok || !data.imageBase64) {
+          window.OMToast?.(data?.error || 'AI generation failed');
+          return;
+        }
+        state.aiDataUrl = data.imageBase64;
+        await drawDataUrlToCanvas(data.imageBase64);
+        badge.textContent = `AI · ${data.styleName || 'DROPMIX'} · ${state.cardType.toUpperCase()} (${data.seconds || '?'}s)`;
+        frame.style.setProperty('--sc', (PALETTES[state.cardType] || PALETTES.Lead).frame);
+        const a = data.audio;
+        heardEl.innerHTML =
+          (a ? `<b>🎧 HEARD IN YOUR SONG · ${esc(a.summary || '')}</b>` : `<b>🎨 AI ART DIRECTOR BRIEF</b>`)
+          + (a && a.lyrics ? `<div>Vocals: <i>"${esc(a.lyrics.slice(0, 110))}"</i></div>` : '')
+          + `<div>Scene: ${esc(data.subject || '')} · Style: <i>${esc(data.styleName || '')}</i></div>`;
+        heardEl.classList.add('on');
+        pollAiStatus(false);
+      } catch (err) {
+        window.OMToast?.('AI generation error — check PC AI engine');
+      } finally {
+        if (layer) {
+          spinEl.classList.remove('on');
+          aiGenBtn.disabled = false;
+        }
+      }
+    }
+
     layer.querySelector('#sty-close').onclick = close;
-    layer.querySelector('#sty-prev').onclick = () => { state.page = (state.page + PAGES.length - 1) % PAGES.length; renderGrid(); };
-    layer.querySelector('#sty-next').onclick = () => { state.page = (state.page + 1) % PAGES.length; renderGrid(); };
-    layer.querySelectorAll('[data-pg]').forEach(dot => { dot.onclick = () => { state.page = Number(dot.dataset.pg); renderGrid(); }; });
-    layer.querySelector('#sty-rand').onclick = () => { state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 42; redraw(); };
+    layer.querySelectorAll('[data-md]').forEach(b => { b.onclick = () => switchMode(b.dataset.md); });
+    layer.querySelector('#sty-ai-prev').onclick = () => { state.aiPage = (state.aiPage + 1) % 2; renderAiGrid(); };
+    layer.querySelector('#sty-ai-next').onclick = () => { state.aiPage = (state.aiPage + 1) % 2; renderAiGrid(); };
+    layer.querySelector('#sty-ai-gen').onclick = () => runAiGenerate(false);
+    layer.querySelector('#sty-ai-reroll').onclick = () => runAiGenerate(true);
+
+    const audIn = layer.querySelector('#sty-aud-in');
+    layer.querySelector('#sty-pick-aud').onclick = () => audIn.click();
+    audIn.onchange = () => {
+      const f = audIn.files && audIn.files[0];
+      if (!f) return;
+      if (f.size > 16 * 1024 * 1024) { window.OMToast?.('PICK AN AUDIO CLIP UNDER 16 MB'); return; }
+      const rd = new FileReader();
+      rd.onload = () => {
+        state.pickedAudioBase64 = String(rd.result || '');
+        state.pickedAudioName = f.name;
+        layer.querySelector('#sty-aud-lbl').textContent = `🎵 Listening to: ${f.name}`;
+      };
+      rd.readAsDataURL(f);
+    };
+
+    layer.querySelector('#sty-prev').onclick = () => { state.page = (state.page + PAGES.length - 1) % PAGES.length; renderVecGrid(); };
+    layer.querySelector('#sty-next').onclick = () => { state.page = (state.page + 1) % PAGES.length; renderVecGrid(); };
+    layer.querySelectorAll('[data-pg]').forEach(dot => { dot.onclick = () => { state.page = Number(dot.dataset.pg); renderVecGrid(); }; });
+    layer.querySelector('#sty-rand').onclick = () => { state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 42; redrawVector(); };
     layer.querySelector('#sty-surp').onclick = () => {
       const idx = Math.floor(Math.random() * ALL_STYLES.length);
       state.page = Math.floor(idx / 12);
       state.style = ALL_STYLES[idx].id;
       state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 99;
-      renderGrid();
-      redraw();
+      renderVecGrid();
+      redrawVector();
     };
     layer.querySelector('#sty-apply').onclick = () => {
-      const dataUrl = cvs.toDataURL('image/png');
+      const dataUrl = (state.mode === 'ai' && state.aiDataUrl) ? state.aiDataUrl : cvs.toDataURL('image/png');
       if (typeof onApply === 'function') onApply(dataUrl);
       close();
     };
@@ -1099,14 +1332,17 @@
       btn.onclick = () => {
         state.cardType = btn.dataset.ty;
         layer.querySelectorAll('[data-ty]').forEach(x => x.classList.toggle('on', x === btn));
-        redraw();
+        frame.style.setProperty('--sc', (PALETTES[state.cardType] || PALETTES.Lead).frame);
+        if (state.mode === 'vector') redrawVector();
       };
     });
 
-    renderGrid();
-    redraw();
+    renderAiGrid();
+    renderVecGrid();
+    redrawVector();
+    pollAiStatus(true);
   }
 
-  window.OMArtGenerator = { open, close, generateCardArt, PAGES, ALL_STYLES, isOpen: () => !!layer };
+  window.OMArtGenerator = { open, close, generateCardArt, PAGES, ALL_STYLES, AI_STYLES, isOpen: () => !!layer };
   window.OMArtStylizer = window.OMArtGenerator;
 })();

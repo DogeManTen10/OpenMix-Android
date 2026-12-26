@@ -3077,7 +3077,7 @@
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>`,
       b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : 'NOT CONNECTED'}</div></div>` : '',
-      `<div class="st-row link" data-a="mn-go" data-to="decks">COLLECTION<div class="rt">ALL CARDS ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E">CHECK FOR UPDATES ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>`,
@@ -3102,7 +3102,6 @@
       st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
       `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E">CHECK FOR UPDATES ${arr}</div></div>`,
     ].filter(Boolean);
 
     // Dynamically fit as many rows per column as fit on screen without scrolling, then overflow cleanly to next page!
@@ -5989,6 +5988,8 @@
         songName: prevName,
         artist: prevArtist,
         instrument: (rmDraft.customInstruments && rmDraft.customInstruments[0]) || '',
+        audioFile: rmDraft.customAudioFile || rmDraft.customWildLead || rmDraft.customWildLoop || rmDraft.customWildBeat || rmDraft.customWildBass || '',
+        audioLabel: rmDraft.customAudioFile ? `Custom Audio: ${rmDraft.customAudioFile}` : '',
         onApply: dataUrl => {
           rmStatus = 'Saving generated DropMix art…'; renderRemapper();
           post('/api/remaps/upload-art', { fileName: 'gen_' + Date.now() + '.png', dataBase64: dataUrl }).then(r => r.json()).then(j => {

@@ -771,7 +771,9 @@
           cardType: curCard.type || 'Lead',
           songName: curCard.name || '',
           artist: curCard.artist || '',
+          cid: curCard.cid || '',
           instrument: (curCard.instruments && curCard.instruments[0]) || '',
+          audioLabel: curCard.isCustom ? `Custom Card: ${curCard.name || curCard.cid}` : '',
           onApply: dataUrl => {
             if (!curCard._origArtUrl && curCard.artUrl) curCard._origArtUrl = curCard.artUrl;
             curCard.artUrl = dataUrl;

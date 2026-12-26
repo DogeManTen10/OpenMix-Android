@@ -606,12 +606,14 @@
         songName: el.querySelector('#cs-name').value.trim(),
         artist: el.querySelector('#cs-artist').value.trim(),
         instrument: el.querySelector('#cs-inst').value || '',
+        audioLabel: decodedBuf ? `${el.querySelector('#cs-name').value.trim() || 'Loaded Audio'} (${Math.round(bpm)} BPM loop)` : '',
+        getAudioBase64: () => decodedBuf ? encodeLoopWavBase64(decodedBuf, startSec, Math.min(18, loopLenSec(), Math.max(2, decodedBuf.duration - startSec))) : null,
         onApply: dataUrl => {
           artBase64 = dataUrl;
           rawArtSrc = dataUrl;
           artUrl = '';
           updateCardPreview();
-          window.OMToast?.('🎨 GENERATED ORIGINAL DROPMIX CARD ART!');
+          window.OMToast?.('🎨 APPLIED DROPMIX CARD ART!');
         },
       });
     };
