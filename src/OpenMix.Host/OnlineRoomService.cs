@@ -55,13 +55,14 @@ internal sealed class OnlineRoomService : IDisposable
             _shortUrl = "";
         }
 
-        // 1) Prefer Cloudflare Quick Tunnel (auto-download official cloudflared.exe once if missing)
+        // 1) Prefer Cloudflare Quick Tunnel (--protocol http2 avoids UDP/QUIC blocks and connects in ~3s!)
         string? cf = await EnsureCloudflaredAsync();
         if (cf != null)
         {
-            var ok = await TryLaunchAsync(cf, $"tunnel --no-autoupdate --url http://127.0.0.1:{localPort}", "Cloudflare Tunnel", 15000);
+            var ok = await TryLaunchAsync(cf, $"tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:{localPort}", "Cloudflare Tunnel", 15000);
             if (ok)
             {
+                await Task.Delay(1800); // let Cloudflare edge DNS propagate before displaying the link
                 await TryShortenAsync();
                 return Status();
             }
