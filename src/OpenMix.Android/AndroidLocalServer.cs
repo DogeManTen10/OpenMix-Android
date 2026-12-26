@@ -283,6 +283,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
 
         LoadSettings();
         LoadModePrefs();
+        _discordSdk.SetTokenStorePath(IOPath.Combine(_dataDir, "discord_oauth.json"));
 
         _table.PadChanged += (pad, c) =>
         {
@@ -1718,6 +1719,55 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         if (method == "GET" && r == "discord/status")
         {
             await WriteJsonAsync(ctx, _discordSdk.GetStatus());
+            return;
+        }
+        if (method == "POST" && r == "discord/oauth/start")
+        {
+            var res = _discordSdk.StartOAuthLogin(_context);
+            await WriteJsonAsync(ctx, new { ok = res.Ok, authUrl = res.AuthUrl, redirectUri = DiscordSocialAndroidRpc.OAuthRedirectUri, error = res.Error }, res.Ok ? 200 : 400);
+            return;
+        }
+        if (method == "POST" && r == "discord/oauth/logout")
+        {
+            _discordSdk.SignOut();
+            await WriteJsonAsync(ctx, _discordSdk.GetStatus());
+            return;
+        }
+        if (method == "GET" && r == "discord/oauth/callback")
+        {
+            string? err = ctx.Request.QueryString["error"];
+            string? code = ctx.Request.QueryString["code"];
+            string? st = ctx.Request.QueryString["state"];
+            bool ok;
+            string msg;
+            if (!string.IsNullOrWhiteSpace(err))
+            {
+                ok = false;
+                msg = "Discord sign-in cancelled: " + err;
+            }
+            else
+            {
+                var r2 = _discordSdk.CompleteOAuthCallback(code ?? "", st);
+                ok = r2.Ok;
+                msg = r2.Message;
+                if (ok)
+                {
+                    try
+                    {
+                        var back = new Intent(_context, typeof(MainActivity));
+                        back.SetFlags(ActivityFlags.NewTask | ActivityFlags.SingleTop | ActivityFlags.ReorderToFront);
+                        _context.StartActivity(back);
+                    }
+                    catch { }
+                }
+            }
+            string html = $@"<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>OpenMix Discord</title>
+<style>body{{margin:0;min-height:100vh;display:grid;place-items:center;background:#080a14;color:#fff;font-family:system-ui,sans-serif;padding:24px;text-align:center}}
+.card{{max-width:420px;background:#121628;border:2px solid {(ok ? "#39FF9E" : "#FF6B81")};border-radius:20px;padding:26px}}
+h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-height:1.5;margin:0}}</style></head>
+<body><div class='card'><h2>{(ok ? "✓ Connected to Discord!" : "Discord Sign-In Issue")}</h2>
+<p>{System.Net.WebUtility.HtmlEncode(msg)}<br><br>You can close this tab and return to OpenMix.</p></div></body></html>";
+            await WriteTextAsync(ctx, html, "text/html; charset=utf-8", 200);
             return;
         }
 

@@ -2698,7 +2698,14 @@
       <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12.5px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
       <div style="font-size:12.5px;color:#9ea8c8;line-height:1.45">${isPc
         ? 'Connects natively to your desktop <b>Discord</b> app to show your live OpenMix mode, BPM, musical key, and active songs on your profile!'
-        : 'Connects directly on-device to your official <b>Discord Android</b> app via the Discord Social SDK (no PC or login required)! Make sure "Share my activity" is enabled in Discord settings.'}</div>
+        : 'Sign in once with <b>Discord Cloud</b> below so your Rich Presence works <b>100% on mobile without Discord open on PC</b> (even with screen off in Auto-DJ!).'}</div>
+      ${isPc ? '' : `<div id="drpc-cloud-box" style="display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:13px;background:#0b1024;border:1px solid rgba(88,101,242,.5)">
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="drpc-login" style="flex:1;min-width:190px;padding:11px 14px;border-radius:11px;border:0;background:linear-gradient(120deg,#5865F2,#7289DA);color:#fff;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">☁️ SIGN IN WITH DISCORD (NO PC NEEDED)</button>
+          <button id="drpc-logout" style="display:none;padding:11px 14px;border-radius:11px;border:1.5px solid rgba(255,110,130,.5);background:#261018;color:#ff9aa8;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">SIGN OUT</button>
+        </div>
+        <div style="font-size:11px;color:#8f9cc0;line-height:1.4">One-time Discord Developer Portal setup (OAuth2 tab): turn on <b style="color:#fff">Public Client</b> and add Redirect URI <code style="color:#39FF9E;user-select:all">http://127.0.0.1:5050/api/discord/oauth/callback</code></div>
+      </div>`}
       <label style="display:flex;flex-direction:column;gap:6px;font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
         <input id="drpc-id" type="text" value="${esc(st.discordClientId || '1585841639275102230')}" placeholder="1585841639275102230" style="padding:10px 12px;border-radius:11px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 14px/1.2 inherit">
       </label>
@@ -2708,17 +2715,46 @@
       </div>
     </div>`;
     document.body.appendChild(el);
+    let pollTimer = null;
+    const closeModal = () => { if (pollTimer) clearInterval(pollTimer); el.remove(); };
     const refresh = async () => {
       try {
         const d = await fetch('/api/discord/status').then(r => r.json());
         const box = el.querySelector('#drpc-stat');
         if (box) box.innerHTML = `Status: <b style="color:${d.connected ? '#39FF9E' : '#FFD166'}">${esc(d.status || '')}</b>` +
           (d.details ? `<br><span style="color:#9aa5c4">Activity: ${esc(d.details)} — ${esc(d.state || '')}</span>` : '');
+        const lb = el.querySelector('#drpc-login');
+        const lob = el.querySelector('#drpc-logout');
+        if (lb && lob) {
+          if (d.cloudSignedIn) {
+            lb.textContent = d.cloudReady ? '☁️ DISCORD CLOUD CONNECTED ✓' : '☁️ RE-SIGN IN WITH DISCORD';
+            lob.style.display = '';
+          } else {
+            lb.textContent = '☁️ SIGN IN WITH DISCORD (NO PC NEEDED)';
+            lob.style.display = 'none';
+          }
+        }
       } catch {}
     };
     refresh();
-    el.querySelector('#drpc-x').onclick = () => el.remove();
-    el.onclick = e => { if (e.target === el) el.remove(); };
+    pollTimer = setInterval(refresh, 1600);
+    el.querySelector('#drpc-x').onclick = closeModal;
+    el.onclick = e => { if (e.target === el) closeModal(); };
+    const loginBtn = el.querySelector('#drpc-login');
+    if (loginBtn) loginBtn.onclick = async () => {
+      const cid = el.querySelector('#drpc-id').value.trim();
+      await post('/api/settings', { discordRpc: true, discordClientId: cid }).catch(() => {});
+      const r = await post('/api/discord/oauth/start', {}).then(x => x.json()).catch(() => null);
+      if (r && r.ok) showToast('APPROVE OPENMIX IN DISCORD TO CONNECT!');
+      else showToast((r && r.error) || 'Could not start Discord sign-in');
+      setTimeout(refresh, 800);
+    };
+    const logoutBtn = el.querySelector('#drpc-logout');
+    if (logoutBtn) logoutBtn.onclick = async () => {
+      await post('/api/discord/oauth/logout', {}).catch(() => {});
+      showToast('SIGNED OUT OF DISCORD CLOUD');
+      setTimeout(refresh, 400);
+    };
     let enabled = st.discordRpc !== false;
     el.querySelector('#drpc-tog').onclick = async () => {
       enabled = !enabled;
