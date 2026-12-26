@@ -1516,12 +1516,21 @@ app.MapPost("/api/mixes/delete", (MixRequest req) =>
     return Results.Ok(new { ok = true });
 });
 
+// Instant JSON state snapshot for phones (works over Cloudflare/any proxy even if SSE is buffered!)
+app.MapGet("/api/state", (string? token) =>
+{
+    if (string.IsNullOrWhiteSpace(token) || !table.Heartbeat(token))
+        return Results.Json(new { kicked = true }, statusCode: 401);
+    return Results.Json(Views.Of(table.Snap(token)), json);
+});
+
 // Live state: Server-Sent Events. Holding this stream open is what "connected" means.
 app.MapGet("/api/stream", async (HttpContext ctx, string token) =>
 {
-    ctx.Response.Headers.ContentType = "text/event-stream";
-    ctx.Response.Headers.CacheControl = "no-cache";
+    ctx.Response.Headers.ContentType = "text/event-stream; charset=utf-8";
+    ctx.Response.Headers.CacheControl = "no-cache, no-transform";
     ctx.Response.Headers["X-Accel-Buffering"] = "no";
+    ctx.Response.Headers["Content-Encoding"] = "identity";
     var ct = ctx.RequestAborted;
 
     if (!table.Connect(token))
@@ -1531,6 +1540,10 @@ app.MapGet("/api/stream", async (HttpContext ctx, string token) =>
     }
     try
     {
+        // Flush initial padding comment so Cloudflare / reverse proxies disable response buffering immediately
+        await ctx.Response.WriteAsync(": " + new string(' ', 2048) + "\n\n", ct);
+        await ctx.Response.Body.FlushAsync(ct);
+
         long sent = -1; var lastBeat = DateTime.UtcNow;
         while (!ct.IsCancellationRequested)
         {

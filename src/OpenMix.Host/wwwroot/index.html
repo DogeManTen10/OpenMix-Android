@@ -557,8 +557,46 @@ async function join(name, silent) {
   showGame();
 }
 
+let pollTimer = null, lastSseAt = 0, pollBusy = false;
+
+async function handleKicked() {
+  if (es) { es.close(); es = null; }
+  clearInterval(pollTimer); pollTimer = null;
+  LS.del('dm_token');
+  const name = me.name; me.token = null;
+  const r = await api('/api/join', { name, token: null });
+  if (r.ok) {
+    me = { name: r.data.name, token: r.data.token };
+    LS.set('dm_name', me.name); LS.set('dm_token', me.token);
+    if (r.data.outcome === 'Created') toast('The table restarted — fresh hand.');
+    connect();
+    return;
+  }
+  $('#joinErr').textContent = r.status === 409 ? `"${name}" was picked up on another device.` : (r.data?.error || 'Disconnected.');
+  showJoin(name);
+}
+
+async function pollStateOnce() {
+  if (!me.token || pollBusy) return;
+  pollBusy = true;
+  try {
+    const r = await fetch(`/api/state?token=${encodeURIComponent(me.token)}`, { cache: 'no-store' });
+    if (r.status === 401) { pollBusy = false; await handleKicked(); return; }
+    if (r.ok) {
+      const next = await r.json();
+      if (!state || next.version !== state.version) {
+        state = next;
+        render();
+      }
+      $('#connDot').classList.remove('off');
+    }
+  } catch {}
+  pollBusy = false;
+}
+
 function showJoin(prefill) {
   if (es) { es.close(); es = null; }
+  clearInterval(pollTimer); pollTimer = null;
   $('#game').classList.add('hidden'); $('#join').classList.remove('hidden');
   if (prefill != null) $('#nameInput').value = prefill;
   refreshPlayers();
@@ -577,25 +615,24 @@ function showGame() {
 
 function connect() {
   if (es) es.close();
+  clearInterval(pollTimer);
+  lastSseAt = 0;
+  // 1) Fetch immediate snapshot over plain HTTP so the board renders in <100ms even over Cloudflare/internet tunnels!
+  pollStateOnce();
+  // 2) Keep lightweight HTTP fallback active whenever SSE isn't pushing live events (e.g. buffered reverse proxies)
+  pollTimer = setInterval(() => {
+    if (Date.now() - lastSseAt > 2200) pollStateOnce();
+  }, 650);
+  // 3) Also open SSE for zero-latency push when unbuffered
   es = new EventSource(`/api/stream?token=${encodeURIComponent(me.token)}`);
-  es.addEventListener('state', ev => { state = JSON.parse(ev.data); $('#connDot').classList.remove('off'); render(); });
-  es.addEventListener('kicked', async () => {
-    // Token invalid: host restarted, or another device picked up this name. Try to rejoin by name.
-    es.close(); es = null;
-    LS.del('dm_token');
-    const name = me.name; me.token = null;
-    const r = await api('/api/join', { name, token: null });
-    if (r.ok) {
-      me = { name: r.data.name, token: r.data.token };
-      LS.set('dm_name', me.name); LS.set('dm_token', me.token);
-      if (r.data.outcome === 'Created') toast('The table restarted — fresh hand.');
-      connect();
-      return;
-    }
-    $('#joinErr').textContent = r.status === 409 ? `"${name}" was picked up on another device.` : (r.data?.error || 'Disconnected.');
-    showJoin(name);
+  es.addEventListener('state', ev => {
+    lastSseAt = Date.now();
+    state = JSON.parse(ev.data);
+    $('#connDot').classList.remove('off');
+    render();
   });
-  es.onerror = () => $('#connDot').classList.add('off');   // EventSource retries on its own
+  es.addEventListener('kicked', () => handleKicked());
+  es.onerror = () => { if (Date.now() - lastSseAt > 4000) pollStateOnce(); };
 }
 
 // Which pads a card may go on: the server's mode block is authoritative (state.mode.legal);

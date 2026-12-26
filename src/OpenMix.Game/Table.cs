@@ -250,6 +250,19 @@ public sealed class Table
         return ok;
     }
 
+    public bool Heartbeat(string token)
+    {
+        bool ok = false;
+        Run(() =>
+        {
+            var p = ByTokenUnlocked(token); if (p == null) return;
+            if (p.Status != PlayerStatus.Connected) p.Status = PlayerStatus.Connected;
+            p.DisconnectedAt = DateTime.MinValue;
+            ok = true;
+        });
+        return ok;
+    }
+
     public void Disconnect(string token) => Run(() =>
     {
         var p = ByTokenUnlocked(token); if (p == null) return;

@@ -978,6 +978,19 @@ internal sealed class AndroidLocalServer : IDisposable
             return;
         }
 
+        // ---- Instant phone state snapshot (also serves as proxy-safe fallback for SSE) ----
+        if (method == "GET" && r == "state")
+        {
+            var tok = ctx.Request.QueryString["token"] ?? "";
+            if (string.IsNullOrWhiteSpace(tok) || !_table.Heartbeat(tok))
+            {
+                await WriteJsonAsync(ctx, new { kicked = true }, 401);
+                return;
+            }
+            await WriteJsonAsync(ctx, Views.Of(_table.Snap(tok)));
+            return;
+        }
+
         // ---- Info & Tables & Loc & Guide & Texts ----
         if (method == "GET" && r == "info")
         {
