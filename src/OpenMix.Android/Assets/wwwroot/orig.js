@@ -2317,7 +2317,7 @@
     .tv-aud-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; margin: 0 12px; border-radius: 99px; border: 2px solid #ffffff55; background: rgba(14, 16, 26, 0.9); color: #e2e8f8; font-size: 24px; font-weight: 900; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
     .tv-aud-pill.on { border-color: #24e5ff; background: rgba(36, 229, 255, 0.24); color: #ffffff; }
     .st-list::-webkit-scrollbar { display: none; }
-    .st-row { position: relative; min-height: 92px; padding: 6px 0; display: flex; align-items: center; justify-content: space-between; gap: 28px; border-bottom: 2px solid #ffffff28; font-size: 36px; letter-spacing: .1em; box-sizing: border-box; }
+    .st-row { position: relative; min-height: 86px; padding: 5px 0; display: flex; align-items: center; justify-content: space-between; gap: 28px; border-bottom: 2px solid #ffffff28; font-size: 35px; letter-spacing: .1em; box-sizing: border-box; }
     .st-row.off { opacity: .35; }
     .st-row.link { cursor: pointer; }
     .st-row .rt { flex: none; display: flex; align-items: center; gap: 20px; font-size: 34px; color: #e2e2ee; }
@@ -2977,13 +2977,13 @@
 
     // Dynamically fit as many rows per column as fit on screen without scrolling, then overflow cleanly to next page!
     const isTall = document.body.classList.contains('fold-tall');
-    let perCol = 7;
+    let perCol = 6;
     if (isTall) {
       const padY = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--pad-y')) || 0;
       const availH = (1080 + 2 * Math.max(0, padY)) - 136 - 24 - 175;
       perCol = Math.max(6, Math.floor(availH / 106));
     } else {
-      perCol = 7;
+      perCol = 6;
     }
     const perPage = perCol * 2;
     const totalPages = Math.max(1, Math.ceil(allRows.length / perPage));

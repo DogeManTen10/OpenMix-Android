@@ -137,6 +137,31 @@
     ctx.drawImage(tmp, x, y, w, h);
   }
 
+  function measureTracked(ctx, text, tracking) {
+    const s = String(text || '');
+    if (!s) return 0;
+    let w = 0;
+    for (let i = 0; i < s.length; i++) w += ctx.measureText(s[i]).width;
+    return w + Math.max(0, s.length - 1) * tracking;
+  }
+
+  function drawTrackedText(ctx, text, x, y, tracking, align) {
+    const s = String(text || '');
+    if (!s) return 0;
+    const totalW = measureTracked(ctx, s, tracking);
+    let cx = x;
+    if (align === 'center') cx = x - totalW / 2;
+    else if (align === 'right') cx = x - totalW;
+    const prevAlign = ctx.textAlign;
+    ctx.textAlign = 'left';
+    for (let i = 0; i < s.length; i++) {
+      ctx.fillText(s[i], cx, y);
+      cx += ctx.measureText(s[i]).width + tracking;
+    }
+    ctx.textAlign = prevAlign;
+    return totalW;
+  }
+
   function drawCropMarks(ctx, x, y, w, h) {
     ctx.save();
     ctx.strokeStyle = 'rgba(255,255,255,0.68)';
@@ -363,29 +388,40 @@
     // 3) Top-Left Iconic 3-Slice Level Triangle (Wild = 4-color gradient; Standard = solid card color!)
     drawLevelTriangle(ctx, power, isWild, tc.col);
 
-    // 4) Bottom Black Typography Strip (ARTIST Bold + TITLE Light — identical to Disturbed & Weezer photos!)
+    // 4) Bottom Black Typography Strip — Official DropMixAvenir-Heavy (Artist) & DropMixAvenir-Book (Title) with wide DropMix tracking!
+    try {
+      if (document.fonts && document.fonts.load) {
+        await Promise.all([
+          document.fonts.load('800 32px "DropMix Avenir"'),
+          document.fonts.load('400 31px "DropMix Avenir"'),
+        ]);
+      }
+    } catch {}
+    const DM_FONT = '"DropMix Avenir", "Avenir Next", "Avenir", "Century Gothic", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
 
     ctx.fillStyle = '#FFFFFF';
-    let aSz = 36;
+    let aSz = 33, aTr = 2.4;
     const artistTxt = String(card.artist || 'ARTIST').toUpperCase();
-    ctx.font = `900 ${aSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
-    while (aSz > 22 && ctx.measureText(artistTxt).width > 640) {
-      aSz -= 2;
-      ctx.font = `900 ${aSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `800 ${aSz}px ${DM_FONT}`;
+    while (aSz > 20 && measureTracked(ctx, artistTxt, aTr) > 650) {
+      aSz -= 1.5;
+      aTr = Math.max(1.2, aTr - 0.12);
+      ctx.font = `800 ${aSz}px ${DM_FONT}`;
     }
-    ctx.fillText(artistTxt, 38, 774);
+    drawTrackedText(ctx, artistTxt, 38, 774, aTr, 'left');
 
-    ctx.fillStyle = '#F0F2F7';
-    let tSz = 34;
+    ctx.fillStyle = '#F2F4F8';
+    let tSz = 31, tTr = 2.4;
     const titleTxt = String(card.name || 'TITLE').toUpperCase();
-    ctx.font = `400 ${tSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
-    while (tSz > 20 && ctx.measureText(titleTxt).width > 640) {
-      tSz -= 2;
-      ctx.font = `400 ${tSz}px "DropMixAvenir", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `400 ${tSz}px ${DM_FONT}`;
+    while (tSz > 19 && measureTracked(ctx, titleTxt, tTr) > 650) {
+      tSz -= 1.5;
+      tTr = Math.max(1.2, tTr - 0.12);
+      ctx.font = `400 ${tSz}px ${DM_FONT}`;
     }
-    ctx.fillText(titleTxt, 38, 820);
+    drawTrackedText(ctx, titleTxt, 38, 818, tTr, 'left');
 
     // 5) Bottom-Left Colored Instrument Icons!
     // Wild Cards -> 4 colored icons (Yellow Lead, Magenta Loop, Cyan Beat, Green Bass)
@@ -430,26 +466,23 @@
       ctx.fillText('DM', 704, 956);
     }
 
-    // 7) Very Bottom Serial & Card Number Line (matching S01 C031 ... 01/15!)
+    // 7) Very Bottom Serial & Card Number Line (official DropMix Avenir weight + tracking!)
     ctx.textBaseline = 'alphabetic';
     const serial = card.serial || (card.isCustom ? 'OM CUSTOM' : String(card.cid || 'S01 C001').toUpperCase());
-    ctx.textAlign = 'left';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 21px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(serial, 38, 1004);
-    const serW = ctx.measureText(serial).width;
+    ctx.font = `800 18.5px ${DM_FONT}`;
+    const serW = drawTrackedText(ctx, serial, 38, 1004, 1.3, 'left');
 
     const legal = card.isCustom
       ? '  OPENMIX CUSTOM CARD · ' + (card.bpm ? `${Math.round(card.bpm)} BPM` : 'DROPMIX')
       : '  OPENMIX · ' + (card.bpm ? `${Math.round(card.bpm)} BPM` : 'DROPMIX');
-    ctx.fillStyle = 'rgba(255,255,255,0.58)';
-    ctx.font = '600 16px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(legal, 38 + serW, 1004);
+    ctx.fillStyle = 'rgba(255,255,255,0.68)';
+    ctx.font = `400 14.5px ${DM_FONT}`;
+    drawTrackedText(ctx, legal, 38 + serW + 6, 1004, 1.15, 'left');
 
-    ctx.textAlign = 'center';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '900 21px "DropMixAvenir", "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(card.num || '01/15', 663, 1004);
+    ctx.font = `800 18.5px ${DM_FONT}`;
+    drawTrackedText(ctx, card.num || '01/15', 663, 1004, 1.4, 'center');
 
     ctx.restore();
   }
