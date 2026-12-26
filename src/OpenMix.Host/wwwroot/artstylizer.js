@@ -1222,7 +1222,7 @@
           gpuPill.style.color = '#FFF100';
           gpuPill.textContent = st.loading ? '⏳ LOADING SDXL ON GPU…' : '⚡ RTX AI READY (WILL WAKE)';
           aiGenBtn.textContent = '🎧 LISTEN & GENERATE AI ART';
-          if (triggerWarmup) fetch('/api/ai/art/warmup', { method: 'POST' }).catch(() => {});
+          if (triggerWarmup) (window.OMPost ? window.OMPost('/api/ai/art/warmup', {}) : fetch('/api/ai/art/warmup', { method: 'POST' })).catch(() => {});
         }
       } catch {
         if (!layer) return;
@@ -1257,11 +1257,13 @@
           audioBase64: audB64 || null,
           audioFile: audB64 ? null : (audioFile || null),
         };
-        const resp = await fetch('/api/ai/art/generate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        const resp = await (window.OMPost
+          ? window.OMPost('/api/ai/art/generate', payload)
+          : fetch('/api/ai/art/generate', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            }));
         const data = await resp.json();
         if (!layer) return;
         if (!data || !data.ok || !data.imageBase64) {
