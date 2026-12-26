@@ -521,7 +521,7 @@
             <div style="flex:1;display:flex;flex-direction:column;gap:8px">
               <button class="cs-btn cy" id="cs-fetch-art">🔍 AUTO-FETCH ALBUM ART</button>
               <button class="cs-btn" id="cs-up-art">🖼 UPLOAD COVER IMAGE</button>
-              <button class="cs-btn" id="cs-stylize-art" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 COMIC-ART STYLIZE</button>
+              <button class="cs-btn" id="cs-stylize-art" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 GENERATE DROPMIX ART</button>
               <input type="file" id="cs-art-in" accept="image/*" style="display:none">
             </div>
           </div>
@@ -601,16 +601,17 @@
     const artIn = el.querySelector('#cs-art-in');
     el.querySelector('#cs-up-art').onclick = () => artIn.click();
     el.querySelector('#cs-stylize-art').onclick = () => {
-      const src = rawArtSrc || artBase64 || artUrl;
-      if (!src) { window.OMToast?.('FETCH OR UPLOAD COVER ART FIRST'); return; }
-      window.OMArtStylizer?.open({
-        imageSrc: src,
+      window.OMArtGenerator?.open({
         cardType: el.querySelector('#cs-type').value || 'Lead',
+        songName: el.querySelector('#cs-name').value.trim(),
+        artist: el.querySelector('#cs-artist').value.trim(),
+        instrument: el.querySelector('#cs-inst').value || '',
         onApply: dataUrl => {
           artBase64 = dataUrl;
+          rawArtSrc = dataUrl;
           artUrl = '';
           updateCardPreview();
-          window.OMToast?.('🎨 APPLIED DROPMIX COMIC-ART STYLE!');
+          window.OMToast?.('🎨 GENERATED ORIGINAL DROPMIX CARD ART!');
         },
       });
     };

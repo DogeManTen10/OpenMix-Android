@@ -721,7 +721,7 @@
       layer.innerHTML = `
         <div class="cp-hd">
           <b>🖨️ DROPMIX CARD PRINTER · 63×88mm (300 DPI)</b>
-          <button class="cp-btn" id="cp-stylize" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 STYLIZE ART</button>
+          <button class="cp-btn" id="cp-stylize" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 GENERATE ART</button>
           ${curCard._stylized ? '<button class="cp-btn" id="cp-reset-art">↺ OG ART</button>' : ''}
           <button class="cp-btn pri" id="cp-dl">⬇ DOWNLOAD PNG</button>
           <button class="cp-btn" id="cp-close">✕ CLOSE</button>
@@ -767,16 +767,16 @@
       layer.querySelector('#cp-close').onclick = close;
       layer.querySelector('#cp-dl').onclick = downloadPng;
       layer.querySelector('#cp-stylize').onclick = () => {
-        const src = curCard._origArtUrl || (curCard.image ? '/art/' + encodeURIComponent(curCard.image) + '?q=hd' : curCard.artUrl);
-        if (!src) { window.OMToast?.('NO CARD ART TO STYLIZE'); return; }
-        window.OMArtStylizer?.open({
-          imageSrc: src,
+        window.OMArtGenerator?.open({
           cardType: curCard.type || 'Lead',
+          songName: curCard.name || '',
+          artist: curCard.artist || '',
+          instrument: (curCard.instruments && curCard.instruments[0]) || '',
           onApply: dataUrl => {
             if (!curCard._origArtUrl && curCard.artUrl) curCard._origArtUrl = curCard.artUrl;
             curCard.artUrl = dataUrl;
             curCard._stylized = true;
-            window.OMToast?.('🎨 APPLIED COMIC-ART STYLE TO CARD PRINT!');
+            window.OMToast?.('🎨 GENERATED DROPMIX ART FOR CARD PRINT!');
             rebuildUi();
           },
         });

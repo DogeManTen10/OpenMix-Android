@@ -5898,7 +5898,7 @@
         }).join('')}</div></div>
         <div class="rm-uploads">
           <button class="rm-btn" id="rm-up-art">UPLOAD CARD ART</button>
-          <button class="rm-btn" id="rm-stylize-art" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 COMIC-ART STYLIZE</button>
+          <button class="rm-btn" id="rm-stylize-art" style="border-color:#FFF100;color:#FFF100;background:rgba(255,241,0,.1)">🎨 GENERATE DROPMIX ART</button>
           ${!isWildUi ? `<button class="rm-btn" style="border-color:${tm.col}" id="rm-up-audio">UPLOAD ${pt.toUpperCase()} AUDIO (.OGG/.WAV)</button>` : ''}
           ${rmDraft.customImage ? `<button class="rm-btn" id="rm-clr-art">CLEAR ART</button>` : ''}
           ${!isWildUi && rmDraft.customAudioFile ? `<button class="rm-btn" id="rm-clr-audio">CLEAR AUDIO</button>` : ''}
@@ -5984,15 +5984,16 @@
     right.querySelector('#rm-up-art').onclick = () => right.querySelector('#rm-file-art').click();
     const styBtn = right.querySelector('#rm-stylize-art');
     if (styBtn) styBtn.onclick = () => {
-      if (!prevImg) { showToast('UPLOAD OR PICK CARD ART FIRST'); return; }
-      window.OMArtStylizer?.open({
-        imageSrc: '/art/' + encodeURIComponent(prevImg) + '?q=hd',
+      window.OMArtGenerator?.open({
         cardType: rmDraft.customType || pt || 'Lead',
+        songName: prevName,
+        artist: prevArtist,
+        instrument: (rmDraft.customInstruments && rmDraft.customInstruments[0]) || '',
         onApply: dataUrl => {
-          rmStatus = 'Saving stylized comic art…'; renderRemapper();
-          post('/api/remaps/upload-art', { fileName: 'stylized_' + Date.now() + '.png', dataBase64: dataUrl }).then(r => r.json()).then(j => {
-            if (j.ok) { rmDraft.customImage = j.image; rmStatus = '🎨 Comic art applied! Tap SAVE.'; }
-            else rmStatus = j.error || 'Could not save stylized art';
+          rmStatus = 'Saving generated DropMix art…'; renderRemapper();
+          post('/api/remaps/upload-art', { fileName: 'gen_' + Date.now() + '.png', dataBase64: dataUrl }).then(r => r.json()).then(j => {
+            if (j.ok) { rmDraft.customImage = j.image; rmStatus = '🎨 Generated DropMix art applied! Tap SAVE.'; }
+            else rmStatus = j.error || 'Could not save generated art';
             renderRemapper();
           });
         },
