@@ -1936,10 +1936,21 @@ app.MapGet("/art/{image}", (HttpContext ctx, string image) =>
 });
 // Original game UI art (slot frames, logo, icons, crowd), served from the ripped assets.
 string uiDir = Path.Combine(root, "assets_raw");
+const string OmCustomPackSvg = """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z"/>
+  <path fill="#FFFFFF" d="M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z"/>
+</svg>
+""";
 app.MapGet("/ui/{name}", (HttpContext ctx, string name) =>
 {
     var safe = Path.GetFileNameWithoutExtension(name);
-    // Upscaled 512x512 HD pack icons first, then APK sprites, then OBB UI
+    if (safe.Equals("om_custom", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.Headers.CacheControl = "public, max-age=86400";
+        return Results.Content(OmCustomPackSvg, "image/svg+xml");
+    }
+    // Upscaled 2048x2048 HD pack icons first, then APK sprites, then OBB UI
     var path = new[] { Path.Combine(uiDir, "hd_icons", safe + ".png"), Path.Combine(uiDir, safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + ".png"), Path.Combine(uiDir, "obb_ui", safe + " .png"), Path.Combine(uiDir, "tutorial", safe + ".png") }
         .FirstOrDefault(File.Exists);
     if (path == null) return Results.NotFound();

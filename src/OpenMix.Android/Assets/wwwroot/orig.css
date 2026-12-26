@@ -481,11 +481,11 @@ body.fold-tall .col-tile {
 body.fold-tall .col-tile .card {
   width: 100%;
   height: auto;
-  aspect-ratio: 320 / 492;
+  aspect-ratio: 1 / 1;
 }
 body.fold-tall .col-tile .card i {
-  width: 74%;
-  height: 48%;
+  width: 84%;
+  height: 84%;
   margin: 0;
   transform: translate(-50%, -50%);
 }

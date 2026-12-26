@@ -2049,12 +2049,12 @@
     .col-grp { flex: none; display: flex; flex-direction: column; min-width: max-content; }
     .col-grp-h { width: 100%; height: 40px; margin-bottom: 18px; }
     .col-grp-h span { display: inline-block; position: sticky; left: 72px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #c4c4d4; white-space: nowrap; line-height: 38px; }
-    .col-tiles { display: flex; gap: 46px; }
-    .col-tile { position: relative; width: 320px; cursor: pointer; text-align: center; }
-    .col-tile .card { position: relative; width: 320px; height: 492px; }
-    .col-tile .card::before { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%); -webkit-mask: url('/ui/icon_collection_deck_full') center / 100% 100% no-repeat; mask: url('/ui/icon_collection_deck_full') center / 100% 100% no-repeat; }
-    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 236px; height: 236px; margin: -118px 0 0 -118px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .col-tile .nm { margin-top: 14px; font-size: 29px; font-weight: 800; letter-spacing: .12em; color: #fff; }
+    .col-tiles { display: flex; gap: 42px; }
+    .col-tile { position: relative; width: 416px; cursor: pointer; text-align: center; }
+    .col-tile .card { position: relative; width: 416px; height: 416px; }
+    .col-tile .card::before { content: ""; position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%); box-shadow: inset 0 0 0 6px rgba(255,255,255,0.22); }
+    .col-tile .card i { position: absolute; left: 50%; top: 50%; width: 356px; height: 356px; margin: -178px 0 0 -178px; background: #0a0a0e; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .col-tile .nm { margin-top: 16px; font-size: 30px; font-weight: 800; letter-spacing: .12em; color: #fff; }
     .col-tile .ct { font-size: 22px; letter-spacing: .1em; color: #9a9aac; margin-top: 2px; }
     .col-tile:active { transform: scale(.97); }
   </style>`);
@@ -4729,9 +4729,8 @@
   // ---- OG DropMix Collection Pack Browser + Expanded Card Art Lightbox ----
   const DK_KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
   const DK_WILD_GRAD = 'linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%)';
-  const OM_CUSTOM_MASK = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpath fill='%23000' fill-rule='evenodd' d='M52 44C82 44 96 66 96 100 96 134 82 156 52 156 22 156 8 134 8 100 8 66 22 44 52 44ZM52 70C38 70 32 82 32 100 32 118 38 130 52 130 66 130 72 118 72 100 72 82 66 70 52 70Z'/%3E%3Cpath fill='%23000' d='M104 156V44h25l19 52 19-52h25v112h-23V94l-14 38h-14l-14-38v62z'/%3E%3C/svg%3E")`;
-  const OM_FALLBACK_ART = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 300'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23EB0C6D'/%3E%3Cstop offset='34%25' stop-color='%23FFF100'/%3E%3Cstop offset='67%25' stop-color='%2350B048'/%3E%3Cstop offset='100%25' stop-color='%2300BFF3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='300' height='300' fill='%230d0d14'/%3E%3Cpath fill='url(%23g)' fill-rule='evenodd' d='M88 86C124 86 142 112 142 150 142 188 124 214 88 214 52 214 34 188 34 150 34 112 52 86 88 86ZM88 116C71 116 64 130 64 150 64 170 71 184 88 184 105 184 112 170 112 150 112 130 105 116 88 116Z'/%3E%3Cpath fill='url(%23g)' d='M154 214V86h30l23 62 23-62h30v128h-28v-72l-17 44h-16l-17-44v72z'/%3E%3C/svg%3E`;
-  const packMaskCss = icon => icon === 'om_custom' ? OM_CUSTOM_MASK : `url('/ui/${esc(icon)}')`;
+  const OM_FALLBACK_ART = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23EB0C6D'/%3E%3Cstop offset='34%25' stop-color='%23FFF100'/%3E%3Cstop offset='67%25' stop-color='%2350B048'/%3E%3Cstop offset='100%25' stop-color='%2300BFF3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' fill='%230d0d14'/%3E%3Cpath fill='url(%23g)' fill-rule='evenodd' d='M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z'/%3E%3Cpath fill='url(%23g)' d='M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z'/%3E%3C/svg%3E`;
+  const packMaskCss = icon => `url('/ui/${esc(icon)}?v=2k')`;
   function ensureDeckModalStyle() {
     if (document.getElementById('dk-style')) return;
     const s = document.createElement('style'); s.id = 'dk-style';
@@ -4745,9 +4744,9 @@
       #dk-layer .dk-hd{display:flex;align-items:center;gap:14px;padding:10px 20px;background:#09090df5;border-bottom:1px solid #ffffff1a;flex:none;min-height:58px;box-sizing:border-box}
       #dk-layer .dk-back{display:grid;place-items:center;width:54px;height:44px;margin-left:-8px;cursor:pointer;flex:none}
       #dk-layer .dk-back img{height:28px;display:block}
-      #dk-layer .dk-badge{position:relative;width:44px;height:54px;flex:none;display:grid;place-items:center}
-      #dk-layer .dk-badge::before{content:"";position:absolute;inset:0;background:${DK_WILD_GRAD};-webkit-mask:url('/ui/icon_collection_deck_full') center/100% 100% no-repeat;mask:url('/ui/icon_collection_deck_full') center/100% 100% no-repeat}
-      #dk-layer .dk-badge i{position:relative;z-index:1;width:28px;height:28px;background:#09090d;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
+      #dk-layer .dk-badge{position:relative;width:50px;height:50px;flex:none;display:grid;place-items:center}
+      #dk-layer .dk-badge::before{content:"";position:absolute;inset:0;border-radius:10px;background:${DK_WILD_GRAD}}
+      #dk-layer .dk-badge i{position:relative;z-index:1;width:40px;height:40px;background:#09090d;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}
       #dk-layer .dk-ttl{flex:1;min-width:0}
       #dk-layer .dk-ttl b{display:block;font-size:20px;font-weight:800;letter-spacing:.14em;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       #dk-layer .dk-ttl span{font-size:12px;letter-spacing:.12em;color:#9a9aae}

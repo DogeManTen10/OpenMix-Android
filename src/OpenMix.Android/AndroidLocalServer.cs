@@ -3635,10 +3635,17 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var safe = IOPath.GetFileNameWithoutExtension(name);
         if (safe.Equals("sys_overdrive", StringComparison.OrdinalIgnoreCase)
             || safe.Equals("sys_showdown", StringComparison.OrdinalIgnoreCase)
-            || safe.Equals("sys_mixgrid", StringComparison.OrdinalIgnoreCase))
+            || safe.Equals("sys_mixgrid", StringComparison.OrdinalIgnoreCase)
+            || safe.Equals("om_custom", StringComparison.OrdinalIgnoreCase))
         {
             string svg = safe.ToLowerInvariant() switch
             {
+                "om_custom" => """
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z"/>
+  <path fill="#FFFFFF" d="M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z"/>
+</svg>
+""",
                 "sys_overdrive" => """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <path fill="#FFFFFF" fill-rule="evenodd" clip-rule="evenodd" d="M128 18C67.25 18 18 67.25 18 128c0 45.8 28 85.07 67.85 101.56l10.6-25.2C66.6 191.5 45.5 162.1 45.5 128c0-45.56 36.94-82.5 82.5-82.5 9.1 0 17.85 1.47 26.04 4.2l11.96-25.78C154.15 20.08 141.35 18 128 18zm110 110c0-45.14-27.21-83.93-66.11-100.85l-10.75 25.04C190.07 65.28 210.5 94.3 210.5 128c0 45.56-36.94 82.5-82.5 82.5-8.2 0-16.12-1.2-23.6-3.44l-11.9 25.8c11.2 3.34 23.1 5.14 35.5 5.14 60.75 0 110-49.25 110-110z"/>
@@ -3680,6 +3687,21 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             ctx.Response.Close();
             return;
         }
+        // Serve bundled 2048x2048 Real-ESRGAN HD pack icons straight from APK assets first so updates apply immediately
+        try
+        {
+            using var assetStream = _assets.Open("wwwroot/hd_icons/" + safe.ToLowerInvariant() + ".png");
+            using var ms = new MemoryStream();
+            await assetStream.CopyToAsync(ms);
+            var bytes = ms.ToArray();
+            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+            ctx.Response.ContentType = "image/png";
+            ctx.Response.ContentLength64 = bytes.Length;
+            await ctx.Response.OutputStream.WriteAsync(bytes);
+            ctx.Response.Close();
+            return;
+        }
+        catch { }
         var path = new[]
         {
             IOPath.Combine(_uiDir, "hd_icons", safe + ".png"),
