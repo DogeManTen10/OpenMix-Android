@@ -3631,7 +3631,7 @@
       </div></div>`;
     const nice = u => u.replace(/^https?:\/\//, '').replace(/\/$/, '');
     let lanUrls = [location.origin + '/'];
-    function renderJoinTarget(url, isOnline, provider) {
+    function renderJoinTarget(url, isOnline, provider, directUrl) {
       const h = document.getElementById('cn-h');
       const sub = document.getElementById('cn-sub');
       const u = document.getElementById('cn-url');
@@ -3639,10 +3639,10 @@
       const alt = document.getElementById('cn-alt');
       if (h) h.textContent = isOnline ? '🌐 ONLINE FRIENDS ROOM' : 'CONNECT A PHONE';
       if (sub) sub.textContent = isOnline
-        ? `Share this link with friends ANYWHERE on the internet! Tap 🔊 LIVE on their phone to hear your mix (${provider || 'Tunnel'}):`
+        ? `Share this short link with friends ANYWHERE on the internet! Tap 🔇 AUDIO → 🔊 LIVE on their phone to hear your mix (${provider || 'Cloudflare'}):`
         : 'On another device on the same Wi-Fi, open a browser and go to:';
       if (u) {
-        const displayUrl = isOnline ? url.replace(/\/$/, '') : nice(url);
+        const displayUrl = nice(url);
         u.textContent = displayUrl;
         u.style.color = isOnline ? '#39FF9E' : '#fff';
         u.title = 'Tap to copy';
@@ -3655,7 +3655,16 @@
         };
       }
       if (q && window.qrcode) { try { const qr = qrcode(0, 'M'); qr.addData(url); qr.make(); q.innerHTML = qr.createImgTag(6, 0); } catch { } }
-      if (alt) alt.textContent = isOnline ? ('Local Wi-Fi: ' + nice(lanUrls[0])) : (lanUrls.length > 1 ? 'Or: ' + lanUrls.slice(1).map(nice).join('   ·   ') : '');
+      if (alt) {
+        if (isOnline) {
+          const extras = [];
+          if (directUrl && directUrl !== url) extras.push('Direct: ' + nice(directUrl));
+          extras.push('Wi-Fi: ' + nice(lanUrls[0]));
+          alt.textContent = extras.join('   ·   ');
+        } else {
+          alt.textContent = lanUrls.length > 1 ? 'Or: ' + lanUrls.slice(1).map(nice).join('   ·   ') : '';
+        }
+      }
     }
     fetch('/api/info').then(r => r.json()).then(info => {
       lanUrls = (info.joinUrls && info.joinUrls.length) ? info.joinUrls : [location.origin + '/'];
@@ -3667,7 +3676,7 @@
           if (st && st.active && st.url) {
             btn.textContent = '🛑 STOP ONLINE ROOM';
             btn.style.borderColor = '#FF5570'; btn.style.color = '#FF8095'; btn.style.background = 'rgba(255,85,112,.14)';
-            renderJoinTarget(st.url, true, st.provider);
+            renderJoinTarget(st.url, true, st.provider, st.directUrl);
           } else {
             btn.textContent = '🌐 START ONLINE ROOM (INTERNET)';
             btn.style.borderColor = '#39FF9E'; btn.style.color = '#39FF9E'; btn.style.background = 'rgba(57,255,158,.14)';

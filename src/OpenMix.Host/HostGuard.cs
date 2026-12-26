@@ -9,11 +9,12 @@ static class HostGuard
 {
     public static readonly string Token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 
-    /// <summary>Routes phones & Wear OS companions use during play; host-only system changes still require the token.</summary>
+    /// <summary>Routes phones & Wear OS companions use during play; host-only system changes still require the token.
+    /// IMPORTANT: PathString.StartsWithSegments MUST NOT end with a trailing '/' or it fails to match sub-paths!</summary>
     static readonly string[] PhoneRoutes =
         { "/api/join", "/api/play", "/api/draw", "/api/clear", "/api/undo", "/api/team", "/api/action", "/api/button", "/api/leave",
-          "/api/wear/", "/api/digital/", "/api/studio", "/api/record/", "/api/discord/relay",
-          "/api/remaps/export", "/api/remaps/import", "/api/remaps/asset/", "/api/gamepad/" };
+          "/api/wear", "/api/digital", "/api/studio", "/api/record", "/api/discord/relay",
+          "/api/remaps/export", "/api/remaps/import", "/api/remaps/asset", "/api/gamepad" };
 
     public static string WindowUrl(string url) => url + "#t=" + Token;
 
