@@ -339,6 +339,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
 
         var ct = _cts.Token;
         _ = Task.Run(async () => await DiscordSocialLoopAsync(ct), ct);
+        _ = Task.Run(async () => await UpdateNotifyLoopAsync(ct), ct);
 
         _ = Task.Run(async () =>
         {
@@ -4117,6 +4118,174 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost
         }
         catch { }
         return ("1.1", 2, DateTime.UtcNow);
+    }
+
+    private const string UpdateNotifChannelId = "openmix_updates";
+    private const int UpdateNotifId = 4403;
+
+    private void PostUpdateAvailableNotification(string buildId, string title, string body)
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(33) &&
+                _context.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+                return;
+
+            var nm = (NotificationManager?)_context.GetSystemService(Context.NotificationService);
+            if (nm == null) return;
+
+            if (OperatingSystem.IsAndroidVersionAtLeast(26) && nm.GetNotificationChannel(UpdateNotifChannelId) == null)
+            {
+                var ch = new NotificationChannel(UpdateNotifChannelId, "OpenMix Updates", NotificationImportance.Default)
+                {
+                    Description = "Notifies when a new OpenMix update is ready on your PC or GitHub",
+                    LockscreenVisibility = NotificationVisibility.Public,
+                };
+                nm.CreateNotificationChannel(ch);
+            }
+
+            var launch = new Intent(_context, typeof(MainActivity));
+            launch.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop | ActivityFlags.NewTask);
+            launch.PutExtra("open_updates", true);
+            var piFlags = PendingIntentFlags.UpdateCurrent | (OperatingSystem.IsAndroidVersionAtLeast(23) ? PendingIntentFlags.Immutable : 0);
+            var pi = PendingIntent.GetActivity(_context, 4403, launch, piFlags);
+
+            var nb = OperatingSystem.IsAndroidVersionAtLeast(26)
+                ? new Notification.Builder(_context, UpdateNotifChannelId)
+                : new Notification.Builder(_context);
+
+            nb.SetSmallIcon(Resource.Mipmap.openmix_icon)
+              .SetContentTitle(title)
+              .SetContentText(body)
+              .SetStyle(new Notification.BigTextStyle().BigText(body))
+              .SetAutoCancel(true)
+              .SetContentIntent(pi)
+              .SetVisibility(NotificationVisibility.Public)
+              .SetCategory(Notification.CategoryRecommendation);
+
+            nm.Notify(UpdateNotifId, nb.Build());
+            try
+            {
+                string marker = IOPath.Combine(_root, "data", "notified_build_id.txt");
+                Directory.CreateDirectory(IOPath.GetDirectoryName(marker)!);
+                File.WriteAllText(marker, buildId);
+            }
+            catch { }
+        }
+        catch (Exception ex) { Log.Warn(Tag, $"Update notification error: {ex.Message}"); }
+    }
+
+    private async Task UpdateNotifyLoopAsync(CancellationToken ct)
+    {
+        try { await Task.Delay(8000, ct); } catch { return; }
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var (curVer, _, curUpdatedUtc) = GetInstalledAppInfo();
+                string buildMarkerPath = IOPath.Combine(_root, "data", "apk_build_id.txt");
+                string notifMarkerPath = IOPath.Combine(_root, "data", "notified_build_id.txt");
+                string savedBuildId = "";
+                string lastNotifiedId = "";
+                try { if (File.Exists(buildMarkerPath)) savedBuildId = File.ReadAllText(buildMarkerPath).Trim(); } catch { }
+                try { if (File.Exists(notifMarkerPath)) lastNotifiedId = File.ReadAllText(notifMarkerPath).Trim(); } catch { }
+
+                string? pcUrl = (PcConnected && !string.IsNullOrWhiteSpace(_pcPeerUrl) && !_pcPeerUrl.TrimEnd('/').EndsWith(":5050", StringComparison.Ordinal))
+                    ? _pcPeerUrl : null;
+                if (string.IsNullOrWhiteSpace(pcUrl))
+                {
+                    var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+                    try
+                    {
+                        using var udp = new UdpClient { EnableBroadcast = true };
+                        var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                        foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                            try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+                        var deadline = DateTime.UtcNow.AddMilliseconds(900);
+                        while (DateTime.UtcNow < deadline && string.IsNullOrWhiteSpace(pcUrl))
+                        {
+                            using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                            sub.CancelAfter(Math.Max(80, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                            try
+                            {
+                                var res = await udp.ReceiveAsync(sub.Token);
+                                var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                                string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                                int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                                bool isDesk = (doc.TryGetProperty("isDesktop", out var dkEl) && dkEl.ValueKind == JsonValueKind.True) || port == 5080;
+                                if (!isDesk || myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                                pcUrl = $"http://{res.RemoteEndPoint.Address}:{port}";
+                            }
+                            catch { break; }
+                        }
+                    }
+                    catch { }
+                }
+
+                bool notified = false;
+                if (!string.IsNullOrWhiteSpace(pcUrl))
+                {
+                    try
+                    {
+                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                        var json = await http.GetStringAsync(pcUrl.TrimEnd('/') + "/api/update/info", ct);
+                        using var doc = JsonDocument.Parse(json);
+                        var r = doc.RootElement;
+                        bool avail = r.TryGetProperty("apkAvailable", out var av) && av.GetBoolean();
+                        if (avail)
+                        {
+                            string bid = r.TryGetProperty("apkBuildId", out var bEl) ? (bEl.GetString() ?? "") : "";
+                            double sz = r.TryGetProperty("apkSizeMb", out var szEl) ? szEl.GetDouble() : 0;
+                            DateTime? updUtc = null;
+                            if (r.TryGetProperty("apkUpdatedUtc", out var dt) && dt.ValueKind == JsonValueKind.String && dt.TryGetDateTime(out var dtv))
+                                updUtc = DateTime.SpecifyKind(dtv, DateTimeKind.Utc);
+                            bool newer = !string.IsNullOrEmpty(bid)
+                                && !string.Equals(savedBuildId, bid, StringComparison.Ordinal)
+                                && (updUtc == null || updUtc.Value > curUpdatedUtc.AddSeconds(45));
+                            if (newer && !string.Equals(lastNotifiedId, bid, StringComparison.Ordinal))
+                            {
+                                PostUpdateAvailableNotification(
+                                    bid,
+                                    "OpenMix Update Available",
+                                    $"New OpenMix build ready from your PC ({sz:0.#} MB) — tap to install over Wi-Fi!");
+                                notified = true;
+                            }
+                        }
+                    }
+                    catch { }
+                }
+
+                if (!notified)
+                {
+                    try
+                    {
+                        using var gh = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+                        gh.DefaultRequestHeaders.UserAgent.ParseAdd("OpenMix-Updater/1.1");
+                        var relResp = await gh.GetAsync("https://api.github.com/repos/DogeManTen10/OpenMix-Android/releases/latest", ct);
+                        if (relResp.IsSuccessStatusCode)
+                        {
+                            using var doc = JsonDocument.Parse(await relResp.Content.ReadAsStringAsync(ct));
+                            var r = doc.RootElement;
+                            string? tag = r.TryGetProperty("tag_name", out var t) ? t.GetString() : null;
+                            if (!string.IsNullOrWhiteSpace(tag)
+                                && !string.Equals(tag.TrimStart('v', 'V'), curVer, StringComparison.OrdinalIgnoreCase)
+                                && !string.Equals(lastNotifiedId, tag, StringComparison.Ordinal))
+                            {
+                                PostUpdateAvailableNotification(
+                                    tag,
+                                    "OpenMix Update Available",
+                                    $"OpenMix {tag} is available — tap to check for updates!");
+                            }
+                        }
+                    }
+                    catch { }
+                }
+            }
+            catch (System.OperationCanceledException) { break; }
+            catch { }
+
+            try { await Task.Delay(TimeSpan.FromMinutes(20), ct); } catch { break; }
+        }
     }
 
     private async Task HandleUpdateCheckAsync(HttpListenerContext ctx, CancellationToken ct)

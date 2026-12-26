@@ -90,6 +90,7 @@ public class MainActivity : Activity, ISensorEventListener
     private volatile bool _audioPaused;
     private volatile bool _isInForeground;
     private volatile bool _pausedByAudioFocus;
+    private volatile bool _pendingOpenUpdates;
 
     private sealed class AudioFocusListener : Java.Lang.Object, AudioManager.IOnAudioFocusChangeListener
     {
@@ -218,7 +219,29 @@ public class MainActivity : Activity, ISensorEventListener
         ApplyImmersiveUi();
 
         _root = "/sdcard/OpenMix";
+        if (Intent?.GetBooleanExtra("open_updates", false) == true)
+            _pendingOpenUpdates = true;
         TryBootApp();
+    }
+
+    protected override void OnNewIntent(Intent? intent)
+    {
+        base.OnNewIntent(intent);
+        if (intent != null) Intent = intent;
+        if (intent?.GetBooleanExtra("open_updates", false) == true)
+        {
+            _pendingOpenUpdates = true;
+            try
+            {
+                _webView?.PostDelayed(() =>
+                {
+                    if (!_pendingOpenUpdates) return;
+                    _pendingOpenUpdates = false;
+                    try { _webView?.EvaluateJavascript("window.OMOpenUpdates && window.OMOpenUpdates();", null); } catch { }
+                }, 250);
+            }
+            catch { }
+        }
     }
 
     private bool HasStorageAccess()
@@ -1668,6 +1691,14 @@ public class MainActivity : Activity, ISensorEventListener
         {
             base.OnPageFinished(view, url);
             _owner.PushFlexModeToWeb();
+            if (_owner._pendingOpenUpdates)
+            {
+                _owner._pendingOpenUpdates = false;
+                view?.PostDelayed(() =>
+                {
+                    try { view.EvaluateJavascript("window.OMOpenUpdates && window.OMOpenUpdates();", null); } catch { }
+                }, 650);
+            }
         }
     }
 

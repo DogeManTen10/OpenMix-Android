@@ -378,13 +378,13 @@
     .o-slot .vol.vol-dual .vh .ln { left: -4px; right: -4px; background: var(--vc); box-shadow: 0 0 16px 3px var(--vc); }
     .o-slot .vol.vol-dual .vh .vlbl { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 12px; border-radius: 99px; background: #000c; border: 2px solid var(--vc); color: #fff; font: 800 22px/1 var(--o-avenir); letter-spacing: .1em; white-space: nowrap; }
     .o-slot.dragv { cursor: ns-resize; touch-action: none; }
-    .f-info { position: absolute; left: 460px; top: 185px; width: 1000px; max-height: 730px; overflow: hidden; display: flex; align-items: flex-start; gap: 36px; padding: 34px 38px; box-sizing: border-box; background: #181920; border: 3px solid #ffffffcc; border-radius: 18px; box-shadow: 0 24px 70px #000c; cursor: pointer; }
-    .f-info .art { width: 350px; height: 350px; flex: none; object-fit: cover; border-radius: 14px; box-shadow: 0 12px 32px #000a; }
-    .f-info .tx { display: flex; flex-direction: column; gap: 13px; min-width: 0; flex: 1; }
-    .f-info b { font-size: 42px; font-weight: 800; letter-spacing: .05em; line-height: 1.1; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 27px; letter-spacing: .09em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-    .f-info .row { display: flex; align-items: center; gap: 12px; font-size: 25px; letter-spacing: .1em; } .f-info .row img { height: 40px; }
-    .f-info .row i { width: 40px; height: 40px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .f-info .fxr { font-size: 24px; text-transform: uppercase; } .f-info .sm { font-size: 19px; color: #8c92a4; }
+    .f-info { position: absolute; left: 340px; top: 120px; width: 1240px; max-height: 830px; overflow-y: auto; display: flex; align-items: flex-start; gap: 44px; padding: 40px 44px; box-sizing: border-box; background: #181920; border: 3px solid #ffffffcc; border-radius: 20px; box-shadow: 0 24px 70px #000c; cursor: pointer; }
+    .f-info .art { width: 440px; height: 440px; flex: none; object-fit: cover; border-radius: 16px; box-shadow: 0 12px 32px #000a; }
+    .f-info .tx { display: flex; flex-direction: column; gap: 15px; min-width: 0; flex: 1; }
+    .f-info b { font-size: 48px; font-weight: 800; letter-spacing: .05em; line-height: 1.1; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 32px; letter-spacing: .09em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
+    .f-info .row { display: flex; align-items: center; gap: 14px; font-size: 28px; letter-spacing: .1em; } .f-info .row img { height: 44px; }
+    .f-info .row i { width: 44px; height: 44px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .f-info .fxr { font-size: 26px; text-transform: uppercase; } .f-info .sm { font-size: 22px; color: #8c92a4; }
   </style>`);
 
   let tickerCard = null, lastTops = null, volDrag = null, fInfo = null, studioDrag = null;
@@ -2324,13 +2324,13 @@
     .tv-aud-pill { display: inline-flex; align-items: center; gap: 8px; padding: 10px 22px; margin: 0 12px; border-radius: 99px; border: 2px solid #ffffff55; background: rgba(14, 16, 26, 0.9); color: #e2e8f8; font-size: 24px; font-weight: 900; letter-spacing: .12em; cursor: pointer; white-space: nowrap; }
     .tv-aud-pill.on { border-color: #24e5ff; background: rgba(36, 229, 255, 0.24); color: #ffffff; }
     .st-list::-webkit-scrollbar { display: none; }
-    .st-row { position: relative; min-height: 86px; padding: 5px 0; display: flex; align-items: center; justify-content: space-between; gap: 28px; border-bottom: 2px solid #ffffff28; font-size: 35px; letter-spacing: .1em; box-sizing: border-box; }
+    .st-row { position: relative; min-height: 86px; padding: 5px 0; display: flex; align-items: center; justify-content: space-between; gap: 18px; border-bottom: 2px solid #ffffff28; font-size: 35px; letter-spacing: .1em; box-sizing: border-box; }
     .st-row.off { opacity: .35; }
     .st-row.link { cursor: pointer; }
-    .st-row .rt { flex: none; display: flex; align-items: center; gap: 20px; font-size: 34px; color: #e2e2ee; }
+    .st-row .rt { flex: none; display: flex; align-items: center; gap: 20px; font-size: 34px; color: #e2e2ee; max-width: 56%; }
     .st-row .ck { width: 72px; height: 72px; border-radius: 50%; background: #fff; }
-    .st-sl { position: relative; width: 390px; height: 86px; cursor: pointer; touch-action: none; }
-    .st-sl > * { pointer-events: none; }
+    .st-sl { position: relative; width: 320px; max-width: 100%; height: 86px; padding: 0 24px; box-sizing: border-box; cursor: pointer; touch-action: none; }
+    .st-sl-in { position: relative; width: 100%; height: 100%; pointer-events: none; }
     .st-sl .tr { position: absolute; left: 0; right: 0; top: 40px; height: 6px; border-radius: 3px; background: #3e3e48; }
     .st-sl .fl { position: absolute; left: 0; top: 40px; height: 6px; border-radius: 3px; background: #fff; }
     .st-sl .hd { position: absolute; top: 21px; width: 44px; height: 44px; margin-left: -22px; border-radius: 50%; background: #fff; box-shadow: 0 0 16px #000a; }
@@ -2682,6 +2682,7 @@
     el.querySelector('#upd-recheck').onclick = runCheck;
     runCheck();
   }
+  window.OMOpenUpdates = openUpdatesModal;
   function openDiscordRpcModal() {
     document.getElementById('drpc-layer')?.remove();
     const el = document.createElement('div');
@@ -3073,7 +3074,7 @@
   function settingsHtml() {
     if (!settingsCache) fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; applyBgTheme(d); window.OrigUI.render(lastState); }).catch(() => {});
     const st = settingsCache || { music: 1, effects: 1, audio: true };
-    const slider = (key, v, off) => `<div class="st-sl" ${off ? '' : `data-sl="${key}"`}><div class="tr"></div><div class="fl" style="width:${(v * 100).toFixed(1)}%"></div><div class="hd" style="left:${(v * 100).toFixed(1)}%"></div></div>`;
+    const slider = (key, v, off) => `<div class="st-sl" ${off ? '' : `data-sl="${key}"`}><div class="st-sl-in"><div class="tr"></div><div class="fl" style="width:${(v * 100).toFixed(1)}%"></div><div class="hd" style="left:${(v * 100).toFixed(1)}%"></div></div></div>`;
     const langName = ({ en: 'ENGLISH', fr: 'FRANÇAIS', de: 'DEUTSCH', it: 'ITALIANO', 'es-es': 'ESPAÑOL (ES)', 'es-mx': 'ESPAÑOL (MX)', nl: 'NEDERLANDS', fi: 'SUOMI', no: 'NORSK', pl: 'POLSKI', 'pt-pt': 'PORTUGUÊS (PT)', 'pt-br': 'PORTUGUÊS (BR)', sv: 'SVENSKA' })[st.language || 'en'] || (st.language || 'EN').toUpperCase();
     const b = lastState.board || {};
     const bgSw = st.bgUseM3 ? (st.m3Color || '#141024') : (st.bgColor || '#000000');
@@ -3140,7 +3141,7 @@
       </div>` : '';
 
     return `<div class="o-dots"></div>${topbar(`SETTINGS${totalPages > 1 ? ` · ${settingsPage + 1}/${totalPages}` : ''}`, backBtn('main'), '')}
-      <div class="st-list">
+      <div class="st-list" data-st-total="${totalPages}">
         <div class="st-col">${leftRows.join('')}</div>
         <div class="st-col">${rightRows.join('')}</div>
         ${pagerHtml}
@@ -3165,17 +3166,48 @@
   function bindSliders() {
     stage.querySelectorAll('[data-sl]').forEach(el => {
       const key = el.dataset.sl;
+      const track = el.querySelector('.st-sl-in') || el;
       const set = (clientX, send) => {
-        const r = el.getBoundingClientRect(), v = Math.max(0, Math.min(1, (clientX - r.left) / r.width));
+        const r = track.getBoundingClientRect(), v = Math.max(0, Math.min(1, (clientX - r.left) / Math.max(1, r.width)));
         el.querySelector('.fl').style.width = (v * 100) + '%'; el.querySelector('.hd').style.left = (v * 100) + '%';
         hapticTick('sl-' + key, Math.round(v * 20));
         if (settingsCache) settingsCache[key] = v;
         clearTimeout(el._t); el._t = setTimeout(() => post('/api/settings', { [key]: v }).then(r => r.json()).then(d => { settingsCache = d; }), send ? 0 : 80);
       };
-      el.onpointerdown = e => { el.setPointerCapture(e.pointerId); el._drag = true; haptic('tap'); set(e.clientX); };
-      el.onpointermove = e => { if (el._drag) set(e.clientX); };
-      el.onpointerup = e => { el._drag = false; set(e.clientX, true); haptic('tap'); uiSfx('slider_'); };
+      el.onpointerdown = e => { e.stopPropagation(); el.setPointerCapture(e.pointerId); el._drag = true; haptic('tap'); set(e.clientX); };
+      el.onpointermove = e => { if (el._drag) { e.stopPropagation(); set(e.clientX); } };
+      el.onpointerup = e => { if (!el._drag) return; e.stopPropagation(); el._drag = false; set(e.clientX, true); haptic('tap'); uiSfx('slider_'); };
     });
+    // Horizontal swipe left/right anywhere on Settings to switch pages (ignores slider drags!)
+    const stList = stage.querySelector('.st-list');
+    if (stList && !stList._swipeBound) {
+      stList._swipeBound = true;
+      let sx = null, sy = null, swipedAt = 0;
+      const onStart = (x, y, tgt) => {
+        if (tgt && tgt.closest && tgt.closest('[data-sl]')) { sx = null; return; }
+        sx = x; sy = y;
+      };
+      const onEnd = (x, y) => {
+        if (sx == null) return;
+        const dx = x - sx, dy = y - sy;
+        sx = sy = null;
+        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
+          if (total <= 1) return;
+          const next = dx < 0 ? Math.min(total - 1, settingsPage + 1) : Math.max(0, settingsPage - 1);
+          if (next !== settingsPage) {
+            swipedAt = Date.now();
+            settingsPage = next;
+            haptic('light');
+            uiSfx('button_select');
+            window.OrigUI.render(lastState);
+          }
+        }
+      };
+      stList.addEventListener('pointerdown', e => onStart(e.clientX, e.clientY, e.target), { passive: true });
+      stList.addEventListener('pointerup', e => onEnd(e.clientX, e.clientY), { passive: true });
+      stList.addEventListener('click', e => { if (Date.now() - swipedAt < 260) { e.stopPropagation(); e.preventDefault(); } }, true);
+    }
   }
 
   function renderMenu(state) {

@@ -1341,6 +1341,21 @@
 
     layer.querySelector('#sty-prev').onclick = () => { state.page = (state.page + PAGES.length - 1) % PAGES.length; renderVecGrid(); };
     layer.querySelector('#sty-next').onclick = () => { state.page = (state.page + 1) % PAGES.length; renderVecGrid(); };
+    // Swipe left/right on style grids to flip pages cleanly!
+    const bindSwipe = (el, onPrev, onNext) => {
+      let sx = null, sy = null;
+      el.addEventListener('pointerdown', e => { sx = e.clientX; sy = e.clientY; }, { passive: true });
+      el.addEventListener('pointerup', e => {
+        if (sx == null) return;
+        const dx = e.clientX - sx, dy = e.clientY - sy;
+        sx = sy = null;
+        if (Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+          if (dx < 0) onNext(); else onPrev();
+        }
+      }, { passive: true });
+    };
+    bindSwipe(gridEl, () => { state.page = (state.page + PAGES.length - 1) % PAGES.length; renderVecGrid(); }, () => { state.page = (state.page + 1) % PAGES.length; renderVecGrid(); });
+    bindSwipe(aiGridEl, () => { state.aiPage = (state.aiPage + 1) % 2; renderAiGrid(); }, () => { state.aiPage = (state.aiPage + 1) % 2; renderAiGrid(); });
     layer.querySelectorAll('[data-pg]').forEach(dot => { dot.onclick = () => { state.page = Number(dot.dataset.pg); renderVecGrid(); }; });
     layer.querySelector('#sty-rand').onclick = () => { state.seed = ((Math.random() * 0xFFFFFFFF) >>> 0) || 42; redrawVector(); };
     layer.querySelector('#sty-surp').onclick = () => {
