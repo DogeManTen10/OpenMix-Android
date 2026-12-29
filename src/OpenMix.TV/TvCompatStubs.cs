@@ -1,8 +1,32 @@
+using Android.App;
 using Android.Content;
 
 namespace OpenMix.Android;
 
-internal sealed record AutoDjNowPlaying(
+internal static class Resource
+{
+    internal static class Mipmap
+    {
+        public static int openmix_icon => global::OpenMix.TV.Resource.Mipmap.openmix_icon;
+    }
+}
+
+internal abstract class MainActivity : Activity
+{
+    public bool IsInForeground => true;
+    public void SetExternalAudioPaused(bool paused) { }
+    public void OpenExternalUrl(string url) { }
+    public (bool Ok, string Message) ShareMediaBytes(string fileName, byte[] bytes, string mime, string? caption) => (false, "Not supported on TV");
+    public (bool Ok, string Message) ApplyPhoneWallpaper(byte[] bytes, string target) => (false, "Not supported on TV");
+}
+
+internal static class AutoDjTileService
+{
+    public static void Attach(IAutoDjMediaHost? host) { }
+    public static void RequestRefresh(Context? ctx) { }
+}
+
+public sealed record AutoDjNowPlaying(
     bool Enabled,
     bool Playing,
     string Title,
@@ -10,43 +34,45 @@ internal sealed record AutoDjNowPlaying(
     string? ArtPath,
     string? ToastNote = null);
 
-internal interface IAutoDjMediaHost
+public interface IAutoDjMediaHost
 {
     AutoDjNowPlaying GetNowPlaying();
     void TogglePlayPause();
+    void SetPlaying(bool play);
     void NextMix();
     void SwapOne();
-    string SaveCurrentMix();
+    void SaveCurrentMix();
     void StopAutoDj();
 }
 
-internal static class AutoDjMediaService
+public static class AutoDjMediaService
 {
     public static void Attach(IAutoDjMediaHost? host) { }
     public static void StartOrRefresh(Context? ctx) { }
     public static void StopService(Context? ctx) { }
 }
 
-internal sealed record WidgetSnapshot(
-    bool Active,
-    bool AutoDjEnabled,
+public sealed record WidgetSlotArt(string Path, int ColorArgb);
+
+public sealed record WidgetSnapshot(
+    bool Live,
+    bool AutoDjOn,
     bool Playing,
     string Badge,
     string Title,
     string Subtitle,
-    string?[] SlotArtPaths);
+    WidgetSlotArt[] Slots);
 
-internal interface IOpenMixWidgetHost
+public interface IOpenMixWidgetHost
 {
     WidgetSnapshot GetWidgetSnapshot();
-    string? GetIdleArtworkPath(bool advance);
-    void TogglePlayPause();
-    void NextMix();
-    void SwapOne();
-    void StartAutoDjExternal();
+    void WidgetToggleAutoDj();
+    void WidgetTogglePlayPause();
+    void WidgetNextMix();
+    void WidgetDropMix();
 }
 
-internal static class OpenMixAppWidgetProvider
+public static class OpenMixAppWidgetProvider
 {
     public static void Attach(IOpenMixWidgetHost? host) { }
     public static void RefreshAll(Context? ctx, bool advanceIdleCycle = false) { }
