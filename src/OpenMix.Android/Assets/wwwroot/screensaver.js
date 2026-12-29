@@ -10,8 +10,9 @@
     { id: 'stage',    label: 'SPECTRUM STAGE' },
     { id: 'pulse',    label: 'IMMERSIVE PULSE' },
   ];
+  const isTvStage = () => location.search.includes('tvstage=1');
   const isVisualizerAllowed = () =>
-    !!(window.OMSettings && window.OMSettings()?.isDesktop) || document.body.classList.contains('fold-tall');
+    isTvStage() || !!(window.OMSettings && window.OMSettings()?.isDesktop) || document.body.classList.contains('fold-tall');
   const isEdgeAllowed = () => document.body.classList.contains('fold-tall');
   const getModes = () => isEdgeAllowed() ? ALL_MODES : ALL_MODES.filter(m => m.id !== 'artframe');
   function currentMode() {
@@ -49,13 +50,7 @@
   }
 
   function activeTheme() {
-    const cl = document.body.classList;
-    if (cl.contains('ui-m3')) return 'm3';
-    if (cl.contains('ui-hyper')) return 'hyper';
-    if (cl.contains('ui-solar')) return 'solar';
-    if (cl.contains('ui-vapor')) return 'vapor';
-    if (cl.contains('ui-neo')) return 'neo';
-    return 'classic';
+    return document.body.classList.contains('ui-m3') ? 'm3' : 'classic';
   }
 
   function ensureStyle() {
@@ -163,24 +158,6 @@
       body.ui-m3 #om-ss .ss-pill,body.ui-m3 #om-ss .ss-x{background:var(--m3-surf-c,#21222E);border-color:color-mix(in srgb,var(--m3-pri) 30%,transparent)}
       body.ui-m3 #om-ss .ss-card{border-radius:22px;background:var(--m3-surf-c,#21222E)}
       body.ui-m3 #om-ss .ss-card.on{background:var(--m3-pri-c,#4F378B);border-color:var(--m3-pri,#D0BCFF)}
-
-      body.ui-hyper #om-ss{--ss-ac:#FF2E4C}
-      body.ui-hyper #om-ss .ss-art-box{border-radius:20px;background:#FF2E4C}
-      body.ui-hyper #om-ss .ss-card{border-radius:16px;background:#151721}
-      body.ui-hyper #om-ss .ss-card.on{border-color:#FF2E4C;background:#26131c}
-
-      body.ui-solar #om-ss{--ss-ac:#FFD000}
-      body.ui-solar #om-ss .ss-art-box{border-radius:26px;background:linear-gradient(135deg,#FFF7C2,#FFD000,#FF4D00,#B429FF)}
-      body.ui-solar #om-ss .ss-card{background:#16081e}
-
-      body.ui-vapor #om-ss{--ss-ac:#00F0FF}
-      body.ui-vapor #om-ss .ss-art-box{border-radius:26px 8px 26px 8px;background:linear-gradient(135deg,#00F0FF,#FF2A85,#FFE600)}
-      body.ui-vapor #om-ss .ss-art-box img{border-radius:22px 6px 22px 6px}
-      body.ui-vapor #om-ss .ss-card{border-radius:16px 5px 16px 5px;background:#1f0938}
-
-      body.ui-neo #om-ss{--ss-ac:#00E5FF}
-      body.ui-neo #om-ss .ss-art-box{border-radius:28px 10px 28px 10px}
-      body.ui-neo #om-ss .ss-art-box img{border-radius:24px 8px 24px 8px}
     `;
     document.head.appendChild(s);
   }
@@ -603,4 +580,7 @@
       return next;
     },
   };
+  if (isTvStage()) {
+    setTimeout(() => { if (!open) launch(lastState || { pads: [], mix: {} }); }, 450);
+  }
 })();

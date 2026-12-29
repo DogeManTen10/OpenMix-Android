@@ -82,10 +82,70 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private readonly ClaimState _claim;
     private readonly WalkthroughRunner _walkthrough;
     private readonly CardRemapStore _remaps;
+    private readonly CustomPackStore _customPacks;
     private readonly BoardStatus _boardStatus;
     private readonly List<(int Slot, Card Card)> _boardOn;
     private readonly Func<AndroidDropMixBoard?> _getBoard;
     private readonly Action _triggerBoardRetry;
+    internal AndroidGamepadService? GamepadService { get; set; }
+    internal bool HasSPenDevice { get; set; }
+    internal Func<(bool Connected, bool Active, string Name)>? GetHdmiStatus { get; set; }
+    internal Func<bool?, (bool Connected, bool Active, string Name)>? ToggleHdmiStage { get; set; }
+    internal bool SPenAirActionsEnabled => HasSPenDevice && _sPenAirActions;
+    private readonly List<(long Ts, int Pct)> _boardBattHistory = new();
+    private readonly object _boardBattLock = new();
+    private double _boardLedDimmer = 1.0;
+    private bool _boardAutoWake = true;
+    private bool _sPenAirActions = true;
+    private double _sPenPreMuteVol = 1.0;
+    internal void RecordBoardBattery(int pct)
+    {
+        if (pct < 0) return;
+        lock (_boardBattLock)
+        {
+            _boardBattHistory.Add((DateTimeOffset.UtcNow.ToUnixTimeSeconds(), pct));
+            if (_boardBattHistory.Count > 40) _boardBattHistory.RemoveAt(0);
+        }
+    }
+    internal void ApplyBoardDimmer()
+    {
+        if (_getBoard() is { } b) b.LedDimmer = _boardLedDimmer;
+    }
+    internal string ExecuteSPenAction(string action)
+    {
+        switch (action)
+        {
+            case "click":
+                _table.Button(null);
+                return "S-PEN · DROPMIX BUTTON";
+            case "double":
+                if (_autoDj.Enabled) { _autoDj.NextMix(); return "S-PEN · AUTO-DJ DROP"; }
+                _director?.RandomTransition();
+                return "S-PEN · TRANSITION";
+            case "long":
+                _table.Paused = !_table.Paused;
+                ApplySettings();
+                _table.Touch();
+                return _table.Paused ? "S-PEN · PAUSED" : "S-PEN · PLAYING";
+            case "vol_up":
+                _musicVol = Math.Clamp(_musicVol + 0.1, 0, 1);
+                ApplySettings();
+                SaveSettings();
+                return $"S-PEN · VOL {Math.Round(_musicVol * 100)}%";
+            case "vol_down":
+                _musicVol = Math.Clamp(_musicVol - 0.1, 0, 1);
+                ApplySettings();
+                SaveSettings();
+                return $"S-PEN · VOL {Math.Round(_musicVol * 100)}%";
+            case "mute":
+                if (_musicVol > 0.02) { _sPenPreMuteVol = _musicVol; _musicVol = 0; }
+                else { _musicVol = _sPenPreMuteVol > 0.05 ? _sPenPreMuteVol : 0.85; }
+                ApplySettings();
+                return _musicVol <= 0.02 ? "S-PEN · MUTED" : "S-PEN · UNMUTED";
+            default:
+                return "";
+        }
+    }
 
     private readonly Dictionary<string, Dictionary<string, string>> _modePrefs = new(StringComparer.OrdinalIgnoreCase);
     private readonly long[] _padOrder = new long[5];
@@ -139,14 +199,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private bool _classicDropMixMode = false;
     private static string NormalizeUiStyle(string? raw) => (raw ?? "").Trim().ToLowerInvariant() switch
     {
-        "neo" => "neo",
-        "hyper" => "hyper",
         "m3" => "m3",
-        "solar" or "hifi" => "solar",
-        "vapor" => "vapor",
         _ => "classic"
     };
-    private string _uiStyle = "classic"; // "classic" default; also "neo", "m3", "hyper", "solar", "vapor"
+    private string _uiStyle = "classic"; // "classic" (Original) or "m3" (Material 3)
     private bool _dropBeatMode = false;
     private bool _vinylCrate3D = false;
     private string _controllerRumble = "light";
@@ -281,6 +337,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         _claim = claim;
         _walkthrough = walkthrough;
         _remaps = remaps;
+        _customPacks = new CustomPackStore(root);
         _boardStatus = boardStatus;
         _boardOn = boardOn;
         _getBoard = getBoard;
@@ -575,6 +632,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
                 if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
+                if (r.TryGetProperty("boardLedDimmer", out var bldv)) _boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0);
+                if (r.TryGetProperty("boardAutoWake", out var bawv)) _boardAutoWake = bawv.GetBoolean();
+                if (r.TryGetProperty("sPenAirActions", out var spv)) _sPenAirActions = spv.GetBoolean();
             }
         }
         catch { }
@@ -720,6 +780,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 discordRedirectUri = _discordRedirectUri,
                 discordWebhookUrl = _discordWebhookUrl,
                 liveLyrics = _liveLyrics,
+                boardLedDimmer = _boardLedDimmer,
+                boardAutoWake = _boardAutoWake,
+                sPenAirActions = _sPenAirActions,
             }));
         }
         catch { }
@@ -808,6 +871,13 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         discordConnected = _discordSdk.Connected,
         handoffPeerCount = _peers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 22),
         liveLyrics = _liveLyrics,
+        boardLedDimmer = _boardLedDimmer,
+        boardAutoWake = _boardAutoWake,
+        hasSPen = HasSPenDevice,
+        sPenAirActions = HasSPenDevice && _sPenAirActions,
+        hdmiConnected = GetHdmiStatus?.Invoke().Connected ?? false,
+        hdmiActive = GetHdmiStatus?.Invoke().Active ?? false,
+        hdmiName = GetHdmiStatus?.Invoke().Name ?? "",
         isDesktop = false,
         pcConnected = PcConnected,
         pcUrl = PcConnected ? _pcPeerUrl : null,
@@ -1158,6 +1228,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null || req.DiscordRedirectUri is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
+                if (req.BoardLedDimmer is double bld) { _boardLedDimmer = Math.Clamp(bld, 0.0, 1.0); ApplyBoardDimmer(); }
+                if (req.BoardAutoWake is bool baw) _boardAutoWake = baw;
+                if (req.SPenAirActions is bool spa && HasSPenDevice) _sPenAirActions = spa;
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -1199,6 +1272,124 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             if (res.Ok && _walkthrough.Active) _walkthrough.Skip();
             if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
             else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+
+        if (method == "GET" && r == "gamepad/state")
+        {
+            await WriteJsonAsync(ctx, GamepadService?.GetState() ?? new { connected = false, kind = "xbox", name = "", isDualSense = false, buttons = new bool[16], triggers = new float[2], axes = new float[4], touch = new { active = false, x = 0f, y = 0f, vx = 0f, pressed = false, fingers = 0 } });
+            return;
+        }
+        if (method == "POST" && r == "gamepad/rumble")
+        {
+            var req = await ReadJsonAsync<GamepadRumbleRequest>(ctx);
+            bool did = GamepadService?.Rumble(req?.Strong ?? 0.4, req?.Weak ?? 0.3, req?.DurationMs ?? 60) ?? false;
+            await WriteJsonAsync(ctx, new { ok = true, pad = did });
+            return;
+        }
+        if (method == "POST" && r == "gamepad/focus")
+        {
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "GET" && r == "hdmi/status")
+        {
+            var h = GetHdmiStatus?.Invoke() ?? (false, false, "");
+            await WriteJsonAsync(ctx, new { connected = h.Connected, active = h.Active, name = h.Name });
+            return;
+        }
+        if (method == "POST" && r == "hdmi/toggle")
+        {
+            var req = await ReadJsonAsync<PauseRequest>(ctx);
+            var h = ToggleHdmiStage?.Invoke(req?.On) ?? (false, false, "");
+            await WriteJsonAsync(ctx, new { ok = true, connected = h.Connected, active = h.Active, name = h.Name });
+            return;
+        }
+        if (method == "POST" && r == "board/wake")
+        {
+            _triggerBoardRetry();
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "board/dimmer")
+        {
+            var req = await ReadJsonAsync<LightsRequest>(ctx);
+            _boardLedDimmer = Math.Clamp(req?.Offset ?? 1.0, 0.0, 1.0);
+            ApplyBoardDimmer();
+            SaveSettings();
+            await WriteJsonAsync(ctx, new { ok = true, level = _boardLedDimmer });
+            return;
+        }
+        if (method == "GET" && r == "board/diagnostics")
+        {
+            var b = _getBoard();
+            var stacks = b?.Contents() ?? Enumerable.Range(0, 5).Select(_ => (IReadOnlyList<Cti>)Array.Empty<Cti>()).ToArray();
+            var now = DateTime.UtcNow;
+            var slotsDiag = Enumerable.Range(0, 5).Select(i =>
+            {
+                var st = stacks[i];
+                var topCti = st.Count > 0 ? st[^1] : default;
+                var card = st.Count > 0 ? _db.Resolve(topCti) : null;
+                var lastUtc = b?.SlotLastReadUtc[i] ?? DateTime.MinValue;
+                return new
+                {
+                    slot = i + 1,
+                    stackCount = st.Count,
+                    reads = b?.SlotReadCounts[i] ?? 0,
+                    topCti = st.Count > 0 ? topCti.Value : 0,
+                    topName = card?.Name ?? "",
+                    topArtist = card?.Artist ?? "",
+                    lastReadAgoSec = lastUtc == DateTime.MinValue ? -1 : Math.Round((now - lastUtc).TotalSeconds, 1),
+                };
+            }).ToArray();
+            int bat = _boardStatus.Battery;
+            double estV = bat >= 0 ? Math.Round(4.4 + (bat / 100.0) * 1.6, 2) : 0;
+            object[] hist;
+            lock (_boardBattLock) hist = _boardBattHistory.Select(x => (object)new { ts = x.Ts, pct = x.Pct }).ToArray();
+            await WriteJsonAsync(ctx, new
+            {
+                board1 = new
+                {
+                    enabled = _boardStatus.Enabled,
+                    state = _boardStatus.State,
+                    connected = b?.IsConnected ?? false,
+                    name = b?.DeviceName ?? _boardStatus.Name ?? "",
+                    firmware = _boardStatus.Firmware ?? "",
+                    address = b?.DeviceAddress ?? "",
+                    rssi = b?.LastRssi ?? 0,
+                    battery = bat,
+                    voltageEst = estV,
+                    low = _boardStatus.BatteryLow,
+                    critical = _boardStatus.BatteryCritical,
+                    slots = slotsDiag,
+                    batteryHistory = hist,
+                },
+                board2 = new { enabled = false, state = "off", connected = false, name = "", firmware = "", address = "", rssi = 0, battery = -1 },
+                ledDimmer = _boardLedDimmer,
+                autoWake = _boardAutoWake,
+                dualBoardMode = false,
+            });
+            return;
+        }
+        if (method == "GET" && r == "custompacks")
+        {
+            await WriteJsonAsync(ctx, new { packs = _customPacks.All() });
+            return;
+        }
+        if (method == "POST" && r == "custompacks/save")
+        {
+            var req = await ReadJsonAsync<CustomPackSaveRequest>(ctx);
+            var p = _customPacks.Upsert(req?.Id, req?.Name ?? "My Pack", req?.Icon ?? "om_custom", req?.Color);
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok = true, pack = p, packs = _customPacks.All() });
+            return;
+        }
+        if (method == "POST" && r == "custompacks/delete")
+        {
+            var req = await ReadJsonAsync<CustomPackDeleteRequest>(ctx);
+            bool ok = !string.IsNullOrWhiteSpace(req?.Id) && _customPacks.Delete(req.Id);
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok, packs = _customPacks.All() });
             return;
         }
 
@@ -2347,7 +2538,8 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                 CustomPower: req.CustomPower,
                 CustomGenres: string.IsNullOrWhiteSpace(req.CustomGenres) ? null : req.CustomGenres.Trim(),
                 CustomYear: string.IsNullOrWhiteSpace(req.CustomYear) ? null : req.CustomYear.Trim(),
-                CustomInstruments: req.CustomInstruments is { Length: > 0 } ? req.CustomInstruments : null);
+                CustomInstruments: req.CustomInstruments is { Length: > 0 } ? req.CustomInstruments : null,
+                CustomPack: string.IsNullOrWhiteSpace(req.CustomPack) ? null : req.CustomPack.Trim());
             _remaps.Set(remap);
             _table.Touch();
             await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
@@ -2752,6 +2944,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                     owned = true,
                     isCustom = true,
                     hasCustomAudio,
+                    customPack = r.CustomPack ?? "",
                 });
             }
             else
@@ -2781,6 +2974,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                     owned = true,
                     isCustom = true,
                     hasCustomAudio = !string.IsNullOrWhiteSpace(r.CustomAudioFile),
+                    customPack = r.CustomPack ?? "",
                 });
             }
         }
@@ -2794,13 +2988,22 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var ownedBy = _table.AllCards.Where(c => c.Icon != null && owned.Contains(c.Cid))
             .GroupBy(c => c.Icon!)
             .ToDictionary(g => g.Key, g => g.Count());
+        var allRemapItems = BuildCustomRemapCards();
+        var remapsByPack = new Dictionary<string, List<object>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in allRemapItems)
+        {
+            var pk = item.GetType().GetProperty("customPack")?.GetValue(item)?.ToString() ?? "";
+            if (string.IsNullOrWhiteSpace(pk)) pk = "om_custom";
+            if (!remapsByPack.TryGetValue(pk, out var bucket)) { bucket = new List<object>(); remapsByPack[pk] = bucket; }
+            bucket.Add(item);
+        }
         var cardsByIcon = _table.AllCards
             .Where(c => !string.IsNullOrEmpty(c.Icon))
             .GroupBy(c => c.Icon, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
                 g => g.OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                    .Select(c => new
+                    .Select(c => (object)new
                     {
                         cid = c.Cid,
                         name = c.Name,
@@ -2816,39 +3019,61 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                         year = c.Year,
                         instruments = c.Instruments,
                         owned = owned.Contains(c.Cid),
-                    }).ToArray(),
+                    }).ToList(),
                 StringComparer.OrdinalIgnoreCase);
-        var customCards = BuildCustomRemapCards();
-        var deckList = _decks.Decks.Select(d => (object)new
+        var deckList = _decks.Decks.Select(d =>
         {
-            d.Icon,
-            d.Name,
-            d.Kind,
-            d.Season,
-            d.Count,
-            active = true,
-            owned = ownedBy.GetValueOrDefault(d.Icon),
-            cards = cardsByIcon.TryGetValue(d.Icon, out var cl) ? cl : Array.Empty<object>(),
+            var list = cardsByIcon.TryGetValue(d.Icon, out var cl) ? new List<object>(cl) : new List<object>();
+            if (remapsByPack.TryGetValue(d.Icon, out var extra)) list.AddRange(extra);
+            return (object)new
+            {
+                d.Icon,
+                d.Name,
+                d.Kind,
+                d.Season,
+                Count = list.Count,
+                active = true,
+                owned = ownedBy.GetValueOrDefault(d.Icon) + (remapsByPack.TryGetValue(d.Icon, out var ex2) ? ex2.Count : 0),
+                cards = list.ToArray(),
+            };
         }).ToList();
+        var defaultCustomCards = remapsByPack.TryGetValue("om_custom", out var defBucket) ? defBucket.ToArray() : Array.Empty<object>();
         deckList.Add(new
         {
             Icon = "om_custom",
             Name = "Custom Cards",
             Kind = "Custom",
             Season = "Custom",
-            Count = customCards.Length,
+            Count = defaultCustomCards.Length,
             active = true,
-            owned = customCards.Length,
-            cards = customCards,
+            owned = defaultCustomCards.Length,
+            cards = defaultCustomCards,
         });
+        foreach (var cp in _customPacks.All())
+        {
+            var cpCards = remapsByPack.TryGetValue(cp.Id, out var cpb) ? cpb.ToArray() : Array.Empty<object>();
+            deckList.Add(new
+            {
+                Icon = cp.Icon,
+                Name = cp.Name,
+                Kind = "Custom",
+                Season = "Custom",
+                CustomPackId = cp.Id,
+                Count = cpCards.Length,
+                active = true,
+                owned = cpCards.Length,
+                cards = cpCards,
+            });
+        }
         return new
         {
             decks = deckList.ToArray(),
+            customPacks = _customPacks.All(),
             ownedCount = _table.AllCards.Count(c => owned.Contains(c.Cid)),
             totalCards = _table.AllCards.Count,
             activeCount = _decks.Decks.Count,
             cardCount = _table.AllCards.Count,
-            customCount = customCards.Length,
+            customCount = allRemapItems.Length,
             all = true,
         };
     }
@@ -3695,10 +3920,19 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         if (safe.Equals("sys_overdrive", StringComparison.OrdinalIgnoreCase)
             || safe.Equals("sys_showdown", StringComparison.OrdinalIgnoreCase)
             || safe.Equals("sys_mixgrid", StringComparison.OrdinalIgnoreCase)
-            || safe.Equals("om_custom", StringComparison.OrdinalIgnoreCase))
+            || safe.Equals("om_custom", StringComparison.OrdinalIgnoreCase)
+            || safe.StartsWith("cp_", StringComparison.OrdinalIgnoreCase))
         {
-            string svg = safe.ToLowerInvariant() switch
+            string? svg = safe.ToLowerInvariant() switch
             {
+                "cp_star" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" d="M128 16l31 68 74 8-55 50 15 74-65-37-65 37 15-74-55-50 74-8z"/></svg>""",
+                "cp_bolt" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" d="M150 14L44 142h64l-18 100 122-136h-68z"/></svg>""",
+                "cp_crown" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" d="M22 192L38 66l54 48 36-62 36 62 54-48 16 126zm12 22h188v20H34z"/></svg>""",
+                "cp_flame" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" d="M134 16c26 42 74 72 74 134 0 49-36 90-80 90s-80-36-80-86c0-36 22-66 40-88-2 22 10 38 22 44-4-34 8-68 24-94zm-6 124c-18 14-28 32-28 50 0 18 13 30 28 30s28-12 28-30c0-18-12-34-28-50z"/></svg>""",
+                "cp_vinyl" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" fill-rule="evenodd" d="M128 18a110 110 0 1 0 0 220 110 110 0 0 0 0-220zm0 74a36 36 0 1 1 0 72 36 36 0 0 1 0-72zm0 22a14 14 0 1 0 0 28 14 14 0 0 0 0-28z"/></svg>""",
+                "cp_skull" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" fill-rule="evenodd" d="M128 22c-56 0-96 40-96 92 0 34 18 62 44 76v34h104v-34c26-14 44-42 44-76 0-52-40-92-96-92zm-38 80a22 22 0 1 1 0 44 22 22 0 0 1 0-44zm76 0a22 22 0 1 1 0 44 22 22 0 0 1 0-44zm-50 86h24v22h-24z"/></svg>""",
+                "cp_diamond" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><path fill="#FFFFFF" d="M58 34h140l42 64-112 132L16 98z"/></svg>""",
+                "cp_wave" => """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256"><rect x="20" y="96" width="24" height="64" rx="12" fill="#FFFFFF"/><rect x="62" y="54" width="24" height="148" rx="12" fill="#FFFFFF"/><rect x="104" y="24" width="24" height="208" rx="12" fill="#FFFFFF"/><rect x="146" y="64" width="24" height="128" rx="12" fill="#FFFFFF"/><rect x="188" y="38" width="24" height="180" rx="12" fill="#FFFFFF"/></svg>""",
                 "om_custom" => """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
   <defs><clipPath id="om-cut"><polygon points="0,0 139,0 63,256 0,256"/></clipPath></defs>
@@ -3724,7 +3958,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
   <path fill="#FFFFFF" d="M128 158l14 38-14 38-14-38 14-38z"/>
 </svg>
 """,
-                _ => """
+                "sys_mixgrid" => """
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <rect x="24" y="24" width="58" height="58" rx="12" fill="#FFFFFF"/>
   <rect x="99" y="24" width="58" height="58" rx="12" stroke="#FFFFFF" stroke-width="12"/>
@@ -3738,14 +3972,18 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
   <path stroke="#FFFFFF" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" d="M53 53l75 75 75-75M53 203l75-75 75 75"/>
 </svg>
 """,
+                _ => null,
             };
-            var bytes = Encoding.UTF8.GetBytes(svg);
-            ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
-            ctx.Response.ContentType = "image/svg+xml";
-            ctx.Response.ContentLength64 = bytes.Length;
-            await ctx.Response.OutputStream.WriteAsync(bytes);
-            ctx.Response.Close();
-            return;
+            if (svg != null)
+            {
+                var bytes = Encoding.UTF8.GetBytes(svg);
+                ctx.Response.Headers["Cache-Control"] = "public, max-age=86400";
+                ctx.Response.ContentType = "image/svg+xml";
+                ctx.Response.ContentLength64 = bytes.Length;
+                await ctx.Response.OutputStream.WriteAsync(bytes);
+                ctx.Response.Close();
+                return;
+            }
         }
         var path = new[]
         {
@@ -3825,6 +4063,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             localAddress = localIp != null ? $"{localIp}:{Port}" : $"127.0.0.1:{Port}",
             onBoard,
             remaps = saved,
+            customPacks = _customPacks.All(),
             customAudioFiles = customAudio,
             customArtFiles = customArt,
         };
@@ -5156,7 +5395,10 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null);
+    private sealed record GamepadRumbleRequest(double Strong = 0.5, double Weak = 0.35, int DurationMs = 70);
+    private sealed record CustomPackSaveRequest(string? Id = null, string? Name = null, string? Icon = null, string? Color = null);
+    private sealed record CustomPackDeleteRequest(string? Id = null);
     private sealed record DiscordOAuthStartRequest(string? RedirectUri = null);
     private sealed record OpenUrlRequest(string? Url = null);
     private sealed record MediaImageRequest(string? FileName = null, string? DataBase64 = null, string? Caption = null);
@@ -5194,7 +5436,8 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         int? CustomPower,
         string? CustomGenres,
         string? CustomYear,
-        string[]? CustomInstruments);
+        string[]? CustomInstruments,
+        string? CustomPack = null);
     private sealed record RemapResetRequest(string? Uid);
     private sealed record UploadFileRequest(string? FileName, string? DataBase64);
     private sealed record RemapImportRequest(CardRemap[]? Remaps = null);

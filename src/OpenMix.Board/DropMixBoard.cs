@@ -58,6 +58,12 @@ public sealed class DropMixBoard : IAsyncDisposable
     /// <summary>Raised when the BLE link drops after a successful connect.</summary>
     public event Action? Disconnected;
     public string? DeviceName => _device?.Name;
+    public ulong BluetoothAddress { get; private set; }
+    public short LastRssi { get; private set; }
+    public Func<ulong, bool>? ExcludeAddress { get; set; }
+    public int[] SlotReadCounts { get; } = new int[5];
+    public DateTime[] SlotLastReadUtc { get; } = new DateTime[5];
+    public double LastPollMs { get; private set; }
 
     public string? FirmwareVersion { get; private set; }
     public bool IsConnected => _device?.ConnectionStatus == BluetoothConnectionStatus.Connected;
@@ -95,7 +101,7 @@ public sealed class DropMixBoard : IAsyncDisposable
 
     async Task<bool> ConnectToAsync(ulong address)
     {
-
+        BluetoothAddress = address;
         _device = await BluetoothLEDevice.FromBluetoothAddressAsync(address);
         if (_device == null) { Log?.Invoke("FromBluetoothAddressAsync returned null"); return false; }
         _device.ConnectionStatusChanged += (d, _) =>
@@ -190,7 +196,9 @@ public sealed class DropMixBoard : IAsyncDisposable
                           || (includeOta && name == BoardUuids.OtaName);
             if (hasService || nameOk)
             {
+                if (ExcludeAddress != null && ExcludeAddress(e.BluetoothAddress)) return;
                 if (!IgnoreRssi && e.RawSignalStrengthInDBm < RssiThreshold) { OutOfRange?.Invoke(e.RawSignalStrengthInDBm); return; }
+                LastRssi = e.RawSignalStrengthInDBm;
                 Log?.Invoke($"found '{name}' ({e.BluetoothAddress:X12}, rssi {e.RawSignalStrengthInDBm})");
                 tcs.TrySetResult(e.BluetoothAddress);
             }
@@ -371,6 +379,11 @@ public sealed class DropMixBoard : IAsyncDisposable
                     var fallback = _slotUids[slotIdx].LastOrDefault(u => BoardProtocol.CtiFromUid(u).Value == ev.Cti.Value);
                     if (fallback != 0) matchedUid = fallback;
                 }
+            }
+            if (slotIdx is >= 0 and < 5)
+            {
+                SlotReadCounts[slotIdx]++;
+                SlotLastReadUtc[slotIdx] = DateTime.UtcNow;
             }
             CardChanged?.Invoke(ev);
             CardChangedWithUid?.Invoke(ev, matchedUid);

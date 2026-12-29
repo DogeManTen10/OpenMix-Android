@@ -55,6 +55,11 @@ public event Action<int>? BatteryLevelChanged;
 public Func<bool>? SuspendPolling { get; set; }
 public Func<ushort, bool>? NeedsUidCheck { get; set; }
 public string? DeviceName { get; private set; }
+public string? DeviceAddress { get; private set; }
+public int LastRssi { get; private set; }
+public int[] SlotReadCounts { get; } = new int[5];
+public DateTime[] SlotLastReadUtc { get; } = new DateTime[5];
+public double LedDimmer { get; set; } = 1.0;
 public bool IsConnected => _gatt != null && _reqOp != null;
 public int CardCount => _tracker.Heights().total;
 
@@ -121,8 +126,23 @@ public async Task<int> ReadBatteryPercentAsync(CancellationToken ct = default)
 public Task<bool> SetLedsRawAsync(byte[] bytes20, CancellationToken ct = default) =>
     _imdLed != null ? WriteCharAsync(_imdLed, bytes20, ct) : Task.FromResult(false);
 
-public Task<bool> SetBrightnessRawAsync(byte[] bytes20, CancellationToken ct = default) =>
-    _ledBrtSeq != null ? TryWriteBrightnessAsync(_ledBrtSeq, bytes20, ct) : Task.FromResult(false);
+public Task<bool> SetBrightnessRawAsync(byte[] bytes20, CancellationToken ct = default)
+{
+    if (_ledBrtSeq == null) return Task.FromResult(false);
+    double dim = Math.Clamp(LedDimmer, 0.0, 1.0);
+    if (dim < 0.99 && bytes20.Length > 0)
+    {
+        var scaled = new byte[bytes20.Length];
+        for (int i = 0; i < bytes20.Length; i++)
+        {
+            int hi = (int)Math.Round(((bytes20[i] >> 4) & 0xF) * dim);
+            int lo = (int)Math.Round((bytes20[i] & 0xF) * dim);
+            scaled[i] = (byte)((Math.Clamp(hi, 0, 15) << 4) | Math.Clamp(lo, 0, 15));
+        }
+        bytes20 = scaled;
+    }
+    return TryWriteBrightnessAsync(_ledBrtSeq, bytes20, ct);
+}
 
 public Task<bool> SetLedStepTimeAsync(byte value = 0x14, CancellationToken ct = default) =>
     _ledTime != null ? WriteCharAsync(_ledTime, BoardProtocol.LedTime(value), ct) : Task.FromResult(false);
@@ -217,6 +237,8 @@ public void StopScan()
 private void OnDeviceFound(BluetoothDevice device, int rssi)
 {
     if (_connecting || _disposed) return;
+    LastRssi = rssi;
+    DeviceAddress = device.Address;
     Log.Info(Tag, $"Found DropMix board: {device.Name} ({device.Address}) RSSI={rssi}");
     _connecting = true;
     StopScan();
@@ -368,6 +390,8 @@ private async Task EmitCardEventsAsync(IReadOnlyList<CardEvent> events, Cancella
             }
         }
         Log.Info(Tag, $"Card {(ev.Added ? "placed" : "lifted")}: CTI={ev.Cti.Value} uid={(matchedUid is ulong u ? u.ToString("X16") : "-")} slot={slotIdx + 1} stack={ev.StackCount}");
+        int si = (int)ev.Slot;
+        if (si is >= 0 and < 5) { SlotReadCounts[si]++; SlotLastReadUtc[si] = DateTime.UtcNow; }
         CardChanged?.Invoke(ev);
         CardChangedWithUid?.Invoke(ev, matchedUid);
     }

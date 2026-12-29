@@ -223,6 +223,131 @@ public class MainActivity : Activity, ISensorEventListener
 
     private bool _pendingStartAutoDj;
     private bool _isTentMode;
+    private readonly AndroidGamepadService _gamepad = new();
+    private TvPresentationDisplay? _tvPresentation;
+    private bool _hasSPen;
+    private long _lastSPenClickMs;
+    private CancellationTokenSource? _sPenClickCts;
+
+    private bool DetectHasSPen()
+    {
+        try
+        {
+            if (PackageManager?.HasSystemFeature("com.sec.feature.spen_usp") == true) return true;
+            string mfr = (Build.Manufacturer ?? "").ToLowerInvariant();
+            string model = (Build.Model ?? "").ToLowerInvariant();
+            if (mfr.Contains("samsung") && (model.Contains("note") || model.Contains("sm-n9") || model.Contains("sm-s908") || model.Contains("sm-s918") || model.Contains("sm-s928") || model.Contains("sm-s938")))
+                return true;
+        }
+        catch { }
+        return false;
+    }
+
+    private Display? FindExternalPresentationDisplay()
+    {
+        try
+        {
+            var dm = (global::Android.Hardware.Display.DisplayManager?)GetSystemService(DisplayService);
+            var list = dm?.GetDisplays(global::Android.Hardware.Display.DisplayManager.DisplayCategoryPresentation);
+            if (list != null && list.Length > 0) return list[0];
+        }
+        catch { }
+        return null;
+    }
+
+    private (bool Connected, bool Active, string Name) GetHdmiDisplayInfo()
+    {
+        var ext = FindExternalPresentationDisplay();
+        bool active = _tvPresentation != null && _tvPresentation.IsShowing;
+        return (ext != null, active, ext?.Name ?? "");
+    }
+
+    private (bool Connected, bool Active, string Name) ToggleHdmiPresentation(bool? wantOn)
+    {
+        var ext = FindExternalPresentationDisplay();
+        bool currentlyOn = _tvPresentation != null && _tvPresentation.IsShowing;
+        bool nextOn = wantOn ?? !currentlyOn;
+        RunOnUiThread(() =>
+        {
+            try
+            {
+                if (!nextOn || ext == null)
+                {
+                    _tvPresentation?.Dismiss();
+                    _tvPresentation = null;
+                }
+                else
+                {
+                    _tvPresentation?.Dismiss();
+                    var url = $"http://127.0.0.1:{AndroidLocalServer.Port}/table.html?tvstage=1";
+                    _tvPresentation = new TvPresentationDisplay(this, ext, url);
+                    _tvPresentation.Show();
+                }
+            }
+            catch (Exception ex) { Log.Warn(Tag, $"HDMI presentation error: {ex.Message}"); }
+        });
+        return (ext != null, nextOn && ext != null, ext?.Name ?? "");
+    }
+
+    private void NotifySPenToast(string msg)
+    {
+        if (string.IsNullOrEmpty(msg)) return;
+        RunOnUiThread(() =>
+        {
+            try { _webView?.EvaluateJavascript($"window.OMToast && window.OMToast('{msg.Replace("'", "")}');", null); } catch { }
+        });
+    }
+
+    public override bool DispatchKeyEvent(KeyEvent? e)
+    {
+        if (_gamepad.HandleKeyEvent(e)) return true;
+
+        // Samsung S-Pen Air Actions (strictly exclusive to S-Pen phones — never runs on Pixel Fold!)
+        if (_hasSPen && _server != null && _server.SPenAirActionsEnabled && e != null)
+        {
+            bool fromPen = (e.Device?.Sources.HasFlag(InputSourceType.Stylus) == true)
+                || (e.Device?.Sources.HasFlag(InputSourceType.BluetoothStylus) == true)
+                || (e.Device?.Name ?? "").Contains("pen", StringComparison.OrdinalIgnoreCase);
+            bool isPenTrigger = fromPen && (e.KeyCode is Keycode.Button1 or Keycode.StylusButtonPrimary or Keycode.StylusButtonSecondary or Keycode.MediaPlayPause or Keycode.Camera or Keycode.Enter or Keycode.Space);
+            if (isPenTrigger)
+            {
+                if (e.Action == KeyEventActions.Down && e.RepeatCount == 0)
+                {
+                    long now = System.Environment.TickCount64;
+                    if (now - _lastSPenClickMs < 380)
+                    {
+                        _sPenClickCts?.Cancel();
+                        _lastSPenClickMs = 0;
+                        NotifySPenToast(_server.ExecuteSPenAction("double"));
+                    }
+                    else
+                    {
+                        _lastSPenClickMs = now;
+                        _sPenClickCts?.Cancel();
+                        var cts = new CancellationTokenSource();
+                        _sPenClickCts = cts;
+                        _ = Task.Delay(390, cts.Token).ContinueWith(t =>
+                        {
+                            if (!t.IsCanceled && _server != null)
+                                NotifySPenToast(_server.ExecuteSPenAction("click"));
+                        });
+                    }
+                }
+                return true;
+            }
+            if (fromPen && e.Action == KeyEventActions.Down && e.KeyCode == Keycode.DpadUp) { NotifySPenToast(_server.ExecuteSPenAction("vol_up")); return true; }
+            if (fromPen && e.Action == KeyEventActions.Down && e.KeyCode == Keycode.DpadDown) { NotifySPenToast(_server.ExecuteSPenAction("vol_down")); return true; }
+            if (fromPen && e.Action == KeyEventActions.Down && e.KeyCode == Keycode.DpadLeft) { NotifySPenToast(_server.ExecuteSPenAction("mute")); return true; }
+            if (fromPen && e.Action == KeyEventActions.Down && e.KeyCode == Keycode.DpadRight) { NotifySPenToast(_server.ExecuteSPenAction("double")); return true; }
+        }
+        return base.DispatchKeyEvent(e);
+    }
+
+    public override bool DispatchGenericMotionEvent(MotionEvent? ev)
+    {
+        if (_gamepad.HandleMotionEvent(ev)) return true;
+        return base.DispatchGenericMotionEvent(ev);
+    }
 
     private void HandleIncomingIntent(Intent? intent)
     {
@@ -1532,6 +1657,12 @@ public class MainActivity : Activity, ISensorEventListener
                 _board?.StartScan();
             });
 
+        _hasSPen = DetectHasSPen();
+        _server.GamepadService = _gamepad;
+        _server.HasSPenDevice = _hasSPen;
+        _server.GetHdmiStatus = GetHdmiDisplayInfo;
+        _server.ToggleHdmiStage = ToggleHdmiPresentation;
+
         AndroidBoardLights.Override = () => (_server?.DeckBuilderOpen == true || _server?.ClaimOpen == true || _server?.RemapperOpen == true)
             ? new LightCue(
                 LightScene.CardRegistration,
@@ -1557,6 +1688,7 @@ public class MainActivity : Activity, ISensorEventListener
         _board.BatteryLevelChanged += p =>
         {
             _boardStatus.Battery = p;
+            _server?.RecordBoardBattery(p);
             int slots = _board.Contents().Count(c => c.Count > 0);
             _batteryMon.Add(p, slots);
             _boardStatus.BatteryLevel = Math.Round(_batteryMon.Level, 3);
@@ -1576,6 +1708,7 @@ public class MainActivity : Activity, ISensorEventListener
             _boardStatus.Name = name;
             _boardStatus.ForcedOff = false;
             _boardStatus.State = "connected";
+            _server?.ApplyBoardDimmer();
             UpdateBoardBatteryNotification();
             _table?.Touch();
 
@@ -1890,6 +2023,7 @@ public class MainActivity : Activity, ISensorEventListener
         CancelBoardBatteryNotification();
         StopAndReleaseAudioImmediate();
         _lightsCts?.Cancel();
+        try { _tvPresentation?.Dismiss(); _tvPresentation = null; } catch { }
         _server?.Dispose();
         _board?.Dispose();
         try { _webView?.Destroy(); } catch { }

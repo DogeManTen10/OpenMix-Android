@@ -2388,31 +2388,21 @@
       body:not(.fold-tall) #dk-zoom .dz-stem { padding: 7px 8px !important; gap: 3px !important; }
     }
   </style>`);
-  // Apply cached UI Style immediately on boot (6 curated themes)
+  // Apply cached UI Style immediately on boot (Original + Material 3 only)
   const UI_THEMES = [
-    { id: 'neo',     name: 'OPENMIX NEO',     badge: 'DEFAULT',    accent: '#00E5FF', desc: 'Cyber-club concert reactor, 360° polar halo, neon vinyls & bevel monoliths.' },
+    { id: 'classic', name: 'CLASSIC DROPMIX', badge: 'DEFAULT',    accent: '#FFFFFF', desc: 'Original DropMix matte black-dot aesthetic, sharp cards & trapezoid VU bars.' },
     { id: 'm3',      name: 'MATERIAL 3',      badge: 'EXPRESSIVE', accent: '#D0BCFF', desc: 'Google Material 3 Expressive: live wallpaper colors, M3 shapes & spring physics.' },
-    { id: 'hyper',   name: 'HYPERDECK OS',    badge: 'NEW LAYOUT', accent: '#FF2E4C', desc: 'Crimson Titanium studio: bottom dock, flipped menus, staggered Freestyle & DAW cards.' },
-    { id: 'solar',   name: 'SOLAR FLARE',     badge: 'ECLIPSE',    accent: '#FFD000', desc: 'Volcanic obsidian glass, live total solar eclipse corona & blazing plasma flares.' },
-    { id: 'vapor',   name: 'VAPORWAVE 1984',  badge: 'RETRO',      accent: '#FF2A85', desc: 'Miami chrome twilight, wireframe mountains, hot-pink/cyan outrun highway grid.' },
-    { id: 'classic', name: 'CLASSIC DROPMIX', badge: 'ORIGINAL',   accent: '#FFFFFF', desc: 'Original DropMix matte black-dot aesthetic, sharp cards & trapezoid VU bars.' },
   ];
-  const EXTRA_UI_IDS = ['vapor'];
   function applyUiStyleTheme(st) {
     const raw = (st && st.uiStyle) || 'classic';
-    const valid = UI_THEMES.some(x => x.id === raw) ? raw : 'classic';
-    document.body.classList.toggle('ui-neo', valid === 'neo');
-    document.body.classList.toggle('ui-hyper', valid === 'hyper');
+    const valid = raw === 'm3' ? 'm3' : 'classic';
     document.body.classList.toggle('ui-m3', valid === 'm3');
-    document.body.classList.toggle('ui-solar', valid === 'solar');
-    document.body.classList.toggle('ui-x', EXTRA_UI_IDS.includes(valid));
-    for (const id of EXTRA_UI_IDS) document.body.classList.toggle('ui-' + id, valid === id);
+    document.body.classList.remove('ui-neo', 'ui-hyper', 'ui-solar', 'ui-vapor', 'ui-x');
     try { localStorage.setItem('om-ui-style', valid); } catch {}
   }
   function uiStyleLabel(st) {
     const raw = (st && st.uiStyle) || 'classic';
-    const hit = UI_THEMES.find(x => x.id === raw);
-    return hit ? hit.name : 'CLASSIC DROPMIX';
+    return raw === 'm3' ? 'MATERIAL 3' : 'CLASSIC DROPMIX';
   }
   try {
     const bootUi = localStorage.getItem('om-ui-style') || 'classic';
@@ -3238,10 +3228,14 @@
       `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
-      (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-boarddiag">BOARD DIAGNOSTICS<div class="rt" style="color:#00E5FF">${Math.round((st.boardLedDimmer ?? 1) * 100)}% LED ${arr}</div></div>`,
+      st.isDesktop ? `<div class="st-row link" data-a="st-dualboard">DUAL DROPMIX BOARDS<div class="rt" style="color:${st.dualBoardMode ? '#39FF9E' : '#bbb'}">${st.dualBoardMode ? (st.board2Connected ? '2 LIVE' : 'ON') : 'OFF'}</div></div>` : '',
+      !st.isDesktop ? `<div class="st-row link" data-a="st-hdmi">HDMI TV STAGE<div class="rt" style="color:${st.hdmiActive ? '#39FF9E' : (st.hdmiConnected ? '#00E5FF' : '#9a9aae')}">${st.hdmiActive ? 'LIVE ON TV' : (st.hdmiConnected ? 'READY' : 'USB-C HDMI')} ${arr}</div></div>` : '',
+      st.hasSPen ? `<div class="st-row link" data-a="st-spen">S-PEN AIR ACTIONS<div class="rt" style="color:#00E5FF">${st.sPenAirActions ? 'ON' : 'OFF'}</div></div>` : '',
+      (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">SIDECAR / PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>` : '',
+      `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
@@ -3421,7 +3415,7 @@
       // Collection, used as the deck manager: lit decks are the ones virtual hands draw from
       if (!decksCache || Date.now() - decksAt > 2500) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
       const d = decksCache;
-      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
+      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
         const s1 = LT('Season_1', 'Season 1').toUpperCase(), s2 = LT('Season_2', 'Season 2').toUpperCase();
@@ -3449,7 +3443,7 @@
               <div class="col-grp-h"><span>${esc(gr.h4)}</span></div>
               <div class="col-tiles">${gr.decks.map(x => {
                 const mk = packMaskCss(x.icon);
-                return `<div class="col-tile on" data-a="mn-deck" data-icon="${esc(x.icon)}">
+                return `<div class="col-tile on" data-a="mn-deck" data-icon="${esc(x.icon)}" data-cpid="${esc(x.customPackId || '')}">
                   <div class="card"><i style="-webkit-mask-image:${mk};mask-image:${mk}"></i></div>
                   <div class="nm">${esc(x.name).toUpperCase()}</div><div class="ct">${x.count} CARD${x.count === 1 ? '' : 'S'}</div></div>`;
               }).join('')}</div></div>`).join('')}</div></div>`).join('');
@@ -4358,6 +4352,36 @@
         window.OrigUI.render(lastState);
       }
       else if (a === 'col-search') openCollectionSearchModal();
+      else if (a === 'col-newpack') openCustomPackModal(null);
+      else if (a === 'st-boarddiag') openBoardDiagnosticsModal();
+      else if (a === 'st-dualboard') {
+        const next = !(settingsCache && settingsCache.dualBoardMode);
+        if (settingsCache) settingsCache.dualBoardMode = next;
+        haptic('heavy');
+        post('/api/settings', { dualBoardMode: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? 'DUAL BOARD MODE ON — SCANNING FOR 2ND BOARD' : 'DUAL BOARD MODE OFF');
+          window.OrigUI.render(lastState);
+        });
+      }
+      else if (a === 'st-hdmi') {
+        haptic('tap');
+        post('/api/hdmi/toggle', {}).then(r => r.json()).then(d => {
+          if (!d.connected) showToast('PLUG IN A USB-C → HDMI TV OR MONITOR FIRST');
+          else showToast(d.active ? `TV STAGE LIVE ON ${(d.name || 'HDMI TV').toUpperCase()}` : 'HDMI TV STAGE CLOSED');
+          fetch('/api/settings').then(r => r.json()).then(s => { settingsCache = s; window.OrigUI.render(lastState); }).catch(() => {});
+        }).catch(() => showToast('HDMI STAGE UNAVAILABLE'));
+      }
+      else if (a === 'st-spen') {
+        const next = !(settingsCache && settingsCache.sPenAirActions);
+        if (settingsCache) settingsCache.sPenAirActions = next;
+        haptic('tap');
+        post('/api/settings', { sPenAirActions: next }).then(r => r.json()).then(d => {
+          settingsCache = d;
+          showToast(next ? 'S-PEN ON · CLICK=DROPMIX · 2×=DROP · UP/DN=VOL' : 'S-PEN AIR ACTIONS OFF');
+          window.OrigUI.render(lastState);
+        });
+      }
       else if (a === 'pz-mode') {
         const id = e.target.closest('[data-mode]').dataset.mode;
         pauseOpen = false;
@@ -4720,7 +4744,7 @@
         }
         if ((lastState.mode || {}).id !== id) { pendingCam = 'down'; post('/api/mode', { mode: id }); } else { window.OrigUI.render(lastState); triggerCam('down'); }
       }
-      else if (a === 'mn-deck') { const icon = e.target.closest('[data-icon]').dataset.icon; openDeckModal(icon); }
+      else if (a === 'mn-deck') { const tile = e.target.closest('[data-icon]'); openDeckModal(tile.dataset.icon, tile.dataset.cpid || ''); }
       else if (a === 'mn-decks-all') post('/api/decks', { preset: 'all' }).then(async r => { decksCache = await r.json(); decksAt = Date.now(); window.OrigUI.render(lastState); });
       else if (a === 'diff') { const ds = ['Easy', 'Normal', 'Hard']; host('difficulty', { value: ds[(ds.indexOf(m.difficulty) + 1) % 3] }); }
     };
@@ -4877,12 +4901,13 @@
       }`;
     document.head.appendChild(s);
   }
-  async function openDeckModal(icon) {
+  async function openDeckModal(icon, customPackId = '') {
     ensureDeckModalStyle();
-    if (icon === 'om_custom' || !decksCache || !decksCache.decks || !decksCache.decks.some(x => x.icon === icon && Array.isArray(x.cards))) {
+    if (icon === 'om_custom' || customPackId || !decksCache || !decksCache.decks || !decksCache.decks.some(x => x.icon === icon && Array.isArray(x.cards))) {
       try { decksCache = await fetch('/api/decks').then(r => r.json()); decksAt = Date.now(); } catch { }
     }
-    const findDeck = () => (decksCache && decksCache.decks || []).find(x => x.icon === icon);
+    const findDeck = () => (decksCache && decksCache.decks || []).find(x => customPackId ? x.customPackId === customPackId : (x.icon === icon && !x.customPackId))
+      || (decksCache && decksCache.decks || []).find(x => x.icon === icon);
     const dk = findDeck();
     if (!dk) return;
     let el = document.getElementById('dk-layer');
@@ -5232,6 +5257,7 @@
           <div class="dk-back" id="dk-close"><img src="/ui/sys_back" alt="back"></div>
           <div class="dk-badge"><i style="-webkit-mask-image:${packMaskCss(cur.icon)};mask-image:${packMaskCss(cur.icon)}"></i></div>
           <div class="dk-ttl"><b>${esc(cur.name).toUpperCase()}</b><span>${esc(cur.kind || '').toUpperCase()} · ${cards.length} CARD${cards.length === 1 ? '' : 'S'} · TAP TO PLAY · HOLD TO EXPAND ART</span></div>
+          ${cur.customPackId ? `<button class="dk-btn" id="dk-editpack">✎ EDIT PACK</button>` : ''}
         </div>
         <div class="dk-grid" id="dk-grid">${cards.length ? cards.map((c, idx) => {
           const isWild = c.type === 'Wild';
@@ -5251,6 +5277,13 @@
             </div></div>`;
         }).join('') : `<div style="grid-column:1/-1;text-align:center;padding:56px 24px;color:#9a9ab0;letter-spacing:.08em"><div style="font-size:20px;font-weight:800;color:#fff;margin-bottom:10px">NO CUSTOM CARDS YET</div><div style="font-size:14px;line-height:1.5">Remap any card in Settings → Card Remapper (or sync from PC/Phone) and your custom cards with full metadata will appear right here.</div></div>`}</div>`;
       el.querySelector('#dk-close').onclick = () => { stopDeckPreview(); haptic('tap'); uiSfx('button_select'); el.remove(); };
+      const epBtn = el.querySelector('#dk-editpack');
+      if (epBtn && cur.customPackId) {
+        epBtn.onclick = () => {
+          stopDeckPreview();
+          openCustomPackModal({ id: cur.customPackId, name: cur.name, icon: cur.icon }, () => { el.remove(); });
+        };
+      }
       const grid = el.querySelector('#dk-grid');
       let lpTimer = null, didHold = false, px0 = 0, py0 = 0;
       grid.onpointerdown = ev => {
@@ -5966,6 +5999,7 @@
       customGenres: r.customGenres || '',
       customYear: r.customYear || '',
       customInstruments: Array.isArray(r.customInstruments) ? [...r.customInstruments] : [],
+      customPack: r.customPack || '',
       previewImage: eff.image || e.original?.image || '',
       previewName: eff.name || e.original?.name || 'Unknown',
       previewArtist: eff.artist || e.original?.artist || '',
@@ -6133,6 +6167,14 @@
             </div></div>`}
         <div class="rm-field"><label>GENRE(S)</label><input id="rm-in-genres" placeholder="e.g. Pop, Rock, Hip-Hop" value="${esc(rmDraft.customGenres)}"></div>
         <div class="rm-field"><label>RELEASE YEAR</label><input id="rm-in-year" type="text" maxlength="10" placeholder="e.g. 2019" value="${esc(rmDraft.customYear)}"></div>
+        <div class="rm-field" style="grid-column:1/-1"><label>COLLECTION PACK (WHERE THIS CARD APPEARS)</label><div style="display:flex;gap:8px;align-items:center">
+          <select id="rm-in-pack" style="flex:1">
+            <option value=""${!rmDraft.customPack ? ' selected' : ''}>Custom Cards (OM — Default)</option>
+            ${((rmData && rmData.customPacks) || (decksCache && decksCache.customPacks) || []).length ? `<optgroup label="MY CUSTOM PACKS">${((rmData && rmData.customPacks) || (decksCache && decksCache.customPacks) || []).map(cp => `<option value="${esc(cp.id)}"${rmDraft.customPack === cp.id ? ' selected' : ''}>★ ${esc(cp.name)}</option>`).join('')}</optgroup>` : ''}
+            ${((decksCache && decksCache.decks) || []).filter(dk => dk.kind !== 'Custom').length ? `<optgroup label="OFFICIAL DROPMIX PACKS">${[...((decksCache && decksCache.decks) || []).filter(dk => dk.kind !== 'Custom')].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))).map(dk => `<option value="${esc(dk.icon)}"${rmDraft.customPack === dk.icon ? ' selected' : ''}>${esc(dk.name)}</option>`).join('')}</optgroup>` : ''}
+          </select>
+          <button type="button" class="rm-btn" id="rm-new-pack" style="border-color:#00E5FF;color:#8CF4FF;white-space:nowrap">+ NEW PACK</button>
+        </div></div>
         <div class="rm-field" style="grid-column:1/-1"><label>INSTRUMENTS</label><div class="rm-insts" id="rm-in-insts">${[
           ['Synth', 'synth'], ['Vocal', 'vocal'], ['Guitar', 'guitar'], ['Drums', 'drums'], ['Horns', 'horns'], ['Strings', 'strings'], ['Sampler', 'sampler']
         ].map(([lbl, ic]) => {
@@ -6201,6 +6243,15 @@
     const inMode = right.querySelector('#rm-in-mode'); if (inMode) inMode.onchange = ev => { rmDraft.customMode = ev.target.value; };
     right.querySelector('#rm-in-genres').oninput = ev => { rmDraft.customGenres = ev.target.value; };
     right.querySelector('#rm-in-year').oninput = ev => { rmDraft.customYear = ev.target.value; };
+    const inPack = right.querySelector('#rm-in-pack'); if (inPack) inPack.onchange = ev => { rmDraft.customPack = ev.target.value; };
+    const newPackBtn = right.querySelector('#rm-new-pack');
+    if (newPackBtn) newPackBtn.onclick = () => {
+      openCustomPackModal(null, created => {
+        if (created && created.id) rmDraft.customPack = created.id;
+        fetchRemaps();
+        renderRemapper();
+      });
+    };
     right.querySelector('#rm-in-insts').onclick = ev => {
       const chip = ev.target.closest('[data-rminst]'); if (!chip) return;
       const val = chip.dataset.rminst;
@@ -6318,9 +6369,10 @@
         customGenres: rmDraft.customGenres || null,
         customYear: rmDraft.customYear || null,
         customInstruments: (rmDraft.customInstruments && rmDraft.customInstruments.length) ? rmDraft.customInstruments : null,
+        customPack: rmDraft.customPack || null,
       };
       post('/api/remaps/set', payload).then(r => r.json()).then(d => {
-        rmData = d; rmStatus = 'SAVED! Lift & re-place card to play.';
+        rmData = d; decksCache = null; decksAt = 0; rmStatus = 'SAVED! Lift & re-place card to play.';
         if (settingsCache) settingsCache.remapCount = (d.remaps || []).length;
         uiSfx('button_select'); renderRemapper();
       });
@@ -6407,6 +6459,7 @@
       if (item) { uiSfx('button_select'); selectRmCard(item.dataset.rmuid); }
     };
     renderRemapper();
+    if (!decksCache) fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; decksAt = Date.now(); if (rmOpen && rmDraft) renderRemapper(); }).catch(() => {});
     fetchRemaps();
     clearInterval(rmTimer);
     rmTimer = setInterval(() => { if (rmOpen) fetchRemaps(); }, 1200);
@@ -6569,12 +6622,34 @@
           <b>${esc(String(pcName || 'WINDOWS PC').toUpperCase())} REMOTE</b>
           <small id="pcr-sub">CONNECTING…</small>
         </div>
+        <button class="pcr-btn" id="pcr-sidecar" style="border-color:#FFF100;color:#FFF100">🎛 SIDECAR</button>
         <button class="pcr-btn cyan" id="pcr-sync">⇄ SYNC</button>
         <button class="pcr-btn" id="pcr-close">EXIT</button>
       </div>
-      <div class="pcr-main">
+      <div class="pcr-main" id="pcr-main-body">
         <div class="pcr-slots" id="pcr-slots-row"></div>
         <div class="pcr-panel" id="pcr-panel"></div>
+      </div>
+      <div id="pcr-sidecar-view" style="display:none;flex:1;min-height:0;flex-direction:column;gap:10px;padding:10px 14px 12px;overflow:hidden">
+        <div id="pcr-sc-faders" style="flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px"></div>
+        <div style="display:grid;grid-template-columns:1.35fr 1fr;gap:10px;height:112px;flex:none">
+          <div id="pcr-sc-xy" style="position:relative;border-radius:14px;background:radial-gradient(circle at 50% 50%,rgba(0,229,255,.16),rgba(10,12,20,.95));border:1.5px solid #00E5FF66;touch-action:none;cursor:crosshair;overflow:hidden;display:flex;align-items:center;justify-content:center">
+            <span id="pcr-sc-xylbl" style="font:900 11px/1.3 inherit;letter-spacing:.14em;color:#8cf4ff;pointer-events:none;text-align:center">XY LIVE FX PAD<br><small style="color:#8b9bb8;font-weight:700">DRAG: FILTER · CRUSH · ECHO · WAH</small></span>
+            <div id="pcr-sc-xydot" style="display:none;position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;background:#00E5FF;box-shadow:0 0 20px #00E5FF;pointer-events:none"></div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;justify-content:space-between">
+            <div style="display:flex;gap:6px;align-items:center;background:#10121e;border:1.5px solid #ffffff22;border-radius:11px;padding:6px 8px">
+              <button class="pcr-btn" id="pcr-sc-bpmm" style="padding:6px 12px">−</button>
+              <div style="flex:1;text-align:center;font:900 13px/1 inherit;letter-spacing:.1em" id="pcr-sc-bpm">120 BPM</div>
+              <button class="pcr-btn" id="pcr-sc-bpmp" style="padding:6px 12px">+</button>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center;background:#10121e;border:1.5px solid #ffffff22;border-radius:11px;padding:6px 8px">
+              <button class="pcr-btn" id="pcr-sc-keym" style="padding:6px 11px">‹</button>
+              <button class="pcr-btn" id="pcr-sc-kmode" style="flex:1;padding:6px 6px;font-size:11px">C MAJOR</button>
+              <button class="pcr-btn" id="pcr-sc-keyp" style="padding:6px 11px">›</button>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="pcr-dock">
         <button class="pcr-pill pri" id="pcr-cards">🃏 CARDS</button>
@@ -6640,7 +6715,104 @@
         </div>`;
       }).join('');
       renderPanel();
+      // Sync Hardware Sidecar Deck view when active
+      const scFaders = el.querySelector('#pcr-sc-faders');
+      if (scFaders && el.dataset.sidecar === '1' && !pcRemoteSliderBusy) {
+        const bpmEl = el.querySelector('#pcr-sc-bpm'); if (bpmEl && st) bpmEl.textContent = `${Math.round(st.bpm || 120)} BPM`;
+        const kmEl = el.querySelector('#pcr-sc-kmode'); if (kmEl && st) kmEl.textContent = `${st.key || 'C'} ${st.minor ? 'MIN' : 'MAJ'}`;
+        scFaders.innerHTML = slots.map((s, i) => {
+          const col = (s.occupied && COL[s.type]) || SLOT_COLS[i];
+          const pct = Math.round((s.vol ?? 0.683) * 100);
+          return `<div style="display:flex;flex-direction:column;align-items:center;gap:6px;background:#0f111c;border:1.5px solid ${col}66;border-radius:14px;padding:7px 5px;min-height:0">
+            <div style="width:42px;height:42px;border-radius:8px;overflow:hidden;border:2px solid ${col};background:#05060a;flex:none;cursor:pointer" data-scpick="${i}">
+              ${s.occupied ? `<img src="/api/pcremote/art/${encodeURIComponent(s.image)}" style="width:100%;height:100%;object-fit:cover;display:block">` : `<div style="width:100%;height:100%;display:grid;place-items:center;font:900 18px/1 inherit;color:${col}">+</div>`}
+            </div>
+            <div style="font:800 9px/1.1 inherit;color:#d6dcef;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${s.occupied ? esc(s.name) : SLOT_NAMES[i]}</div>
+            <div data-scfader="${i}" style="position:relative;flex:1;width:28px;min-height:60px;background:#1a1e30;border-radius:14px;border:1px solid #ffffff22;touch-action:none;cursor:ns-resize;overflow:hidden">
+              <div class="scf-fill" style="position:absolute;left:0;right:0;bottom:0;height:${pct}%;background:${col};opacity:.85;pointer-events:none"></div>
+              <div class="scf-kn" style="position:absolute;left:2px;right:2px;bottom:calc(${pct}% - 7px);height:14px;border-radius:7px;background:#fff;box-shadow:0 2px 8px #000;pointer-events:none"></div>
+            </div>
+            <div style="display:flex;gap:4px;width:100%;flex:none">
+              <button type="button" data-scmute="${i}" style="flex:1;padding:5px 0;border-radius:7px;border:1px solid ${s.muted ? '#ff3b5c' : '#ffffff2c'};background:${s.muted ? '#ff3b5c' : '#181b2a'};color:#fff;font:900 9.5px/1 inherit;cursor:pointer">${s.muted ? 'M' : 'ON'}</button>
+              <button type="button" data-scclear="${i}" style="padding:5px 6px;border-radius:7px;border:1px solid #ffffff24;background:#181b2a;color:#bbb;font:900 9.5px/1 inherit;cursor:pointer">✕</button>
+            </div>
+          </div>`;
+        }).join('');
+      }
     };
+    const scToggle = el.querySelector('#pcr-sidecar');
+    if (scToggle) {
+      scToggle.onclick = () => {
+        const on = el.dataset.sidecar !== '1';
+        el.dataset.sidecar = on ? '1' : '0';
+        const mb = el.querySelector('#pcr-main-body'), sv = el.querySelector('#pcr-sidecar-view');
+        if (mb) mb.style.display = on ? 'none' : '';
+        if (sv) sv.style.display = on ? 'flex' : 'none';
+        scToggle.style.background = on ? '#FFF100' : '';
+        scToggle.style.color = on ? '#08080c' : '#FFF100';
+        haptic('tap');
+        renderDeck();
+      };
+    }
+    const scView = el.querySelector('#pcr-sidecar-view');
+    if (scView) {
+      const sendScCmd = body => fetch('/api/pcremote/cmd', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+      scView.querySelector('#pcr-sc-bpmm').onclick = () => { haptic('tick'); sendScCmd({ action: 'tempoStep', delta: -2 }); };
+      scView.querySelector('#pcr-sc-bpmp').onclick = () => { haptic('tick'); sendScCmd({ action: 'tempoStep', delta: 2 }); };
+      scView.querySelector('#pcr-sc-keym').onclick = () => { haptic('tick'); sendScCmd({ action: 'keyStep', delta: -1 }); };
+      scView.querySelector('#pcr-sc-keyp').onclick = () => { haptic('tick'); sendScCmd({ action: 'keyStep', delta: 1 }); };
+      scView.querySelector('#pcr-sc-kmode').onclick = () => { haptic('tap'); sendScCmd({ action: 'toggleMode' }); };
+      scView.onclick = ev => {
+        const pk = ev.target.closest('[data-scpick]'); if (pk) { openCardPicker(+pk.dataset.scpick); return; }
+        const mt = ev.target.closest('[data-scmute]'); if (mt) { haptic('tap'); sendScCmd({ action: 'muteSlot', slot: +mt.dataset.scmute }); return; }
+        const cl = ev.target.closest('[data-scclear]'); if (cl) { haptic('tap'); sendScCmd({ action: 'clearSlot', slot: +cl.dataset.scclear }); return; }
+      };
+      let dragFader = null, dragSlot = -1, lastSent = 0;
+      const applyFaderY = ev => {
+        if (!dragFader) return;
+        const r = dragFader.getBoundingClientRect();
+        const v = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / Math.max(1, r.height)));
+        const pct = Math.round(v * 100);
+        const fl = dragFader.querySelector('.scf-fill'), kn = dragFader.querySelector('.scf-kn');
+        if (fl) fl.style.height = pct + '%';
+        if (kn) kn.style.bottom = `calc(${pct}% - 7px)`;
+        const now = performance.now();
+        if (now - lastSent > 45) { lastSent = now; sendScCmd({ action: 'slotVol', slot: dragSlot, value: v }); }
+      };
+      scView.onpointerdown = ev => {
+        const fd = ev.target.closest('[data-scfader]');
+        if (fd) {
+          dragFader = fd; dragSlot = +fd.dataset.scfader; pcRemoteSliderBusy = true;
+          try { fd.setPointerCapture(ev.pointerId); } catch {}
+          applyFaderY(ev);
+        }
+      };
+      scView.onpointermove = ev => { if (dragFader) applyFaderY(ev); };
+      const endFader = ev => {
+        if (!dragFader) return;
+        applyFaderY(ev);
+        const r = dragFader.getBoundingClientRect();
+        const v = Math.max(0, Math.min(1, 1 - (ev.clientY - r.top) / Math.max(1, r.height)));
+        sendScCmd({ action: 'slotVol', slot: dragSlot, value: v });
+        dragFader = null; dragSlot = -1; pcRemoteSliderBusy = false;
+      };
+      scView.onpointerup = endFader;
+      scView.onpointercancel = endFader;
+      const xy = scView.querySelector('#pcr-sc-xy'), xyd = scView.querySelector('#pcr-sc-xydot'), xyl = scView.querySelector('#pcr-sc-xylbl');
+      let xyOn = false, lastFxSent = '';
+      const applyXy = ev => {
+        const r = xy.getBoundingClientRect();
+        const nx = Math.max(0, Math.min(1, (ev.clientX - r.left) / Math.max(1, r.width)));
+        const ny = Math.max(0, Math.min(1, (ev.clientY - r.top) / Math.max(1, r.height)));
+        xyd.style.display = 'block'; xyd.style.left = (nx * 100) + '%'; xyd.style.top = (ny * 100) + '%';
+        const fx = nx < 0.5 ? (ny < 0.5 ? 'filter' : 'echo') : (ny < 0.5 ? 'crush' : 'wah');
+        if (fx !== lastFxSent) { lastFxSent = fx; xyl.innerHTML = `${fx.toUpperCase()} LIVE`; sendScCmd({ action: 'fxpad', fx }); }
+      };
+      xy.onpointerdown = ev => { xyOn = true; try { xy.setPointerCapture(ev.pointerId); } catch {} haptic('tap'); applyXy(ev); };
+      xy.onpointermove = ev => { if (xyOn) applyXy(ev); };
+      const endXy = () => { if (!xyOn) return; xyOn = false; xyd.style.display = 'none'; lastFxSent = ''; xyl.innerHTML = `XY LIVE FX PAD<br><small style="color:#8b9bb8;font-weight:700">DRAG: FILTER · CRUSH · ECHO · WAH</small>`; sendScCmd({ action: 'fxpad', fx: '' }); };
+      xy.onpointerup = endXy; xy.onpointercancel = endXy;
+    }
 
     const openCardPicker = slotIdx => {
       pcRemotePickSlot = slotIdx >= 0 && slotIdx < 5 ? slotIdx : 0;
@@ -7261,6 +7433,140 @@
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
+  }
+
+  // ---- Custom Pack Creator Modal (Saved Idea) & Board Hardware Diagnostics Modal (#20) ----
+  function openCustomPackModal(existing, onSaved) {
+    document.getElementById('om-cpack-modal')?.remove();
+    const BUILTIN_ICONS = ['om_custom', 'cp_star', 'cp_bolt', 'cp_crown', 'cp_flame', 'cp_vinyl', 'cp_skull', 'cp_diamond', 'cp_wave'];
+    const officialIcons = ((decksCache && decksCache.decks) || []).filter(d => d.kind !== 'Custom').map(d => d.icon);
+    const allIcons = [...new Set([...BUILTIN_ICONS, ...officialIcons])];
+    let name = (existing && existing.name) || '';
+    let icon = (existing && existing.icon) || 'cp_star';
+
+    const el = document.createElement('div');
+    el.id = 'om-cpack-modal';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9700;background:rgba(4,5,10,.88);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--o-avenir,sans-serif);color:#fff';
+    const draw = () => {
+      const mk = packMaskCss(icon);
+      el.innerHTML = `<div style="width:min(680px,95vw);max-height:90vh;background:#0e0f18;border:2px solid #00E5FF88;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow:hidden;box-shadow:0 24px 64px #000">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <b style="font-size:17px;letter-spacing:.14em">${existing ? 'EDIT CUSTOM PACK' : 'CREATE CUSTOM PACK'}</b>
+          <button id="cp-x" style="width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#000;font:900 18px/1 inherit;cursor:pointer">✕</button>
+        </div>
+        <div style="display:flex;gap:16px;align-items:center">
+          <div style="position:relative;width:88px;height:128px;flex:none;border-radius:6px;background:linear-gradient(135deg,#EB0C6D 0%,#FFF100 34%,#50B048 67%,#00BFF3 100%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.28)">
+            <i style="position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;background:#0a0a0e;-webkit-mask:${mk} center/contain no-repeat;mask:${mk} center/contain no-repeat"></i>
+          </div>
+          <div style="flex:1;display:flex;flex-direction:column;gap:8px">
+            <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PACK NAME</label>
+            <input id="cp-name" type="text" maxlength="36" placeholder="e.g. Favorite Bangers, Anime, Synthwave" value="${esc(name)}" style="padding:11px 14px;border-radius:10px;border:1.5px solid #ffffff30;background:#07080e;color:#fff;font:800 15px/1.2 inherit;outline:none">
+            <div style="font:600 11.5px/1.4 inherit;color:#98a0b8">Assign remapped cards to this pack in <b>Settings → Card Remapper</b>.</div>
+          </div>
+        </div>
+        <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PICK PACK ICON</label>
+        <div id="cp-icons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;overflow-y:auto;max-height:240px;padding:4px">${allIcons.map(ic => {
+          const imk = packMaskCss(ic);
+          return `<div data-cpic="${esc(ic)}" style="height:56px;border-radius:10px;border:2px solid ${ic === icon ? '#00E5FF' : '#ffffff20'};background:${ic === icon ? 'linear-gradient(135deg,#EB0C6D,#FFF100,#50B048,#00BFF3)' : '#171926'};display:grid;place-items:center;cursor:pointer">
+            <i style="width:36px;height:36px;background:${ic === icon ? '#09090d' : '#fff'};-webkit-mask:${imk} center/contain no-repeat;mask:${imk} center/contain no-repeat"></i></div>`;
+        }).join('')}</div>
+        <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">
+          ${existing ? `<button id="cp-del" style="margin-right:auto;padding:10px 16px;border-radius:999px;border:1.5px solid #ff4b6b;background:rgba(255,75,107,.15);color:#ff8097;font:800 12px/1 inherit;letter-spacing:.1em;cursor:pointer">DELETE PACK</button>` : ''}
+          <button id="cp-save" style="padding:11px 24px;border-radius:999px;border:0;background:#00E5FF;color:#06070c;font:900 13px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE PACK</button>
+        </div>
+      </div>`;
+      el.querySelector('#cp-x').onclick = () => el.remove();
+      el.querySelector('#cp-name').oninput = ev => { name = ev.target.value; };
+      el.querySelector('#cp-icons').onclick = ev => {
+        const hit = ev.target.closest('[data-cpic]'); if (!hit) return;
+        icon = hit.dataset.cpic; haptic('tick'); draw();
+      };
+      const delBtn = el.querySelector('#cp-del');
+      if (delBtn) delBtn.onclick = () => {
+        post('/api/custompacks/delete', { id: existing.id }).then(() => {
+          decksCache = null; decksAt = 0; el.remove();
+          showToast('CUSTOM PACK DELETED');
+          if (onSaved) onSaved(null);
+          window.OrigUI.render(lastState);
+        });
+      };
+      el.querySelector('#cp-save').onclick = () => {
+        const clean = name.trim() || 'My Pack';
+        post('/api/custompacks/save', { id: existing ? existing.id : null, name: clean, icon }).then(r => r.json()).then(d => {
+          decksCache = null; decksAt = 0; el.remove();
+          showToast(`SAVED PACK "${clean.toUpperCase()}"`);
+          if (onSaved) onSaved(d.pack || null);
+          window.OrigUI.render(lastState);
+        });
+      };
+    };
+    el.onclick = ev => { if (ev.target === el) el.remove(); };
+    document.body.appendChild(el);
+    draw();
+  }
+
+  function openBoardDiagnosticsModal() {
+    document.getElementById('om-bdiag-modal')?.remove();
+    const el = document.createElement('div');
+    el.id = 'om-bdiag-modal';
+    el.style.cssText = 'position:fixed;inset:0;z-index:9700;background:rgba(4,5,10,.9);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--o-avenir,sans-serif);color:#fff';
+    let timer = null;
+    const close = () => { clearInterval(timer); el.remove(); };
+    const render = d => {
+      const b1 = (d && d.board1) || {}, b2 = (d && d.board2) || {};
+      const dim = d ? (d.ledDimmer ?? 1) : 1;
+      const hist = Array.isArray(b1.batteryHistory) ? b1.batteryHistory : [];
+      const spark = hist.length >= 2
+        ? `<svg viewBox="0 0 240 44" style="width:100%;height:44px;background:#080a12;border-radius:8px;border:1px solid #ffffff16"><polyline fill="none" stroke="#39FF9E" stroke-width="2.5" points="${hist.map((p, i) => `${(i / (hist.length - 1) * 232 + 4).toFixed(1)},${(40 - (Math.max(0, Math.min(100, p.pct)) / 100) * 34).toFixed(1)}`).join(' ')}"/></svg>`
+        : `<div style="font-size:11px;color:#8892ad;padding:8px;background:#080a12;border-radius:8px">Battery telemetry graph populates as readings arrive…</div>`;
+      el.innerHTML = `<div style="width:min(760px,96vw);max-height:90vh;background:#0d0e17;border:2px solid #00E5FF66;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;box-shadow:0 24px 64px #000">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div><b style="font-size:18px;letter-spacing:.14em">DROPMIX BOARD DIAGNOSTICS</b><div style="font-size:11px;letter-spacing:.12em;color:#8cf4ff">${esc((b1.state || 'OFF').toUpperCase())}${b1.name ? ` · ${esc(b1.name)}` : ''}${b1.address ? ` · ${esc(b1.address)}` : ''}</div></div>
+          <button id="bdg-x" style="width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#000;font:900 18px/1 inherit;cursor:pointer">✕</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
+          <div style="background:#141624;border:1px solid #ffffff1c;border-radius:12px;padding:10px"><div style="font-size:10px;color:#909ab6;letter-spacing:.12em">BATTERY</div><b style="font-size:22px;color:${b1.critical ? '#ff4466' : b1.low ? '#FFF100' : '#39FF9E'}">${b1.battery >= 0 ? b1.battery + '%' : '—'}</b><div style="font-size:10.5px;color:#9aa4c2">${b1.voltageEst ? `~${b1.voltageEst}V (4×AA)` : 'Waiting…'}</div></div>
+          <div style="background:#141624;border:1px solid #ffffff1c;border-radius:12px;padding:10px"><div style="font-size:10px;color:#909ab6;letter-spacing:.12em">BLE SIGNAL</div><b style="font-size:22px;color:#00E5FF">${b1.rssi ? b1.rssi + ' dBm' : '—'}</b><div style="font-size:10.5px;color:#9aa4c2">${b1.rssi ? (b1.rssi > -65 ? 'EXCELLENT' : b1.rssi > -80 ? 'GOOD' : 'WEAK') : 'Not connected'}</div></div>
+          <div style="background:#141624;border:1px solid #ffffff1c;border-radius:12px;padding:10px"><div style="font-size:10px;color:#909ab6;letter-spacing:.12em">FIRMWARE</div><b style="font-size:18px">${esc(b1.firmware || '—')}</b><div style="font-size:10.5px;color:#9aa4c2">Board #1</div></div>
+          ${b2.enabled ? `<div style="background:#141624;border:1px solid #39FF9E44;border-radius:12px;padding:10px"><div style="font-size:10px;color:#39FF9E;letter-spacing:.12em">BOARD #2 (DUAL)</div><b style="font-size:18px">${b2.connected ? (b2.battery >= 0 ? b2.battery + '%' : 'LIVE') : esc((b2.state || 'SCAN').toUpperCase())}</b><div style="font-size:10.5px;color:#9aa4c2">${esc(b2.name || 'Scanning 2nd board…')}</div></div>` : ''}
+        </div>
+        ${spark}
+        <div>
+          <div style="font:800 11px/1 inherit;letter-spacing:.14em;color:#9aa4c2;margin-bottom:8px">5-SLOT NFC ANTENNA HEALTH MONITOR</div>
+          <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px">${(b1.slots || [1, 2, 3, 4, 5].map(s => ({ slot: s, stackCount: 0, reads: 0 }))).map(sl => `<div style="background:#141624;border:1.5px solid ${sl.stackCount ? '#39FF9E88' : '#ffffff1c'};border-radius:11px;padding:9px 7px;text-align:center">
+            <div style="font:900 11px/1 inherit;color:${sl.stackCount ? '#39FF9E' : '#8892ad'}">SLOT ${sl.slot}</div>
+            <div style="font:800 15px/1.3 inherit;margin-top:4px">${sl.stackCount} CARD${sl.stackCount === 1 ? '' : 'S'}</div>
+            <div style="font:600 10px/1.2 inherit;color:#cfd6ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(sl.topName || 'Empty')}</div>
+            <div style="font:700 9.5px/1.2 inherit;color:#7f8aa8;margin-top:4px">${sl.reads} reads${sl.topCti ? ` · CTI ${sl.topCti}` : ''}</div>
+          </div>`).join('')}</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;justify-content:space-between;padding-top:4px;border-top:1px solid #ffffff1a">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <span style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">LED BATTERY DIMMER:</span>
+            ${[[1, '100%'], [0.5, '50% ECO'], [0.25, '25% DIM'], [0, 'OFF']].map(([v, lbl]) => `<button data-dim="${v}" style="padding:7px 12px;border-radius:999px;border:1.5px solid ${Math.abs(dim - v) < 0.05 ? '#00E5FF' : '#ffffff2c'};background:${Math.abs(dim - v) < 0.05 ? '#00E5FF' : '#181a28'};color:${Math.abs(dim - v) < 0.05 ? '#06070c' : '#fff'};font:800 11px/1 inherit;cursor:pointer">${lbl}</button>`).join('')}
+          </div>
+          <button id="bdg-wake" style="padding:9px 16px;border-radius:999px;border:0;background:#39FF9E;color:#06070c;font:900 11.5px/1 inherit;letter-spacing:.1em;cursor:pointer">⚡ WAKE / RECONNECT</button>
+        </div>
+      </div>`;
+      el.querySelector('#bdg-x').onclick = close;
+      el.querySelector('#bdg-wake').onclick = () => { haptic('tap'); post('/api/board/wake', {}).then(() => showToast('SCANNING FOR DROPMIX BOARD…')); };
+      el.querySelectorAll('[data-dim]').forEach(btn => {
+        btn.onclick = () => {
+          const lv = parseFloat(btn.dataset.dim);
+          haptic('tick');
+          post('/api/board/dimmer', { offset: lv }).then(() => {
+            if (settingsCache) settingsCache.boardLedDimmer = lv;
+            showToast(`BOARD LEDS: ${Math.round(lv * 100)}%`);
+            load();
+          });
+        };
+      });
+    };
+    const load = () => fetch('/api/board/diagnostics').then(r => r.json()).then(render).catch(() => {});
+    el.onclick = ev => { if (ev.target === el) close(); };
+    document.body.appendChild(el);
+    load();
+    timer = setInterval(load, 1500);
   }
 
   // ---- Local On-Screen Game Hand Dock (Clash/Versus, Party, Puzzle, Overdrive, Showdown) ----

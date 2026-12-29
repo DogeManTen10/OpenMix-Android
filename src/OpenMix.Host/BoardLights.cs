@@ -26,6 +26,8 @@ sealed class BoardLights
     const double FramePeriod = 0.8, ColourMinGap = 0.5;
     /// <summary>Extra light offset in seconds (+ = lights earlier), tuned live via /api/board/lights.</summary>
     public static double ExtraOffset { get; set; }
+    /// <summary>Battery-saving LED brightness dimmer (0.0 = off .. 1.0 = full).</summary>
+    public static double Dimmer { get; set; } = 1.0;
     public static Action<string>? Trace { get; set; }
     const double Floor = 0.07;
     static double MeterGain => GameTables.BoardLights?.MeterGain ?? 1;
@@ -85,7 +87,13 @@ sealed class BoardLights
                 if (cue.Scene != LightScene.Normal || slots.Any(s => s.card != null))
                 {
                     int n = counter++;
-                    var frame = BoardLeds.Frame(Enumerable.Range(0, 5).Select(i => cue.Scene == LightScene.Normal ? Brightness(i, slots[i]) : SceneBrightness(cue, i, n)).ToList());
+                    float dim = (float)Math.Clamp(Dimmer, 0.0, 1.0);
+                    var perSlot = Enumerable.Range(0, 5).Select(i =>
+                    {
+                        var arr = cue.Scene == LightScene.Normal ? Brightness(i, slots[i]) : SceneBrightness(cue, i, n);
+                        return dim >= 0.99f ? arr : arr.Select(v => v * dim).ToArray();
+                    }).ToList();
+                    var frame = BoardLeds.Frame(perSlot);
                     double t0 = clock.Elapsed.TotalMilliseconds;
                     await _board.SetBrightnessRawAsync(frame);
                     Trace?.Invoke($"lights frame at {now:0.000}s, write {clock.Elapsed.TotalMilliseconds - t0:0} ms, beat {_mix?.BeatPosition:0.00}");

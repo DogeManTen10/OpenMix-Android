@@ -32,7 +32,107 @@ internal sealed record CardRemap(
     int? CustomPower = null,
     string? CustomGenres = null,
     string? CustomYear = null,
-    string[]? CustomInstruments = null);
+    string[]? CustomInstruments = null,
+    string? CustomPack = null);
+
+internal sealed record CustomPackDef(
+    string Id,
+    string Name,
+    string Icon = "om_custom",
+    string? Color = null);
+
+internal sealed class CustomPackStore
+{
+    private readonly string _file;
+    private readonly object _lock = new();
+    private readonly Dictionary<string, CustomPackDef> _byId = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    public CustomPackStore(string root)
+    {
+        _file = IOPath.Combine(root, "data", "custom_packs.json");
+        Load();
+    }
+
+    private void Load()
+    {
+        try
+        {
+            if (!File.Exists(_file)) return;
+            var list = JsonSerializer.Deserialize<CustomPackDef[]>(File.ReadAllText(_file), JsonOpts) ?? Array.Empty<CustomPackDef>();
+            lock (_lock)
+            {
+                _byId.Clear();
+                foreach (var p in list)
+                    if (!string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.Name))
+                        _byId[p.Id.Trim()] = p with { Id = p.Id.Trim(), Name = p.Name.Trim(), Icon = string.IsNullOrWhiteSpace(p.Icon) ? "om_custom" : p.Icon.Trim() };
+            }
+        }
+        catch { }
+    }
+
+    private void SaveUnlocked()
+    {
+        try
+        {
+            Directory.CreateDirectory(IOPath.GetDirectoryName(_file)!);
+            File.WriteAllText(_file, JsonSerializer.Serialize(_byId.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToArray(), JsonOpts));
+        }
+        catch { }
+    }
+
+    public CustomPackDef[] All() { lock (_lock) return _byId.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToArray(); }
+    public CustomPackDef? Get(string id) { lock (_lock) return _byId.TryGetValue(id, out var p) ? p : null; }
+
+    public CustomPackDef Upsert(string? id, string name, string? icon, string? color = null)
+    {
+        var cleanName = (name ?? "").Trim();
+        if (cleanName.Length == 0) cleanName = "My Pack";
+        if (cleanName.Length > 36) cleanName = cleanName[..36];
+        var cleanIcon = string.IsNullOrWhiteSpace(icon) ? "om_custom" : icon.Trim();
+        string cleanId = string.IsNullOrWhiteSpace(id)
+            ? "cp_" + string.Concat(cleanName.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '_')).Trim('_')
+            : id.Trim();
+        if (string.IsNullOrWhiteSpace(cleanId) || cleanId == "cp_") cleanId = "cp_" + Guid.NewGuid().ToString("N")[..6];
+        if (!cleanId.StartsWith("cp_", StringComparison.OrdinalIgnoreCase)) cleanId = "cp_" + cleanId;
+        var def = new CustomPackDef(cleanId, cleanName, cleanIcon, string.IsNullOrWhiteSpace(color) ? null : color.Trim());
+        lock (_lock)
+        {
+            _byId[cleanId] = def;
+            SaveUnlocked();
+        }
+        return def;
+    }
+
+    public int MergeMany(IEnumerable<CustomPackDef>? packs)
+    {
+        if (packs == null) return 0;
+        int n = 0;
+        lock (_lock)
+        {
+            foreach (var p in packs)
+            {
+                if (string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Name)) continue;
+                var cid = p.Id.Trim();
+                _byId[cid] = p with { Id = cid, Name = p.Name.Trim(), Icon = string.IsNullOrWhiteSpace(p.Icon) ? "om_custom" : p.Icon.Trim() };
+                n++;
+            }
+            if (n > 0) SaveUnlocked();
+        }
+        return n;
+    }
+
+    public bool Delete(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id)) return false;
+        lock (_lock)
+        {
+            if (!_byId.Remove(id.Trim())) return false;
+            SaveUnlocked();
+            return true;
+        }
+    }
+}
 
 /// <summary>
 /// Persists per-physical-card (64-bit NFC UID) remaps in data/card_remaps.json so duplicate physical cards
