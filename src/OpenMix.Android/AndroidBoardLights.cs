@@ -20,6 +20,7 @@ private readonly AndroidDropMixBoard _board;
 private readonly Table _table;
 private readonly MixEngine? _mix;
 private readonly string _meterDir;
+private readonly int _slotOffset;
 private readonly Dictionary<string, float[]?> _meters = new(StringComparer.OrdinalIgnoreCase);
 private const double FramePeriod = 0.8, ColourMinGap = 0.05, Floor = 0.07;
 
@@ -43,12 +44,13 @@ private static (byte, byte)[] Startup => new[] { Lead, Loop, Loop, Beat, Beat, L
 
 private Func<int, bool> _hasCards = _ => true;
 
-public AndroidBoardLights(AndroidDropMixBoard board, Table table, MixEngine? mix, string meterDir)
+public AndroidBoardLights(AndroidDropMixBoard board, Table table, MixEngine? mix, string meterDir, int slotOffset = 0)
 {
     _board = board;
     _table = table;
     _mix = mix;
     _meterDir = meterDir;
+    _slotOffset = slotOffset;
 }
 
 public async Task RunAsync(CancellationToken ct)
@@ -73,14 +75,14 @@ public async Task RunAsync(CancellationToken ct)
         bool lastHadAny = true;
         bool lastTransitioning = false;
         int lastOccupiedMask = -1;
-        var liveLevels = new float[5];
+        var liveLevels = new float[MixEngine.MaxSlots];
 
         while (!ct.IsCancellationRequested)
         {
-            var slots = Enumerable.Range(0, 5).Select(i => _table.Sounding(i)).ToArray();
+            var slots = Enumerable.Range(0, 5).Select(i => _table.Sounding(_slotOffset + i)).ToArray();
             var stacks = _board.Contents();
             _hasCards = i => i >= 0 && i < stacks.Length && stacks[i].Count > 0;
-            var owners = _table.LightSlots();
+            var owners = _table.LightSlots(_slotOffset);
             var latest = Override?.Invoke() ?? _table.Lights();
 
             bool sceneChanged = cue == null || latest.Scene != cue.Scene || latest.Side != cue.Side || latest.Serial != cue.Serial;
@@ -114,7 +116,7 @@ public async Task RunAsync(CancellationToken ct)
                     _mix?.GetSlotLevels(liveLevels);
                     int n = counter++;
                     var frame = BoardLeds.Frame(Enumerable.Range(0, 5)
-                        .Select(i => cue.Scene == LightScene.Normal ? Brightness(i, slots[i], liveLevels[i]) : SceneBrightness(cue, i, n))
+                        .Select(i => cue.Scene == LightScene.Normal ? Brightness(_slotOffset + i, slots[i], liveLevels[_slotOffset + i]) : SceneBrightness(cue, i, n))
                         .ToList());
                     if (await _board.SetBrightnessRawAsync(frame, ct))
                     {
@@ -272,7 +274,7 @@ private float[] Brightness(int slot, (Card? card, string?[] parts, bool silenced
     if (_mix == null) return BoardLeds.Full;
     if (_mix.IsTransitioning) return BoardLeds.Vee;
     if (!_mix.SlotSounding(slot)) return BoardLeds.Full;
-    var meter = Meter(s.card, slot);
+    var meter = Meter(s.card, slot % 5);
     if (meter == null || meter.Length == 0)
     {
         float lvl = Math.Clamp((float)Floor + (1f - (float)Floor) * Math.Clamp(liveLevel * 1.4f, 0f, 1f), 0.15f, 1f);

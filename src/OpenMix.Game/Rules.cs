@@ -8,6 +8,7 @@ public enum Side { None = 0, Blue = 1, Red = 2 }
 public static class Rules
 {
     public const int Slots = 5;
+    public const int MaxSlots = 10;
 
     /// <summary>The card types each game slot (0..4, left to right) accepts, in the dual-colour layout the original uses
     /// for Wilds. Program logic: the original's game-config class fills these per-slot arrays in its static constructor
@@ -22,13 +23,13 @@ public static class Rules
     };
 
     public static bool IsTypeValidInSlot(CardType t, int slot) =>
-        t is CardType.Wild or CardType.Fx || (slot >= 0 && slot < Slots && SlotAccepts[slot].Contains(t));
+        t is CardType.Wild or CardType.Fx || (slot >= 0 && slot < MaxSlots && SlotAccepts[slot % Slots].Contains(t));
 
     /// <summary>The colours (card types) a card counts as in a slot: its own type; a Wild counts
     /// as every type the slot accepts; FX counts as none.</summary>
     public static IEnumerable<CardType> CountsAs(Card c, int slot) => c.Type switch
     {
-        CardType.Wild => SlotAccepts[slot],
+        CardType.Wild => SlotAccepts[((slot % Slots) + Slots) % Slots],
         CardType.Fx => Array.Empty<CardType>(),
         _ => new[] { c.Type },
     };
@@ -50,7 +51,8 @@ public static class Rules
     public static string?[] AudioParts(Card c, int slot)
     {
         if (c.Type != CardType.Wild) return new[] { AudioPart(c, slot) };
-        return SlotAccepts[Math.Clamp(slot, 0, Slots - 1)].Select(t => t switch
+        int idx = ((slot % Slots) + Slots) % Slots;
+        return SlotAccepts[idx].Select(t => t switch
             { CardType.Beat => "beat", CardType.Bass => "bass", CardType.Lead => "lead", CardType.Loop => "loop", _ => (string?)null }).ToArray();
     }
 
@@ -78,7 +80,7 @@ public static class Rules
         };
     }
 
-    public static CardType WildPart(int slot) => SlotAccepts[Math.Clamp(slot, 0, Slots - 1)][0];
+    public static CardType WildPart(int slot) => SlotAccepts[((slot % Slots) + Slots) % Slots][0];
 }
 
 // ------------------------------------------------------------------------------------------

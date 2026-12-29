@@ -22,6 +22,7 @@ sealed class BoardLights
     readonly Table _table;
     readonly MixEngine? _mix;
     readonly string _meterDir;
+    readonly int _slotOffset;
     readonly Dictionary<string, float[]?> _meters = new(StringComparer.OrdinalIgnoreCase);
     const double FramePeriod = 0.8, ColourMinGap = 0.5;
     /// <summary>Extra light offset in seconds (+ = lights earlier), tuned live via /api/board/lights.</summary>
@@ -47,8 +48,8 @@ sealed class BoardLights
     /// <summary>Startup / GameStarting: Blue side lead, loop, loop, beat, beat; Red side loop, loop, beat, beat, bass.</summary>
     static (byte, byte)[] Startup => new[] { Lead, Loop, Loop, Beat, Beat, Loop, Loop, Beat, Beat, Bass };
 
-    public BoardLights(DropMixBoard board, Table table, MixEngine? mix, string meterDir)
-    { _board = board; _table = table; _mix = mix; _meterDir = meterDir; }
+    public BoardLights(DropMixBoard board, Table table, MixEngine? mix, string meterDir, int slotOffset = 0)
+    { _board = board; _table = table; _mix = mix; _meterDir = meterDir; _slotOffset = slotOffset; }
 
     public async Task RunAsync(CancellationToken ct)
     {
@@ -65,9 +66,9 @@ sealed class BoardLights
         var lastColourAt = DateTime.UtcNow; var clock = System.Diagnostics.Stopwatch.StartNew(); double nextFrame = 0;
         while (!ct.IsCancellationRequested)
         {
-            var slots = Enumerable.Range(0, 5).Select(i => _table.Sounding(i)).ToArray();
+            var slots = Enumerable.Range(0, 5).Select(i => _table.Sounding(_slotOffset + i)).ToArray();
             var stacks = _board.Contents(); HasCards = i => i >= 0 && i < stacks.Length && stacks[i].Count > 0;
-            var owners = _table.LightSlots();
+            var owners = _table.LightSlots(_slotOffset);
             var latest = Override?.Invoke() ?? _table.Lights();
             if (cue == null || latest.Scene != cue.Scene || latest.Side != cue.Side || latest.Serial != cue.Serial) counter = 0;   // a mode change resets the frame counter
             cue = latest;
@@ -90,7 +91,7 @@ sealed class BoardLights
                     float dim = (float)Math.Clamp(Dimmer, 0.0, 1.0);
                     var perSlot = Enumerable.Range(0, 5).Select(i =>
                     {
-                        var arr = cue.Scene == LightScene.Normal ? Brightness(i, slots[i]) : SceneBrightness(cue, i, n);
+                        var arr = cue.Scene == LightScene.Normal ? Brightness(_slotOffset + i, slots[i]) : SceneBrightness(cue, i, n);
                         return dim >= 0.99f ? arr : arr.Select(v => v * dim).ToArray();
                     }).ToList();
                     var frame = BoardLeds.Frame(perSlot);
@@ -228,7 +229,7 @@ sealed class BoardLights
         if (_mix == null) return BoardLeds.Full;
         if (_mix.IsTransitioning) return BoardLeds.Vee;
         if (!_mix.SlotSounding(slot)) return BoardLeds.Full;
-        var meter = Meter(s.card, slot);
+        var meter = Meter(s.card, slot % 5);
         if (meter == null || meter.Length == 0) return BoardLeds.Full;
 
         // the original works from the timeline position (ahead of what's heard by the output latency),

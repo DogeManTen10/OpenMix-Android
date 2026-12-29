@@ -21,7 +21,7 @@ public sealed class MixDirector
     readonly string _audioDir;
     readonly Random _rng = new();
     readonly object _lock = new();
-    readonly Card?[] _slots = new Card?[5];
+    readonly Card?[] _slots = new Card?[MixEngine.MaxSlots];
 
     readonly GameAudioSettings _a;                         // imported GameAudio settings
     double _tempo; int? _key; bool? _minor;                // master (starts at GameAudio.startingTempo)
@@ -62,14 +62,14 @@ public sealed class MixDirector
             if (card == null)
             {
                 _slots[pad] = null; _mix.ClearCard(pad); _slotBeat[pad] = false;
-                if (pad is >= 0 and < 5) { _partVolumes[pad, 0] = 0.683; _partVolumes[pad, 1] = 0.683; _mix.ClearSlotPartGains(pad); }
+                if (pad is >= 0 and < MixEngine.MaxSlots) { _partVolumes[pad, 0] = 0.683; _partVolumes[pad, 1] = 0.683; _mix.ClearSlotPartGains(pad); }
                 EndSlotFx(pad, null); _mix.SetSlotSilenced(pad, false);
                 if (_slots.All(c => c == null)) { _mix.ClearAll(); _fx.Clear(); _clapOn = false; _lastWild = null; L("mix: board empty"); }
                 else UpdateClap();
                 return;
             }
             if (ReferenceEquals(_slots[pad], card)) { _mix.SetSlotSilenced(pad, silenced); return; }
-            if (pad is >= 0 and < 5) { _partVolumes[pad, 0] = 0.683; _partVolumes[pad, 1] = 0.683; _mix.ClearSlotPartGains(pad); }
+            if (pad is >= 0 and < MixEngine.MaxSlots) { _partVolumes[pad, 0] = 0.683; _partVolumes[pad, 1] = 0.683; _mix.ClearSlotPartGains(pad); }
             EndSlotFx(pad, card?.Cid);                                     // CardPlayer.SetEffects(0) + controllers bound to it
             string? part = parts.FirstOrDefault(p => p != null && p != "beat") ?? parts.FirstOrDefault();
             bool hadOthers = _slots.Where((c, i) => i != pad && c != null).Any();
@@ -569,7 +569,7 @@ public sealed class MixDirector
     }
 
     // ---- clap to the beat (Â§3.5): Clash/Party, when the last Beat part leaves; stops when a Beat part starts ----
-    readonly bool[] _slotBeat = new bool[5];
+    readonly bool[] _slotBeat = new bool[MixEngine.MaxSlots];
     bool _clapOn, _hadBeat;
     const int ClapVoice = 5;                                   // a sixth, non-slot voice on the card bus, beat-locked
     void UpdateClap()
@@ -800,7 +800,7 @@ public sealed class MixDirector
         lock (_lock)
         {
             long bar = (long)Math.Floor(_mix.BeatPosition / 4);
-            foreach (int t in targets.Where(t => t is >= 0 and < 5).Distinct())
+            foreach (int t in targets.Where(t => t is >= 0 and < MixEngine.MaxSlots).Distinct())
             {
                 var c = new FxCtl { Id = _mix.AddSlotEffect(t, pr.fx), Target = t, FxSlot = fxSlot, Owner = ownerCid, Persist = pr.persist, LastBar = bar };
                 if (int.TryParse(pr.persist, out int n)) c.BarsLeft = n + 1;
@@ -860,11 +860,15 @@ public sealed class MixDirector
 
     /// <summary>Per-card volume, level 0..1 (SliderToDb: 0â€“0.05 â†’ âˆ’96..âˆ’24 dB, 0.05â€“1 â†’ âˆ’24..+12 dB).</summary>
     /// <summary>Per-slot volume slider levels (0..1); 0.683 = 0 dB, the line's resting place.</summary>
-    readonly double[] _volumes = Enumerable.Repeat(0.683, 5).ToArray();
-    readonly double[,] _partVolumes = { { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 } };
+    readonly double[] _volumes = Enumerable.Repeat(0.683, MixEngine.MaxSlots).ToArray();
+    readonly double[,] _partVolumes =
+    {
+        { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 },
+        { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 }, { 0.683, 0.683 },
+    };
 
     public double Volume(int slot) { lock (_lock) return slot >= 0 && slot < _volumes.Length ? _volumes[slot] : 0.683; }
-    public double PartVolume(int slot, int part) { lock (_lock) return slot >= 0 && slot < 5 && part >= 0 && part < 2 ? _partVolumes[slot, part] : 0.683; }
+    public double PartVolume(int slot, int part) { lock (_lock) return slot >= 0 && slot < MixEngine.MaxSlots && part >= 0 && part < 2 ? _partVolumes[slot, part] : 0.683; }
     public (double Tempo, int? Key, bool? Minor) Master { get { lock (_lock) return (_tempo, _key, _minor); } }
 
     static double SliderToDb(double level) =>
@@ -881,7 +885,7 @@ public sealed class MixDirector
     /// <summary>Independent per-instrument volume (part 0 or 1) for a Wild card in a two-colour slot.</summary>
     public void SetSlotPartVolume(int slot, int part, double level)
     {
-        if (slot < 0 || slot >= 5 || part < 0 || part >= 2) return;
+        if (slot < 0 || slot >= MixEngine.MaxSlots || part < 0 || part >= 2) return;
         level = Math.Clamp(level, 0, 1);
         _partVolumes[slot, part] = level;
         // Keep base slot gain at unity (0 dB) so the two stem sliders control each instrument independently
@@ -920,7 +924,7 @@ public sealed class MixDirector
         minor = _minor,
         studioOpen = StudioOpen,
         volumes = _volumes.Select(v => Math.Round(v, 3)).ToArray(),
-        partVolumes = Enumerable.Range(0, 5).Select(i => new[] { Math.Round(_partVolumes[i, 0], 3), Math.Round(_partVolumes[i, 1], 3) }).ToArray(),
+        partVolumes = Enumerable.Range(0, MixEngine.MaxSlots).Select(i => new[] { Math.Round(_partVolumes[i, 0], 3), Math.Round(_partVolumes[i, 1], 3) }).ToArray(),
         minTempo = MinTempo, maxTempo = MaxTempo,
         transitioning = _mix.IsTransitioning,
         bar = _mix.IsEmpty ? -1 : (int)(_mix.BeatPosition / 4) % LoopBars,

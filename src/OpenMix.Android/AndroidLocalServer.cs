@@ -159,7 +159,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     }
 
     private readonly Dictionary<string, Dictionary<string, string>> _modePrefs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly long[] _padOrder = new long[5];
+    private readonly long[] _padOrder = new long[MixEngine.MaxSlots];
     private long _padSeq;
     private Card? _lastPlayedCard;
     private readonly AutoDjEngine _autoDj;
@@ -360,7 +360,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
 
         _table.PadChanged += (pad, c) =>
         {
-            if (c != null && pad is >= 0 and < 5)
+            if (c != null && pad is >= 0 and < MixEngine.MaxSlots)
             {
                 _padOrder[pad] = Interlocked.Increment(ref _padSeq);
                 _lastPlayedCard = c;
@@ -895,6 +895,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         boardLedDimmer = _boardLedDimmer,
         dualBoardMode = _dualBoardMode,
         board2Connected = GetBoard2?.Invoke()?.IsConnected == true,
+        board2Battery = GetBoard2Status?.Invoke()?.Battery ?? -1,
         boardAutoWake = _boardAutoWake,
         autoSyncProfile = _autoSyncProfile,
         lastProfileSyncUtc = _lastProfileSyncUtc,
@@ -1968,7 +1969,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             if (req == null) { await WriteJsonAsync(ctx, new { error = "Invalid swap request." }, 400); return; }
             var res = _table.SwapSlots(req.From, req.To);
             if (!res.Ok) { await WriteJsonAsync(ctx, new { error = res.Error }, 400); return; }
-            if (_director != null && req.From is >= 0 and < 5 && req.To is >= 0 and < 5 && req.From != req.To)
+            if (_director != null && req.From is >= 0 and < MixEngine.MaxSlots && req.To is >= 0 and < MixEngine.MaxSlots && req.From != req.To)
             {
                 double vFrom = _director.Volume(req.From);
                 double vTo = _director.Volume(req.To);

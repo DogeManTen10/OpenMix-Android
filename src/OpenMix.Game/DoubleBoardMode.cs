@@ -24,7 +24,7 @@ public sealed class DoubleBoardMode : GameMode
     string? Check(Card c, int pad)
     {
         if (!Rules.IsTypeValidInSlot(c.Type, pad)) return $"{c.Type} cards don't go in slot {pad + 1}.";
-        for (int i = 0; i < Rules.Slots; i++)
+        for (int i = 0; i < Rules.MaxSlots; i++)
             if (T.TopValid(i)?.Card.Cid == c.Cid) return "That card is already in the mix.";
         return null;
     }
@@ -50,7 +50,7 @@ public sealed class DoubleBoardMode : GameMode
 
     public override ActionResult Undo(Player p)
     {
-        for (int i = 0; i < Rules.Slots; i++)
+        for (int i = 0; i < Rules.MaxSlots; i++)
         {
             var top = T.TopOf(i);
             if (top is { Source: CardSource.Player } && top.PlayedBy == p.Name)
@@ -65,7 +65,7 @@ public sealed class DoubleBoardMode : GameMode
 
     public override ActionResult Button(Player? p)
     {
-        if (Enumerable.Range(0, Rules.Slots).All(i => T.TopValid(i) == null)) return ActionResult.Fail("Put a card in the mix first.");
+        if (Enumerable.Range(0, Rules.MaxSlots).All(i => T.TopValid(i) == null)) return ActionResult.Fail("Put a card in the mix first.");
         _buttonPresses++;
         T.EmitMusic("freestyle_button");
         return ActionResult.Success;
@@ -75,10 +75,11 @@ public sealed class DoubleBoardMode : GameMode
     {
         id = Id,
         title = Title,
-        subtitle = "Drop cards on either physical DropMix board",
+        subtitle = "10-slot dual physical DropMix boards",
         phase = "play",
-        slots = SlotViews(),
-        legal = LegalMap(viewer, (c, i) => Check(c, i) == null),
+        slotCount = Rules.MaxSlots,
+        slots = SlotViews(Rules.MaxSlots),
+        legal = LegalMap(viewer, (c, i) => Check(c, i) == null, Rules.MaxSlots),
         canPlay = true,
         allowDraw = true,
         allowClear = true,

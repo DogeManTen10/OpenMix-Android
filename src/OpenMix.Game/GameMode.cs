@@ -83,13 +83,13 @@ public abstract class GameMode
     }
 
     /// <summary>Which card types each slot accepts right now (drives the board's glow colours).</summary>
-    public virtual IReadOnlyList<CardType> Accepts(int pad) => Rules.SlotAccepts[pad];
+    public virtual IReadOnlyList<CardType> Accepts(int pad) => Rules.SlotAccepts[((pad % Rules.Slots) + Rules.Slots) % Rules.Slots];
 
     /// <summary>Mode block for a viewer (null = the big screen). Serialized as-is to clients.</summary>
     public abstract object View(Player? viewer);
 
     // ---- shared helpers ----
-    protected object[] SlotViews() => Enumerable.Range(0, Rules.Slots).Select(i =>
+    protected object[] SlotViews(int count = Rules.Slots) => Enumerable.Range(0, count).Select(i =>
     {
         var top = T.TopOf(i);
         return (object)new
@@ -102,12 +102,12 @@ public abstract class GameMode
     }).ToArray();
 
     /// <summary>For each card in a hand, the slots it may legally go to right now.</summary>
-    protected Dictionary<string, int[]> LegalMap(Player? p, Func<Card, int, bool> legal)
+    protected Dictionary<string, int[]> LegalMap(Player? p, Func<Card, int, bool> legal, int count = Rules.Slots)
     {
         var d = new Dictionary<string, int[]>();
         if (p == null) return d;
         foreach (var c in p.Hand)
-            d[c.Cid] = Enumerable.Range(0, Rules.Slots).Where(i => legal(c, i)).ToArray();
+            d[c.Cid] = Enumerable.Range(0, count).Where(i => legal(c, i)).ToArray();
         return d;
     }
 }

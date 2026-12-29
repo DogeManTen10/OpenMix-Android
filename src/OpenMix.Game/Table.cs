@@ -58,6 +58,8 @@ public sealed record ActionResult(bool Ok, string? Error = null)
 public sealed class Table
 {
     public const int PadCount = Rules.Slots;
+    public const int MaxPadCount = Rules.MaxSlots;
+    public int ActivePadCount => Mode?.Id == "doubleboard" ? MaxPadCount : PadCount;
     /// <summary>The music clock (master beat, BPM), set by the host when audio runs; modes use it to time
     /// beat-locked things like the wheel. Null without audio.</summary>
     public Func<(double Beat, double Bpm)>? BeatClock { get; set; }
@@ -68,14 +70,14 @@ public sealed class Table
     public bool RemoveCardsPrompt { get; set; }
 
     internal readonly object Lock = new();
-    internal readonly List<PadCard>[] Pads = Enumerable.Range(0, PadCount).Select(_ => new List<PadCard>()).ToArray();
+    internal readonly List<PadCard>[] Pads = Enumerable.Range(0, MaxPadCount).Select(_ => new List<PadCard>()).ToArray();
     internal readonly List<Card> Deck = new();
     internal readonly List<Card> DiscardPile = new();
     internal readonly Dictionary<string, Player> PlayersByName = new(StringComparer.OrdinalIgnoreCase);
     internal readonly Random Rng;
     readonly List<Card> _allCards;
-    readonly Card?[] _lastTops = new Card?[PadCount];
-    readonly bool[] _lastSilenced = new bool[PadCount];
+    readonly Card?[] _lastTops = new Card?[MaxPadCount];
+    readonly bool[] _lastSilenced = new bool[MaxPadCount];
 
     public TimeSpan OrphanGrace { get; set; } = TimeSpan.FromSeconds(15);
     /// <summary>The table screen's Pause popup: mode timers are held while set.</summary>
@@ -487,7 +489,7 @@ public sealed class Table
 
     public ActionResult Play(string token, string cid, int pad) => Act(token, p =>
     {
-        if (pad < 0 || pad >= PadCount) return ActionResult.Fail("No such slot.");
+        if (pad < 0 || pad >= ActivePadCount) return ActionResult.Fail("No such slot.");
         var card = p.Hand.FirstOrDefault(c => string.Equals(c.Cid, cid, StringComparison.OrdinalIgnoreCase));
         if (card == null) return ActionResult.Fail("That card isn't in your hand.");
         return Mode.Play(p, card, pad);
@@ -522,7 +524,8 @@ public sealed class Table
     /// <summary>Physical board: a card was placed on / lifted off a slot.</summary>
     public void BoardCard(int pad, Card card, bool added)
     {
-        if (pad < 0 || pad >= PadCount) return;
+        if (pad < 0 || pad >= MaxPadCount) return;
+        if (added && pad >= ActivePadCount) return;
         // the app ignores the board's card reports outside play (setup screens); lifts always apply
         // a card the database doesn't know (placeholder Cid "unknown_<cti>") only matters to modes that report it
         if (added && card.Cid.StartsWith("unknown_") && !Mode.AcceptsUnknownCards) return;
@@ -555,7 +558,7 @@ public sealed class Table
         {
             music = _music.ToArray(); _music.Clear();
             if (changed) Version++;
-            for (int i = 0; i < PadCount; i++)
+            for (int i = 0; i < MaxPadCount; i++)
             {
                 var now = SoundingTop(i);
                 bool sil = TopValid(i)?.Silenced ?? false;
@@ -603,7 +606,8 @@ public sealed class Table
     /// </summary>
     public ActionResult SwapSlots(int fromPad, int toPad)
     {
-        if (fromPad < 0 || fromPad >= PadCount || toPad < 0 || toPad >= PadCount)
+        int count = ActivePadCount;
+        if (fromPad < 0 || fromPad >= count || toPad < 0 || toPad >= count)
             return ActionResult.Fail("Invalid slot.");
         if (fromPad == toPad)
             return ActionResult.Success;
@@ -650,12 +654,13 @@ public sealed class Table
     }
     public (bool InGame, double Progress) Crowd() { lock (Lock) return Mode.Crowd; }
     /// <summary>Per slot for the board lights: sounding card, its owner (Clash side), silenced.</summary>
-    public (Card? Card, Side Owner, bool Silenced)[] LightSlots()
+    public (Card? Card, Side Owner, bool Silenced)[] LightSlots(int offset = 0)
     {
         lock (Lock)
             return Enumerable.Range(0, PadCount).Select(i =>
             {
-                var pc = TopValid(i); var c = SoundingTop(i);
+                int idx = Math.Clamp(offset + i, 0, MaxPadCount - 1);
+                var pc = TopValid(idx); var c = SoundingTop(idx);
                 return (c, pc?.Owner ?? Side.None, pc?.Silenced ?? false);
             }).ToArray();
     }
@@ -706,7 +711,7 @@ public sealed class Table
         Deck.ToList(), DiscardPile.ToList());
     internal void RestoreState(TableSnap s)
     {
-        for (int i = 0; i < PadCount; i++) { Pads[i].Clear(); Pads[i].AddRange(s.Pads[i]); }
+        for (int i = 0; i < MaxPadCount && i < s.Pads.Length; i++) { Pads[i].Clear(); Pads[i].AddRange(s.Pads[i]); }
         foreach (var p in PlayersByName.Values)
         { p.Hand.Clear(); if (s.Hands.TryGetValue(p.Name, out var h)) p.Hand.AddRange(h); }
         Deck.Clear(); Deck.AddRange(s.Deck); DiscardPile.Clear(); DiscardPile.AddRange(s.Discard);
@@ -730,7 +735,7 @@ public sealed class Table
             var me = ByTokenUnlocked(token);
             return new Snapshot(
                 Version,
-                Enumerable.Range(0, PadCount).Select(i => new PadView(i, TopOf(i), Pads[i].Count)).ToArray(),
+                Enumerable.Range(0, ActivePadCount).Select(i => new PadView(i, TopOf(i), Pads[i].Count)).ToArray(),
                 PlayersByName.Values.OrderBy(p => p.Name).Select(p => new PlayerView(p.Name, p.Status, p.Hand.Count, p.Team)).ToArray(),
                 Deck.Count,
                 me?.Hand.ToArray(),

@@ -1898,7 +1898,7 @@ public class MainActivity : Activity, ISensorEventListener
             var lct = _lights2Cts.Token;
             if (_table != null)
             {
-                var lights2 = new AndroidBoardLights(b2, _table, _mix, IOPath.Combine(_root, "assets_raw", "meters"));
+                var lights2 = new AndroidBoardLights(b2, _table, _mix, IOPath.Combine(_root, "assets_raw", "meters"), slotOffset: 5);
                 _ = Task.Run(() => lights2.RunAsync(lct), lct);
                 _ = Task.Run(async () =>
                 {
@@ -1923,7 +1923,7 @@ public class MainActivity : Activity, ISensorEventListener
             if (_db == null || _table == null) return;
             var card = _remaps != null ? _remaps.Resolve(e.Cti, uid, _db) : _db.Resolve(e.Cti);
             if (card == null) return;
-            int slot = (int)e.Slot;
+            int slot = _table.Mode.Id == "doubleboard" ? (int)e.Slot + 5 : (int)e.Slot;
             if (e.Added) TriggerHaptic("tap");
             if (!e.Added || (_server?.DeckBuilderOpen != true && _server?.ClaimOpen != true && _server?.RemapperOpen != true))
                 _table.BoardCard(slot, card, e.Added);

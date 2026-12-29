@@ -299,7 +299,8 @@ void EnsureBoard2Loop()
             {
                 var card = remaps.Resolve(e.Cti, uid, db);
                 if (card == null) return;
-                if (!deckBuilderOpen && !claimOpen && !remapperOpen) table.BoardCard((int)e.Slot, card, e.Added); else table.Touch();
+                int targetSlot = table.Mode.Id == "doubleboard" ? (int)e.Slot + 5 : (int)e.Slot;
+                if (!deckBuilderOpen && !claimOpen && !remapperOpen) table.BoardCard(targetSlot, card, e.Added); else table.Touch();
             };
             b2.ButtonPressed += b => { if (b == BoardButton.Eq) table.Button(null); };
             b2.BatteryLevelChanged += p => { board2Status.Battery = p; table.Touch(); };
@@ -316,7 +317,7 @@ void EnsureBoard2Loop()
             try { await b2.ReadBatteryPercentAsync(); } catch { }
             var lights2 = Task.Run(async () =>
             {
-                try { await new BoardLights(b2, table, mix, Path.Combine(root, "assets_raw", "meters")).RunAsync(link2.Token); } catch { }
+                try { await new BoardLights(b2, table, mix, Path.Combine(root, "assets_raw", "meters"), slotOffset: 5).RunAsync(link2.Token); } catch { }
             });
             await b2.RunPollLoopAsync(TimeSpan.FromMilliseconds(320), link2.Token);
             liveBoard2 = null;
@@ -661,7 +662,7 @@ app.MapPost("/api/slots/swap", (SlotSwapRequest req) =>
 {
     var r = table.SwapSlots(req.From, req.To);
     if (!r.Ok) return Results.BadRequest(new { error = r.Error });
-    if (director != null && req.From is >= 0 and < 5 && req.To is >= 0 and < 5 && req.From != req.To)
+    if (director != null && req.From is >= 0 and < MixEngine.MaxSlots && req.To is >= 0 and < MixEngine.MaxSlots && req.From != req.To)
     {
         double vFrom = director.Volume(req.From);
         double vTo = director.Volume(req.To);
@@ -1444,8 +1445,8 @@ app.MapPost("/api/leave", (TokenRequest req) =>
 
 // ---------- saved mixes (snapshots; docs/AUDIT.md item 17) ----------
 var mixes = new MixStore(Path.Combine(root, "data"));
-var padOrder = new long[5]; long padSeq = 0;                 // play order per slot, so playback re-adds cards in order
-table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < 5) { padOrder[pad] = Interlocked.Increment(ref padSeq); lastPlayedCard = c; } };
+var padOrder = new long[MixEngine.MaxSlots]; long padSeq = 0;                 // play order per slot, so playback re-adds cards in order
+table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < MixEngine.MaxSlots) { padOrder[pad] = Interlocked.Increment(ref padSeq); lastPlayedCard = c; } };
 
 object MixSummary(string id, Snapshot m, bool isDefault) => new
 {

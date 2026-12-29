@@ -148,10 +148,11 @@
 
   // ---- the slot strip ----
   function slotsHtml(state, opts = {}) {
-    return state.pads.map(p => {
-      const c = p.top, k = p.pad, [g1, g2] = GLOW[k];
-      if (opts.label && opts.label(k)) return `<div class="o-slot player" style="--g1:${g1};--g2:${g2}"><img class="frame" src="/ui/shell_slot_0${4 - k}" alt="" style="filter:none;opacity:0"><div class="lbl" style="border:6px solid #fff;border-radius:12px;box-shadow:0 0 22px #fff8, inset 0 0 22px #fff4">${opts.label(k)}</div></div>`;
-      if (!c) return `<div class="o-slot" style="--g1:${g1};--g2:${g2}"><img class="frame" src="/ui/shell_slot_0${4 - k}" alt="">${opts.join && opts.join(k) ? `<div class="lbl">JOIN</div>` : ''}</div>`;
+    const list = opts.pads || state.pads;
+    return list.map(p => {
+      const c = p.top, k = p.pad, ci = k % 5, [g1, g2] = GLOW[ci];
+      if (opts.label && opts.label(k)) return `<div class="o-slot player" data-pad="${k}" style="--g1:${g1};--g2:${g2}"><img class="frame" src="/ui/shell_slot_0${4 - ci}" alt="" style="filter:none;opacity:0"><div class="lbl" style="border:6px solid #fff;border-radius:12px;box-shadow:0 0 22px #fff8, inset 0 0 22px #fff4">${opts.label(k)}</div></div>`;
+      if (!c) return `<div class="o-slot" data-pad="${k}" style="--g1:${g1};--g2:${g2}"><img class="frame" src="/ui/shell_slot_0${4 - ci}" alt="">${opts.join && opts.join(k) ? `<div class="lbl">JOIN</div>` : ''}</div>`;
       const n = Math.max(0, Math.min(3, c.power || 0));
       // tint/VU colour: the card's colour; a Wild takes its slot's colour (white washed the art out under the
       // studio volume tint)
@@ -498,11 +499,12 @@
     const slotAcceptsCard = (card, padIdx) => {
       if (!card) return true;
       const t = String(card.type || '').toLowerCase();
+      const s = ((padIdx % 5) + 5) % 5;
       if (t === 'wild' || t === 'fx') return true;
-      if (t === 'lead') return padIdx === 0;
-      if (t === 'loop') return padIdx === 0 || padIdx === 1 || padIdx === 2;
-      if (t === 'beat') return padIdx === 2 || padIdx === 3 || padIdx === 4;
-      if (t === 'bass') return padIdx === 4;
+      if (t === 'lead') return s === 0;
+      if (t === 'loop') return s === 0 || s === 1 || s === 2;
+      if (t === 'beat') return s === 2 || s === 3 || s === 4;
+      if (t === 'bass') return s === 4;
       return true;
     };
     const canSwapSlots = (fromIdx, toIdx) => {
@@ -513,11 +515,40 @@
     };
     const pVols = mix.partVolumes || [];
     const slots = layer('f-slots');
+    const isTenSlots = state.pads.length > 5;
+    if (isTenSlots && !document.getElementById('db10-style')) {
+      const ds = document.createElement('style'); ds.id = 'db10-style';
+      ds.textContent = `.db10-wrap{position:absolute;left:0;right:0;top:134px;bottom:164px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 54px;box-sizing:border-box}
+        .db10-sec{display:flex;flex-direction:column;gap:8px;background:rgba(12,14,24,.62);border:1.5px solid rgba(255,255,255,.12);border-radius:20px;padding:10px 22px 14px;box-sizing:border-box}
+        .db10-sec.b2{border-color:rgba(0,229,255,.32);background:rgba(8,16,28,.66)}
+        .db10-hdr{display:flex;align-items:center;justify-content:space-between;font:900 18px/1 var(--o-avenir,sans-serif);letter-spacing:.18em;color:#cfd8ef;padding:0 6px}
+        .db10-hdr .st{font-size:14px;letter-spacing:.12em;padding:4px 12px;border-radius:99px;background:#ffffff14;color:#9eaac6}
+        .db10-hdr .st.ok{background:#39FF9E26;color:#8FFFC8;border:1px solid #39FF9E66}
+        .db10-row.o-slots{position:relative !important;top:auto !important;left:auto !important;right:auto !important;width:100% !important;transform:none !important;display:grid !important;grid-template-columns:repeat(5,1fr);gap:24px;justify-items:center;align-items:center}
+        .db10-row.o-slots .o-slot{width:290px !important;height:290px !important;margin:0 !important}`;
+      document.head.appendChild(ds);
+    }
     if (!volDrag && !window.__slotDragging) {
-      setHtml(slots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+      if (isTenSlots) {
+        const b1Meta = b1Live ? `CONNECTED${state.board?.battery >= 0 ? ' · ' + state.board.battery + '%' : ''}` : (state.board?.state || 'SCANNING').toUpperCase();
+        const b2Meta = b2Live ? `CONNECTED${settingsCache?.board2Battery >= 0 ? ' · ' + settingsCache.board2Battery + '%' : ''}` : 'SCANNING FOR BOARD 2';
+        setHtml(slots, `<div class="db10-wrap">
+          <div class="db10-sec b1">
+            <div class="db10-hdr"><span>BOARD 1 · SLOTS 1–5</span><span class="st${b1Live ? ' ok' : ''}">${esc(b1Meta)}</span></div>
+            <div class="o-slots db10-row">${slotsHtml(state, { pads: state.pads.slice(0, 5) })}</div>
+          </div>
+          <div class="db10-sec b2">
+            <div class="db10-hdr"><span>BOARD 2 · SLOTS 6–10</span><span class="st${b2Live ? ' ok' : ''}" data-a="db-pair" style="cursor:pointer">${esc(b2Meta)}</span></div>
+            <div class="o-slots db10-row">${slotsHtml(state, { pads: state.pads.slice(5, 10) })}</div>
+          </div>
+        </div>`);
+      } else {
+        setHtml(slots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+      }
       const slotEls = Array.from(slots.querySelectorAll('.o-slot'));
-      slotEls.forEach((el, k) => {
-        const c = state.pads[k].top;
+      slotEls.forEach((el, idxPos) => {
+        const k = el.dataset.pad != null ? +el.dataset.pad : idxPos;
+        const c = state.pads[k]?.top;
         const isMuted = c && (vols[k] ?? 0.683) < 0.04;
         el.classList.toggle('dragv', open && !!c);
         el.classList.toggle('sl-muted', !!isMuted);
@@ -613,7 +644,7 @@
           return;
         }
         el.onclick = null;
-        const dual = c.type === 'Wild' ? WILD_DUAL[k] : null;
+        const dual = c.type === 'Wild' ? WILD_DUAL[k % 5] : null;
         if (dual) {
           const pv = pVols[k] || [0.683, 0.683];
           const l0 = pv[0] ?? 0.683, l1 = pv[1] ?? 0.683;

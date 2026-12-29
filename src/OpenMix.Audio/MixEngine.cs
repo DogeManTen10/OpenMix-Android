@@ -46,6 +46,7 @@ public sealed record MixTransition(
 /// </summary>
 public sealed class MixEngine
 {
+    public const int MaxSlots = 10;
     public int SampleRate { get; }
     /// <summary>Optional real-time session recorder receiving final master stereo samples.</summary>
     public LiveRecorder? Recorder { get; set; }
@@ -92,7 +93,7 @@ public sealed class MixEngine
         MasterBars = a.LoopLengthInBars; MasterBeats = MasterBars * 4.0;
         _startBpm = _renderedBpm = _tBpm = _playBpm = a.StartingTempo;
         SampleRate = sampleRate; _bus = new MixBus(sampleRate);
-        _chains = Enumerable.Range(0, 5).Select(_ => new SlotChain(sampleRate)).ToArray();
+        _chains = Enumerable.Range(0, MaxSlots).Select(_ => new SlotChain(sampleRate)).ToArray();
         _ = Task.Run(Worker);
     }
 
@@ -106,15 +107,16 @@ public sealed class MixEngine
     public bool IsEmpty { get { lock (_lock) return _voices.Count == 0; } }
     /// <summary>True once a part in this slot has reached its start and is audible (for the board lights).</summary>
     public bool SlotSounding(int slot) { lock (_lock) return !_muteUntilSwap && _voices.Values.Any(v => v.Slot == slot && v.Loop != null && _beat >= v.StartBeat); }
-    readonly float[] _uiEnv = new float[5];
-    readonly double[] _blkSum = new double[5];
+    readonly float[] _uiEnv = new float[MaxSlots];
+    readonly double[] _blkSum = new double[MaxSlots];
 
     public void GetSlotLevels(float[] dest)
     {
-        if (dest == null || dest.Length < 5) return;
+        if (dest == null || dest.Length == 0) return;
+        int n = Math.Min(dest.Length, MaxSlots);
         lock (_lock)
         {
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < n; i++)
                 dest[i] = SlotSounding(i) ? _uiEnv[i] : 0f;
         }
     }
@@ -226,15 +228,15 @@ public sealed class MixEngine
     }
 
     // per-slot loudness meter for the board lights (sum of squares since the last Take)
-    readonly double[] _lvlSum = new double[5]; readonly double[] _lvlPeak = new double[5]; long _lvlFrames;
+    readonly double[] _lvlSum = new double[MaxSlots]; readonly double[] _lvlPeak = new double[MaxSlots]; long _lvlFrames;
 
     /// <summary>RMS and peak of each slot's output (after slot gain) since the last call, then reset.</summary>
     public (float[] rms, float[] peak) TakeSlotLevels()
     {
         lock (_lock)
         {
-            var rms = new float[5]; var peak = new float[5];
-            for (int i = 0; i < 5; i++)
+            var rms = new float[MaxSlots]; var peak = new float[MaxSlots];
+            for (int i = 0; i < MaxSlots; i++)
             {
                 rms[i] = _lvlFrames > 0 ? (float)Math.Sqrt(_lvlSum[i] / (2.0 * _lvlFrames)) : 0;
                 peak[i] = (float)_lvlPeak[i]; _lvlSum[i] = 0; _lvlPeak[i] = 0;
@@ -248,8 +250,8 @@ public sealed class MixEngine
     public void SetSlotPartGainDb(int slot, int part, double db) { lock (_lock) _partGain[slot * 4 + part] = (float)Math.Pow(10, db / 20); }
     public void ClearSlotPartGains(int slot) { lock (_lock) { for (int i = 0; i < 4; i++) _partGain.Remove(slot * 4 + i); } }
     /// <summary>SlotVolumeControl marks a slot "manual" once the player sets it: auto-ducking leaves it alone.</summary>
-    public void SetSlotManual(int slot, bool manual) { lock (_lock) if ((uint)slot < 5) _slotManual[slot] = manual; }
-    readonly bool[] _slotManual = new bool[5];
+    public void SetSlotManual(int slot, bool manual) { lock (_lock) if ((uint)slot < MaxSlots) _slotManual[slot] = manual; }
+    readonly bool[] _slotManual = new bool[MaxSlots];
 
     // ---- lead auto-duck (Â§3.3): crossing master bar loopLengthInBarsâˆ’2, a slot-1 Lead that has played
     // â‰¥ loopLengthInBarsâˆ’4 bars toggles 0 â†” -9 dB with a 2 s ramp (the dB and ramp are the original's code constants) ----
@@ -279,7 +281,7 @@ public sealed class MixEngine
     /// <summary>Wheel/FX "silenced" slot: the imported silence effect until the card is removed.</summary>
     public void SetSlotSilenced(int slot, bool on)
     {   // ClashConfig.silenceMusicEffect (imported) on the slot's DSP until the card is removed
-        if ((uint)slot >= 5) return;
+        if ((uint)slot >= MaxSlots) return;
         lock (_lock)
         {
             if (on && _silId[slot] == 0 && GameTables.SilenceMusicEffect is string sil && SlotFxPresets.All.TryGetValue(sil, out var pr))
@@ -290,8 +292,8 @@ public sealed class MixEngine
 
     // ---- per-slot music effects (SlotFx.cs) ----
     SlotChain[] _chains = null!;
-    readonly int[] _silId = new int[5];
-    readonly double[] _fsL = new double[5], _fsR = new double[5];
+    readonly int[] _silId = new int[MaxSlots];
+    readonly double[] _fsL = new double[MaxSlots], _fsR = new double[MaxSlots];
     int _fxSeq;
     /// <summary>Activate an effect on a slot; returns its id. Delay time is fixed from the tempo now (60/bpm Ã— beatDelay).</summary>
     public int AddSlotEffect(int slot, SlotFxParams fx) { lock (_lock) return AddSlotEffectUnlocked(slot, fx); }
@@ -299,10 +301,10 @@ public sealed class MixEngine
     /// <summary>CardPlayer.SetEffects(0): a new card on the slot drops every effect on it (FxSilenced is re-set by the caller).</summary>
     public void ClearSlotEffects(int slot)
     {
-        if ((uint)slot >= 5) return;
+        if ((uint)slot >= MaxSlots) return;
         lock (_lock) { _chains[slot].Active.Clear(); _chains[slot].Recompute(); _silId[slot] = 0; }
     }
-    public bool SlotHasEffects(int slot) { lock (_lock) return (uint)slot < 5 && _chains[slot].Any; }
+    public bool SlotHasEffects(int slot) { lock (_lock) return (uint)slot < MaxSlots && _chains[slot].Any; }
     int AddSlotEffectUnlocked(int slot, SlotFxParams fx)
     {
         int id = ++_fxSeq;
@@ -907,12 +909,12 @@ public sealed class MixEngine
                             float sl, sr;
                             if (exact) { int k = (int)Math.Round(p) % frames; sl = loop[k * 2] * g; sr = loop[k * 2 + 1] * g; }
                             else { sl = (float)Hermite(loop, frames, p, 0) * g; sr = (float)Hermite(loop, frames, p, 1) * g; }
-                            if ((uint)v.Slot < 5) { _fsL[v.Slot] += sl; _fsR[v.Slot] += sr; }
+                            if ((uint)v.Slot < MaxSlots) { _fsL[v.Slot] += sl; _fsR[v.Slot] += sr; }
                             else { l += sl; r += sr; }
                         }
                     }
                     // each slot through its DSP (Hmx.SoundClashSlot), then the slot meter, then the buses
-                    for (int s = 0; s < 5; s++)
+                    for (int s = 0; s < MaxSlots; s++)
                     {
                         float sl = (float)_fsL[s], sr = (float)_fsR[s]; _fsL[s] = _fsR[s] = 0;
                         if (_chains[s].Any) _chains[s].Process(ref sl, ref sr, b);
@@ -920,7 +922,7 @@ public sealed class MixEngine
                         _lvlSum[s] += sq;
                         _blkSum[s] += sq;
                         double pk = Math.Max(Math.Abs(sl), Math.Abs(sr)); if (pk > _lvlPeak[s]) _lvlPeak[s] = pk;
-                        if (s == 0) { l0 += sl; r0 += sr; } else { l += sl; r += sr; }
+                        if (s == 0 || s == 5) { l0 += sl; r0 += sr; } else { l += sl; r += sr; }
                     }
                     for (int s = _shots.Count - 1; s >= 0; s--)
                     {
@@ -967,7 +969,7 @@ public sealed class MixEngine
             if (framesRead > 0)
             {
                 double denom = 2.0 * framesRead;
-                for (int s = 0; s < 5; s++)
+                for (int s = 0; s < MaxSlots; s++)
                 {
                     float rms = (float)Math.Sqrt(_blkSum[s] / denom);
                     float lvl = Math.Clamp(rms * 3.2f, 0f, 1f);
