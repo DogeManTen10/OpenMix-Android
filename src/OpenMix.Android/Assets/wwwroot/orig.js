@@ -6314,7 +6314,7 @@
       customWildBass: r.customWildBass || '',
       customTransitionFile: r.customTransitionFile || '',
       customType: r.customType || '',
-      pickedType: '',
+      pickedType: (r.customType || r.targetCid || r.customName || r.customAudioFile || r.customWildLead) ? (r.customType || eff.type || 'Loop') : '',
       customBpm: r.customBpm ?? '',
       customKey: r.customKey || '',
       customMode: r.customMode || '',
@@ -6341,13 +6341,21 @@
   function renderRemapperLeft() {
     const left = document.getElementById('rm-left'); if (!left) return;
     const d = rmData || { board: 'searching', onBoard: [], remaps: [] };
+    const packLabelOf = id => {
+      if (!id) return '';
+      const cp = ((d.customPacks || []).find(x => x.id === id)) || ((decksCache && decksCache.customPacks) || []).find(x => x.id === id);
+      if (cp) return cp.name;
+      const dk = ((decksCache && decksCache.decks) || []).find(x => x.icon === id);
+      return dk ? dk.name : id;
+    };
     const row = (e, slotLbl) => {
       const eff = e.effective || e.original || {}, orig = e.original || {};
       const remapped = !!e.remap || !!e.isRemapped;
+      const pkName = e.remap && e.remap.customPack ? packLabelOf(e.remap.customPack) : '';
       return `<div class="rm-item${rmSelUid === e.uid ? ' on' : ''}" data-rmuid="${esc(e.uid)}">
         <img src="/art/${encodeURIComponent(eff.image || orig.image || '')}" alt="">
         <div class="tx">
-          <div class="nm">${esc(eff.name || orig.name || 'Unknown')}${remapped ? '<span class="rm-tag">SWAPPED</span>' : ''}</div>
+          <div class="nm">${esc(eff.name || orig.name || 'Unknown')}${remapped ? '<span class="rm-tag">SWAPPED</span>' : ''}${pkName ? `<span class="rm-tag" style="background:#0099bb">${esc(pkName).toUpperCase()}</span>` : ''}</div>
           <div class="ar">${esc(eff.artist || orig.artist || '')}${remapped && orig.name && orig.name !== eff.name ? ` · OG: ${esc(orig.name)}` : ''}</div>
           <div class="uid">${slotLbl ? slotLbl + ' · ' : ''}UID ${esc(e.uid.slice(-8))}</div>
         </div>
@@ -6670,6 +6678,8 @@
       rd.readAsDataURL(f);
     };
     right.querySelector('#rm-save').onclick = () => {
+      const packSel = right.querySelector('#rm-in-pack');
+      if (packSel) rmDraft.customPack = packSel.value;
       const payload = {
         uid: rmDraft.uid,
         originalCid: rmDraft.originalCid,
@@ -6694,11 +6704,16 @@
         customInstruments: (rmDraft.customInstruments && rmDraft.customInstruments.length) ? rmDraft.customInstruments : null,
         customPack: rmDraft.customPack || null,
       };
-      post('/api/remaps/set', payload).then(r => r.json()).then(d => {
-        rmData = d; decksCache = null; decksAt = 0; rmStatus = 'SAVED! Lift & re-place card to play.';
+      post('/api/remaps/set', payload).then(async r => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) { rmStatus = d.error || 'Save failed'; renderRemapper(); return; }
+        rmData = d; decksCache = null; decksAt = 0; rmStatus = 'SAVED! Syncing across devices…';
         if (settingsCache) settingsCache.remapCount = (d.remaps || []).length;
-        uiSfx('button_select'); renderRemapper();
-      });
+        uiSfx('button_select');
+        const pkObj = (d.customPacks || []).find(x => x.id === rmDraft.customPack);
+        showToast(pkObj ? `SAVED TO ${pkObj.name.toUpperCase()} ✓` : 'CARD REMAP SAVED ✓');
+        renderRemapper();
+      }).catch(() => { rmStatus = 'Save failed — check connection'; renderRemapper(); });
     };
     right.querySelectorAll('#rm-reset-one').forEach(btn => {
       btn.onclick = () => {

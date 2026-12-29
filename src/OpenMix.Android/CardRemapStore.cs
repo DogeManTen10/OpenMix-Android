@@ -33,13 +33,15 @@ internal sealed record CardRemap(
     string? CustomGenres = null,
     string? CustomYear = null,
     string[]? CustomInstruments = null,
-    string? CustomPack = null);
+    string? CustomPack = null,
+    long UpdatedUtc = 0);
 
 internal sealed record CustomPackDef(
     string Id,
     string Name,
     string Icon = "om_custom",
-    string? Color = null);
+    string? Color = null,
+    long UpdatedUtc = 0);
 
 internal sealed class CustomPackStore
 {
@@ -95,7 +97,7 @@ internal sealed class CustomPackStore
             : id.Trim();
         if (string.IsNullOrWhiteSpace(cleanId) || cleanId == "cp_") cleanId = "cp_" + Guid.NewGuid().ToString("N")[..6];
         if (!cleanId.StartsWith("cp_", StringComparison.OrdinalIgnoreCase)) cleanId = "cp_" + cleanId;
-        var def = new CustomPackDef(cleanId, cleanName, cleanIcon, string.IsNullOrWhiteSpace(color) ? null : color.Trim());
+        var def = new CustomPackDef(cleanId, cleanName, cleanIcon, string.IsNullOrWhiteSpace(color) ? null : color.Trim(), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         lock (_lock)
         {
             _byId[cleanId] = def;
@@ -115,7 +117,11 @@ internal sealed class CustomPackStore
                 if (string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Name)) continue;
                 var cid = p.Id.Trim();
                 var norm = p with { Id = cid, Name = p.Name.Trim(), Icon = string.IsNullOrWhiteSpace(p.Icon) ? "om_custom" : p.Icon.Trim() };
-                if (_byId.TryGetValue(cid, out var cur) && cur == norm) continue;
+                if (_byId.TryGetValue(cid, out var cur))
+                {
+                    if (cur.UpdatedUtc > norm.UpdatedUtc) continue;
+                    if (cur.Name == norm.Name && cur.Icon == norm.Icon && cur.Color == norm.Color) continue;
+                }
                 _byId[cid] = norm;
                 n++;
             }
@@ -213,7 +219,8 @@ internal sealed class CardRemapStore
     {
         if (!ulong.TryParse(remap.Uid, NumberStyles.HexNumber, null, out var u)) return;
         ushort cti = remap.OriginalCti != 0 ? remap.OriginalCti : BoardProtocol.CtiFromUid(u).Value;
-        var norm = remap with { Uid = u.ToString("X16"), OriginalCti = cti };
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var norm = remap with { Uid = u.ToString("X16"), OriginalCti = cti, UpdatedUtc = Math.Max(remap.UpdatedUtc, nowMs) };
         lock (_lock)
         {
             _byUid[u] = norm;
@@ -233,6 +240,23 @@ internal sealed class CardRemapStore
                 if (!ulong.TryParse(remap.Uid, NumberStyles.HexNumber, null, out var u)) continue;
                 ushort cti = remap.OriginalCti != 0 ? remap.OriginalCti : BoardProtocol.CtiFromUid(u).Value;
                 var norm = remap with { Uid = u.ToString("X16"), OriginalCti = cti };
+                if (_byUid.TryGetValue(u, out var cur))
+                {
+                    if (cur.UpdatedUtc > norm.UpdatedUtc) continue;
+                    if (cur.UpdatedUtc == norm.UpdatedUtc)
+                    {
+                        if (!string.IsNullOrWhiteSpace(cur.CustomPack) && string.IsNullOrWhiteSpace(norm.CustomPack)) continue;
+                        if (string.Equals(cur.CustomPack, norm.CustomPack, StringComparison.Ordinal)
+                            && string.Equals(cur.CustomName, norm.CustomName, StringComparison.Ordinal)
+                            && string.Equals(cur.CustomArtist, norm.CustomArtist, StringComparison.Ordinal)
+                            && string.Equals(cur.CustomImage, norm.CustomImage, StringComparison.Ordinal)
+                            && string.Equals(cur.CustomAudioFile, norm.CustomAudioFile, StringComparison.Ordinal)
+                            && string.Equals(cur.TargetCid, norm.TargetCid, StringComparison.Ordinal)
+                            && string.Equals(cur.CustomType, norm.CustomType, StringComparison.Ordinal)
+                            && cur.CustomBpm == norm.CustomBpm
+                            && cur.CustomPower == norm.CustomPower) continue;
+                    }
+                }
                 _byUid[u] = norm;
                 _resolvedCache.Remove(u);
                 changed++;

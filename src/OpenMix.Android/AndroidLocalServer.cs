@@ -2646,6 +2646,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                 CustomPack: string.IsNullOrWhiteSpace(req.CustomPack) ? null : req.CustomPack.Trim());
             _remaps.Set(remap);
             _table.Touch();
+            _ = Task.Run(() => SyncProfileWithPeersAsync(null, _cts?.Token ?? CancellationToken.None));
             await WriteJsonAsync(ctx, await BuildRemapsViewAsync(ct));
             return;
         }

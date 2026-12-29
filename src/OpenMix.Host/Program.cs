@@ -3207,6 +3207,7 @@ app.MapPost("/api/remaps/set", async (RemapSetRequest req) =>
         CustomPack: string.IsNullOrWhiteSpace(req.CustomPack) ? null : req.CustomPack.Trim());
     remaps.Set(remap);
     table.Touch();
+    _ = Task.Run(() => SyncProfileWithPeersAsync(null));
     return Results.Ok(await BuildRemapsViewAsync());
 });
 app.MapPost("/api/remaps/reset", async (RemapResetRequest req) =>
