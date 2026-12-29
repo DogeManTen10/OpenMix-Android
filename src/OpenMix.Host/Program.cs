@@ -4220,6 +4220,7 @@ app.MapPost("/api/autodj/swap", () => { autoDj.SwapOne(); return Results.Ok(auto
 // ---- Local RTX 4090 AI Audio-to-DropMix-Art Bridge (127.0.0.1:5089) ----
 object aiProcLock = new();
 System.Diagnostics.Process? aiProc = null;
+DateTime aiLastStartUtc = DateTime.MinValue;
 using var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
 string aiDir = new[] { Path.Combine(AppContext.BaseDirectory, "ai"), Path.Combine(root, "ai"), @"D:\OpenMix\ai" }
     .FirstOrDefault(d => File.Exists(Path.Combine(d, "venv", "Scripts", "python.exe")) && File.Exists(Path.Combine(d, "ai_server.py")))
@@ -4245,8 +4246,10 @@ async Task<bool> EnsureAiServerRunningAsync(bool waitReady = false)
     {
         bool alive = false;
         try { alive = aiProc != null && !aiProc.HasExited; } catch { }
-        if (!alive)
+        bool recent = (DateTime.UtcNow - aiLastStartUtc).TotalSeconds < 20;
+        if (!alive && !recent)
         {
+            aiLastStartUtc = DateTime.UtcNow;
             var psi = new System.Diagnostics.ProcessStartInfo
             {
                 FileName = aiPython,
@@ -4368,6 +4371,12 @@ app.MapPost("/api/ai/art/generate", async (HttpRequest httpReq) =>
     {
         return Results.BadRequest(new { ok = false, error = ex.Message });
     }
+});
+
+// Clean up child AI Python process tree on shutdown so port 5089 is never orphaned
+app.Lifetime.ApplicationStopping.Register(() =>
+{
+    try { if (aiProc != null && !aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } catch { }
 });
 
 // ---- Full Ecosystem Sync: Wear OS (Pixel Watch) & Phone DJ Remote API + UDP :5051 Auto-Discovery ----
