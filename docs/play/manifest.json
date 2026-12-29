@@ -1,7 +1,7 @@
 {
   "name": "OpenMix Web",
-  "short_name": "OpenMix",
-  "description": "Standalone offline 5-slot music-stem mixer with Web Bluetooth NFC board support, Auto-DJ, Live FX, and custom audio import.",
+  "short_name": "OpenMix Web",
+  "description": "Standalone offline 5-slot Freestyle music-stem mixer with Web Bluetooth NFC board support, Auto-DJ, and local ZIP / custom audio import.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

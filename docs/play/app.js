@@ -475,29 +475,14 @@ function stopGameTimers() {
   $('btnAutoDj').classList.remove('on');
 }
 
-function setMode(mode) {
+function setMode() {
   stopGameTimers();
-  currentMode = mode;
-  pickedHandCard = null;
+  currentMode = 'freestyle';
   engine.clearAll();
-
-  const titles = { freestyle: 'FREESTYLE', clash: 'CLASH', party: 'PARTY', puzzle: 'PUZZLE' };
-  $('modeTitleBtn').innerHTML = `${titles[mode] || 'FREESTYLE'} <span>▾</span>`;
-  $('btnAutoDj').style.display = mode === 'freestyle' ? 'inline-flex' : 'none';
-  $('btnCards').style.display = mode === 'freestyle' ? 'inline-flex' : 'none';
-  $('btnDrop').textContent = mode === 'clash' ? 'SPIN' : (mode === 'party' && party.phase === 'lobby' ? 'START' : 'DROP');
-
-  document.querySelectorAll('.mode-card[data-mode]').forEach((el) => {
-    el.classList.toggle('active', el.dataset.mode === mode);
-  });
-
-  if (mode === 'clash') openClashLobby();
-  else if (mode === 'party') openPartyLobby();
-  else if (mode === 'puzzle') openPuzzleLobby();
-  else {
-    $('handDock').classList.remove('show');
-    renderStage();
-  }
+  $('btnAutoDj').style.display = 'inline-flex';
+  $('btnCards').style.display = 'inline-flex';
+  $('btnDrop').textContent = 'DROP';
+  renderStage();
 }
 
 // ================================================================
@@ -1767,16 +1752,12 @@ bleBoard.addEventListener('status', (e) => {
   if (connected) toast(`CONNECTED · ${name}`);
 });
 bleBoard.addEventListener('button', () => {
-  if (currentMode === 'clash') {
-    if (clash.phase === 'lobby') startClash();
-    else spinClashEqualizer();
-  } else if (currentMode === 'party' && party.phase === 'lobby') startPartyGame();
-  else if (currentMode === 'puzzle' && puzzle.phase === 'lobby') startPuzzle();
-  else { engine.triggerMixDrop(); toast('BOARD BUTTON · MIX DROP!'); }
+  engine.triggerMixDrop();
+  toast('BOARD BUTTON · MIX DROP!');
 });
 bleBoard.addEventListener('slot', async (e) => {
   const { slot, topCti } = e.detail;
-  if (!topCti) { if (currentMode === 'freestyle') { engine.stopSlot(slot, true); renderStage(); } return; }
+  if (!topCti) { engine.stopSlot(slot, true); renderStage(); return; }
   const mappedId = ctiBindings[topCti];
   let card = mappedId ? cardById(mappedId) : null;
   if (!card) {
@@ -1786,10 +1767,9 @@ bleBoard.addEventListener('slot', async (e) => {
     card = pool[topCti % pool.length] || BUILTIN_CARDS[topCti % BUILTIN_CARDS.length];
     $('impCti').value = String(topCti);
   }
-  if (currentMode === 'clash') await handleClashPlay(slot, card);
-  else if (currentMode === 'party') await handlePartyPlay(slot, card);
-  else if (currentMode === 'puzzle') await handlePuzzlePlay(slot, card);
-  else { await engine.playCard(slot, card); tickerSlot = slot; renderStage(); }
+  await engine.playCard(slot, card);
+  tickerSlot = slot;
+  renderStage();
 });
 
 // ---- 60 fps Pulsing Neon Wave Lines + Per-Slot Slanted VU Bars ----
@@ -1859,11 +1839,6 @@ function animatePulse(nowMs) {
 requestAnimationFrame(animatePulse);
 
 // ---- Bindings ----
-$('btnModes').onclick = () => openModal('modalModes');
-$('modeTitleBtn').onclick = () => openModal('modalModes');
-document.querySelectorAll('.mode-card[data-mode]').forEach((b) => { b.onclick = () => { setMode(b.dataset.mode); closeModal('modalModes'); }; });
-$('btnModeWebRemote').onclick = () => { closeModal('modalModes'); openModal('modalSettings'); $('liveHostUrl').focus(); };
-
 $('btnAutoDj').onclick = toggleAutoDj;
 $('btnBle').onclick = connectOrToggleBle;
 $('btnBleAction').onclick = connectOrToggleBle;
@@ -1872,7 +1847,6 @@ $('btnImport').onclick = () => { if (lastUnmappedCti) $('impCti').value = String
 $('btnOpenImportFromLib').onclick = () => { closeModal('modalCards'); refreshZipStats(); openModal('modalImport'); };
 $('btnSettings').onclick = () => { refreshZipStats(); openModal('modalSettings'); };
 $('btnCards').onclick = () => openCardsDrawer(selectedSlot, true);
-$('btnPassTurn').onclick = () => advanceClashTurn();
 $('btnReplayIntro').onclick = () => { closeModal('modalSettings'); bootSplash(true); };
 
 function toggleStudioBar() {
@@ -1926,12 +1900,8 @@ $('btnScaleMode').onclick = () => {
 };
 
 $('btnDrop').onclick = () => {
-  if (currentMode === 'clash') {
-    if (clash.phase === 'lobby') startClash();
-    else spinClashEqualizer();
-  } else if (currentMode === 'party' && party.phase === 'lobby') startPartyGame();
-  else if (currentMode === 'puzzle' && puzzle.phase === 'lobby') startPuzzle();
-  else { engine.triggerMixDrop(); toast('MIX DROP!'); }
+  engine.triggerMixDrop();
+  toast('MIX DROP!');
 };
 $('btnPause').onclick = () => { engine.setPaused(!engine.paused); renderStage(); };
 $('btnClearTop').onclick = () => { engine.clearAll(); renderStage(); toast('BOARD CLEARED'); };
