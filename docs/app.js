@@ -56,12 +56,6 @@
       img: "assets/pc-classic-collection.jpg",
       title: "PC — 2K HD Collection & Custom Packs",
       desc: "Alphabetized Season 1/2, Baffler, Promo, and Custom Cards (OM) sections with crisp 2048px pack icons and 1-click Card Remapper."
-    },
-    {
-      label: "Settings",
-      img: "assets/pc-classic-settings.jpg",
-      title: "PC — Swipe-Paginated Settings & Hardware Diagnostics",
-      desc: "Configure Double Board Mode, BLE diagnostics & LED dimmer, Classic vs Material 3 themes, Discord RPC, and private Wi-Fi updater hosting."
     }
   ];
 
@@ -127,13 +121,6 @@
       unfolded: false,
       title: "Folded — Live 5-Card Freestyle",
       desc: "Locked 20:9 landscape layout with pulsing VU level bars, live BPM/Key studio, Digital Cards picker, and background Auto-DJ."
-    },
-    {
-      label: "Folded · Modes",
-      img: "assets/phone-folded-modes.jpg",
-      unfolded: false,
-      title: "Folded — Classic 4 Modes + Double Board",
-      desc: "Play Freestyle, Clash (Versus), Party, and Puzzle locally or with a physical board — plus Double Board Mode with 2-step BLE pairing."
     },
     {
       label: "Unfolded · Main Menu",

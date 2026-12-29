@@ -25,23 +25,19 @@
   <img src="docs/assets/pc-classic-freestyle.jpg" alt="OpenMix PC Freestyle" width="97%" />
 </p>
 <p align="center">
-  <img src="docs/assets/pc-classic-wild-stems.jpg" alt="OpenMix PC Wild Card Stem Mixer" width="48%" />
-  <img src="docs/assets/pc-classic-visualizer.jpg" alt="OpenMix PC Visualizer Screensaver" width="48%" />
-</p>
-<p align="center">
-  <img src="docs/assets/pc-classic-collection.jpg" alt="OpenMix PC Collection" width="48%" />
-  <img src="docs/assets/pc-classic-settings.jpg" alt="OpenMix PC Settings" width="48%" />
+  <img src="docs/assets/pc-classic-wild-stems.jpg" alt="OpenMix PC Wild Card Stem Mixer" width="32%" />
+  <img src="docs/assets/pc-classic-visualizer.jpg" alt="OpenMix PC Visualizer Screensaver" width="32%" />
+  <img src="docs/assets/pc-classic-collection.jpg" alt="OpenMix PC Collection" width="32%" />
 </p>
 
 ### Android — Folded &amp; Unfolded (Pixel 11 Pro Fold)
 <p align="center">
+  <img src="docs/assets/phone-folded-freestyle.jpg" alt="Android Folded Freestyle" width="97%" />
+</p>
+<p align="center">
   <img src="docs/assets/phone-folded-home.jpg" alt="Android Folded Menu" width="32%" />
   <img src="docs/assets/phone-folded-collection.jpg" alt="Android Folded Collection" width="32%" />
   <img src="docs/assets/phone-folded-mixes.jpg" alt="Android Folded Mixes" width="32%" />
-</p>
-<p align="center">
-  <img src="docs/assets/phone-folded-freestyle.jpg" alt="Android Folded Freestyle" width="48%" />
-  <img src="docs/assets/phone-folded-modes.jpg" alt="Android Folded Modes" width="48%" />
 </p>
 <p align="center">
   <img src="docs/assets/phone-unfolded-freestyle.jpg" alt="Android Unfolded Freestyle" width="24%" />
@@ -82,7 +78,7 @@
 - **DropMix Board Deep Hardware Diagnostics &amp; LED Dimmer:** Live BLE hardware dashboard showing MAC address, signal RSSI (dBm), firmware version, live battery % + estimated 4×AA voltage graph, 5-slot NFC antenna read health monitor, Battery-Saving LED Dimmer (`100%`, `50% ECO`, `25% DIM`, `OFF`), and instant Wake/Reconnect.
 - **DropMix Card Art Generator (Local AI Audio Listener + 84 Offline Styles):** Optional local CUDA GPU AI engine listens to your custom song (Whisper lyrics + librosa BPM/key/bass/mood analysis) to paint authentic non-AI-looking DropMix card art across **20 human art mediums**, alongside **84 instant offline styles** across 7 swipeable pages.
 - **Live Freestyle Studio, Lyrics &amp; Recording (`● REC`):** Live BPM/Key (Major/Minor), split Wild stem faders, momentary DSP FX (`FILTER`, `CRUSH`, `ECHO`, `WAH`), synced **Live Lyrics**, **Smart Mix (`✨ SMART`)** Camelot-wheel harmonic suggestions, uncompressed **`.wav` audio** and **video mix recording**, and **Discord Rich Presence** (including Auto-DJ).
-- **2 Focused UI Themes &amp; Swipeable Settings:** **Classic DropMix (Default)** and **Material 3** (live Material You dynamic color palette on Android), 15+ switchable app icons, and adaptive swipe-paginated Settings.
+- **2 Focused UI Themes &amp; Swipeable Settings:** **Classic DropMix (Default)** and **Material 3** (live Material You dynamic color palette on Android), adaptive swipe-paginated Settings, and 1-tap Wi-Fi update checks right on page 1.
 
 ---
 
@@ -104,7 +100,7 @@ Standalone DropMix player for Android phones, tablets, and foldables (`arm64-v8a
 - **Samsung S-Pen Air Actions (S-Pen Devices Only):** Automatically enabled exclusively on S-Pen-equipped Samsung Galaxy phones (hidden on non-S-Pen phones &amp; PC) for wireless DropMix button, Auto-DJ drop, pause, mute, and volume gestures.
 - **Background Auto-DJ &amp; Lock-Screen Media Player:** Keeps mixing with the screen off or in other apps with a native Android **`MediaSession`** notification (live card art, Swap, Play/Pause, Next Mix, Save Mix, Stop).
 - **Foldable, Flex Mode &amp; Unfolded Visualizer:** Adapts across slab phones, folded cover screens, unfolded inner displays, and half-folded tabletop DJ mode; the **Visualizer Screensaver** and **Edge-to-Edge Art** unlock on unfolded foldables and PC.
-- **Private In-App Wi-Fi Updater &amp; System Integration:** Background update checks &amp; notifications from your PC over Wi-Fi, live HD art home-screen widget, Android **Live Update** board battery chip, live Material You theming, switchable launcher icons, and **Phone ↔ Google TV** beat-locked audio handoff.
+- **Private In-App Wi-Fi Updater &amp; System Integration:** Background update checks &amp; notifications from your PC over Wi-Fi, live HD art home-screen widget, Android **Live Update** board battery chip, live Material You theming, and **Phone ↔ Google TV** beat-locked audio handoff.
 
 ### 3. OpenMix Wear (`src/OpenMix.Wear`)
 Native gesture-driven circular AMOLED companion for Wear OS 3–6 watches (`armeabi-v7a` + `arm64-v8a`):
