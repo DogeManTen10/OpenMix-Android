@@ -1290,10 +1290,15 @@
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload),
             }));
-        const data = await resp.json();
+        const rawTxt = await resp.text();
+        let data = null;
+        try { data = JSON.parse(rawTxt); } catch {}
         if (!layer) return;
-        if (!data || !data.ok || !data.imageBase64) {
-          window.OMToast?.(data?.error || 'AI generation failed');
+        if (!resp.ok || !data || !data.ok || !data.imageBase64) {
+          const msg = (data && data.error) || (rawTxt && rawTxt.slice(0, 140)) || `AI generation failed (HTTP ${resp.status})`;
+          heardEl.innerHTML = `<b style="color:#ff6b80">⚠ AI GENERATION ERROR</b><div>${esc(msg)}</div>`;
+          heardEl.classList.add('on');
+          window.OMToast?.(msg);
           return;
         }
         state.aiDataUrl = data.imageBase64;
@@ -1302,13 +1307,18 @@
         frame.style.setProperty('--sc', (PALETTES[state.cardType] || PALETTES.Lead).frame);
         const a = data.audio;
         heardEl.innerHTML =
-          (a ? `<b>🎧 HEARD IN YOUR SONG · ${esc(a.summary || '')}</b>` : `<b>🎨 AI ART DIRECTOR BRIEF</b>`)
-          + (a && a.lyrics ? `<div>Vocals: <i>"${esc(a.lyrics.slice(0, 110))}"</i></div>` : '')
+          (a ? `<b>🎧 HEARD IN YOUR SONG · ${esc(a.summary || '')}</b>` : (data.audioError ? `<b style="color:#ffaa44">⚠ AUDIO NOTE: ${esc(data.audioError)}</b>` : `<b>🎨 AI ART DIRECTOR BRIEF</b>`))
+          + (a && a.lyrics ? `<div>Vocals: <i>"${esc(a.lyrics.slice(0, 120))}"</i></div>` : '')
           + `<div>Scene: ${esc(data.subject || '')} · Style: <i>${esc(data.styleName || '')}</i></div>`;
         heardEl.classList.add('on');
         pollAiStatus(false);
       } catch (err) {
-        window.OMToast?.('AI generation error — check PC AI engine');
+        const msg = (err && err.message) ? `AI error: ${err.message}` : 'AI generation error — check PC AI engine';
+        if (layer) {
+          heardEl.innerHTML = `<b style="color:#ff6b80">⚠ AI CONNECTION ERROR</b><div>${esc(msg)}</div>`;
+          heardEl.classList.add('on');
+        }
+        window.OMToast?.(msg);
       } finally {
         if (layer) {
           spinEl.classList.remove('on');
@@ -1329,7 +1339,7 @@
     audIn.onchange = () => {
       const f = audIn.files && audIn.files[0];
       if (!f) return;
-      if (f.size > 16 * 1024 * 1024) { window.OMToast?.('PICK AN AUDIO CLIP UNDER 16 MB'); return; }
+      if (f.size > 20 * 1024 * 1024) { window.OMToast?.('PICK AN AUDIO CLIP UNDER 20 MB'); return; }
       const rd = new FileReader();
       rd.onload = () => {
         state.pickedAudioBase64 = String(rd.result || '');

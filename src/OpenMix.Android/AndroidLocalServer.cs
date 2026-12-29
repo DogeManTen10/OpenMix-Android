@@ -1657,9 +1657,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         if (method == "GET" && r == "cards")
         {
             var deckMap = _decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
-            var list = _table.AllCards
+            var customPackMap = _customPacks.All().ToDictionary(p => p.Id, p => p.Name, StringComparer.OrdinalIgnoreCase);
+            var official = _table.AllCards
                 .OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(c => new
+                .Select(c => (object)new
                 {
                     cid = c.Cid,
                     name = c.Name,
@@ -1672,8 +1673,32 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                     image = c.ImageName,
                     icon = c.Icon,
                     deck = deckMap.TryGetValue(c.Icon, out var dn) ? dn : c.Icon,
-                }).ToArray();
-            await WriteJsonAsync(ctx, list);
+                    isCustom = false,
+                });
+            var customs = _remaps.All().Select(rm =>
+            {
+                var eff = _remaps.BuildEffectiveCard(rm, _db);
+                if (eff == null) return null;
+                string pkName = !string.IsNullOrWhiteSpace(rm.CustomPack)
+                    ? (customPackMap.TryGetValue(rm.CustomPack, out var cpn) ? cpn : (deckMap.TryGetValue(rm.CustomPack, out var opn) ? opn : rm.CustomPack))
+                    : "Custom Cards";
+                return (object)new
+                {
+                    cid = $"remap_{rm.Uid}",
+                    name = eff.Name,
+                    artist = eff.Artist,
+                    type = eff.Type.ToString(),
+                    power = eff.Power,
+                    bpm = Math.Round(eff.Tempo),
+                    key = eff.Key.ToString(),
+                    mode = eff.Mode.ToString(),
+                    image = eff.ImageName,
+                    icon = !string.IsNullOrWhiteSpace(rm.CustomPack) ? rm.CustomPack : "om_custom",
+                    deck = pkName,
+                    isCustom = true,
+                };
+            }).Where(x => x != null)!;
+            await WriteJsonAsync(ctx, customs.Concat(official).ToArray());
             return;
         }
         if (method == "POST" && r == "digital/play")
@@ -1684,7 +1709,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 await WriteJsonAsync(ctx, new { error = "Invalid card or slot." }, 400);
                 return;
             }
-            var card = _db.ResolveCid(req.Cid);
+            var card = ResolveCardOrRemap(req.Cid);
             if (card == null) { await WriteJsonAsync(ctx, new { error = "Unknown card." }, 404); return; }
             _table.BoardCard(req.Pad, card, true);
             await WriteJsonAsync(ctx, new { ok = true });
@@ -1900,7 +1925,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         }
         if (method == "GET" && r == "ai/art/status")
         {
-            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            string? pcUrl = await ResolvePcUrlForAiAsync(ct);
             if (string.IsNullOrEmpty(pcUrl))
             {
                 await WriteJsonAsync(ctx, new { available = false, ready = false, loading = false, stage = "pc_offline", gpu = "", error = "Start OpenMix on your PC (same Wi-Fi) to use RTX 4090 AI Art!" });
@@ -1920,11 +1945,11 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         }
         if (method == "POST" && r == "ai/art/warmup")
         {
-            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            string? pcUrl = await ResolvePcUrlForAiAsync(ct);
             if (string.IsNullOrEmpty(pcUrl)) { await WriteJsonAsync(ctx, new { ok = false }); return; }
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
                 var resp = await http.PostAsync(pcUrl + "/api/ai/art/warmup", new StringContent("{}", Encoding.UTF8, "application/json"), ct);
                 await WriteTextAsync(ctx, await resp.Content.ReadAsStringAsync(ct), "application/json; charset=utf-8", (int)resp.StatusCode);
             }
@@ -1933,7 +1958,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         }
         if (method == "POST" && r == "ai/art/generate")
         {
-            string? pcUrl = !string.IsNullOrWhiteSpace(_pcPeerUrl) ? _pcPeerUrl.TrimEnd('/') : null;
+            string? pcUrl = await ResolvePcUrlForAiAsync(ct);
             if (string.IsNullOrEmpty(pcUrl))
             {
                 await WriteJsonAsync(ctx, new { ok = false, error = "OpenMix PC is not connected on Wi-Fi." }, 400);
@@ -1953,7 +1978,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                     {
                         string safe = IOPath.GetFileName(af.ToString()!);
                         string full = IOPath.Combine(_customAudioDir, safe);
-                        if (File.Exists(full) && new FileInfo(full).Length <= 8 * 1024 * 1024)
+                        if (File.Exists(full) && new FileInfo(full).Length <= 20 * 1024 * 1024)
                         {
                             obj["audioBase64"] = Convert.ToBase64String(await File.ReadAllBytesAsync(full, ct));
                             body = JsonSerializer.Serialize(obj);
@@ -5734,6 +5759,53 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
         finally { _profileSyncGate.Release(); }
     }
+    private async Task<string?> ResolvePcUrlForAiAsync(CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(_pcPeerUrl))
+            return _pcPeerUrl.TrimEnd('/');
+        var now = DateTime.UtcNow;
+        var desk = _peers.Values.FirstOrDefault(x => x.IsDesktop && (now - x.LastSeenUtc).TotalSeconds < 60);
+        if (desk != null)
+        {
+            _pcPeerUrl = desk.Url.TrimEnd('/');
+            _pcPeerName = desk.Name;
+            _pcLastSeenUtc = DateTime.UtcNow;
+            return _pcPeerUrl;
+        }
+        try
+        {
+            var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+            using var udp = new UdpClient { EnableBroadcast = true };
+            var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+            foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+            var deadline = DateTime.UtcNow.AddMilliseconds(1000);
+            while (DateTime.UtcNow < deadline)
+            {
+                using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                sub.CancelAfter(Math.Max(60, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                try
+                {
+                    var res = await udp.ReceiveAsync(sub.Token);
+                    var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                    string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                    int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                    string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "Windows PC") : "Windows PC";
+                    bool isDesk = doc.TryGetProperty("isDesktop", out var idEl) && idEl.ValueKind == JsonValueKind.True;
+                    if (!isDesk || myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                    string u = $"http://{res.RemoteEndPoint.Address}:{port}";
+                    _pcPeerUrl = u;
+                    _pcPeerName = hName;
+                    _pcLastSeenUtc = DateTime.UtcNow;
+                    return u;
+                }
+                catch { break; }
+            }
+        }
+        catch { }
+        return null;
+    }
+
     private sealed record GamepadRumbleRequest(double Strong = 0.5, double Weak = 0.35, int DurationMs = 70);
     private sealed record CustomPackSaveRequest(string? Id = null, string? Name = null, string? Icon = null, string? Color = null);
     private sealed record CustomPackDeleteRequest(string? Id = null);

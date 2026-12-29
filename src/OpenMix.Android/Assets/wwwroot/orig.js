@@ -5652,7 +5652,7 @@
   let dcPrevAudio = null, dcPrevCid = null;
   const DC_COLORS = { Lead: '#FFF100', Loop: '#EB0C6D', Beat: '#00BFF3', Bass: '#50B048', Wild: '#FFFFFF', Fx: '#B8B8C8' };
   const DC_TYPES = [
-    ['SMART', '#22E58B', '✨ SMART'], ['ALL', '#ffffff', 'ALL'], ['WILD', '#ffffff', 'WILD'], ['LEAD', '#FFF100', 'LEAD'], ['LOOP', '#EB0C6D', 'LOOP'], ['BEAT', '#00BFF3', 'BEAT'], ['BASS', '#50B048', 'BASS'], ['FX', '#B8B8C8', 'FX']
+    ['SMART', '#22E58B', '✨ SMART'], ['ALL', '#ffffff', 'ALL'], ['CUSTOM', '#00E5FF', '★ CUSTOM'], ['WILD', '#ffffff', 'WILD'], ['LEAD', '#FFF100', 'LEAD'], ['LOOP', '#EB0C6D', 'LOOP'], ['BEAT', '#00BFF3', 'BEAT'], ['BASS', '#50B048', 'BASS'], ['FX', '#B8B8C8', 'FX']
   ];
   const PCR_TYPES = [
     ['ALL', '#ffffff', 'ALL'], ['WILD', '#ffffff', 'WILD'], ['LEAD', '#FFF100', 'LEAD'], ['LOOP', '#EB0C6D', 'LOOP'], ['BEAT', '#00BFF3', 'BEAT'], ['BASS', '#50B048', 'BASS'], ['FX', '#B8B8C8', 'FX']
@@ -5716,6 +5716,9 @@
       #dc-layer .dc-ty[data-dcty="WILD"].on{background:${DK_WILD_GRAD};color:#000;border-color:#fff}
       #dc-layer .dc-ty[data-dcty="SMART"]{border-color:#22E58B88;color:#7dffbe}
       #dc-layer .dc-ty[data-dcty="SMART"].on{background:linear-gradient(135deg,#22E58B,#00E5FF);color:#04130d;border-color:#fff;box-shadow:0 0 16px rgba(34,229,139,.55)}
+      #dc-layer .dc-ty[data-dcty="CUSTOM"]{border-color:#00E5FF88;color:#8CF4FF}
+      #dc-layer .dc-ty[data-dcty="CUSTOM"].on{background:#00E5FF;color:#041018;border-color:#fff;box-shadow:0 0 16px rgba(0,229,255,.55)}
+      #dc-layer .dc-card .cust-tag{position:absolute;left:7px;bottom:7px;padding:3px 7px;border-radius:99px;background:rgba(0,229,255,.92);color:#041018;font:900 9px/1 inherit;letter-spacing:.08em;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.75)}
       #dc-layer .dc-card.smart-perfect{border-color:#22E58B;box-shadow:0 0 18px -4px rgba(34,229,139,.65)}
       #dc-layer .dc-card.smart-harmonic{border-color:#00E5FF;box-shadow:0 0 16px -4px rgba(0,229,255,.5)}
       #dc-layer .dc-card .smart-tag{position:absolute;left:7px;bottom:7px;padding:3px 8px;border-radius:99px;font:900 9.5px/1 inherit;letter-spacing:.08em;z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.75)}
@@ -5881,10 +5884,13 @@
     pads.forEach((p, idx) => { if (p && p.top) onPad[p.top.cid] = idx + 1; });
     const q = dcFilter.trim().toLowerCase();
     const isSmart = dcType === 'SMART';
+    const isCustom = dcType === 'CUSTOM';
     let list = dcCatalog.filter(c => {
       if (isSmart) {
         if (c.type === 'Fx') return false;
         if (!(SLOT_ACCEPTS_JS[dcPad] || []).includes(c.type)) return false;
+      } else if (isCustom) {
+        if (!c.isCustom) return false;
       } else if (dcType !== 'ALL' && c.type.toUpperCase() !== dcType) return false;
       if (dcPack !== 'ALL' && (c.deck || '') !== dcPack) return false;
       if (!q) return true;
@@ -5895,6 +5901,10 @@
       scored.sort((a, b) => (b.sm.score - a.sm.score) || String(a.c.name || '').localeCompare(String(b.c.name || '')));
     }
     const shown = scored.slice(0, 120);
+    if (isCustom && !shown.length) {
+      container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:48px 20px;color:#9bb0cc;letter-spacing:.08em"><div style="font-size:18px;font-weight:900;color:#8CF4FF;margin-bottom:8px">NO CUSTOM SONGS YET</div><div style="font-size:13px;line-height:1.5">Remap any card in <b>Settings → Card Remapper</b> (or sync from PC/Phone) and your custom songs will appear right here ready to drop!</div></div>`;
+      return;
+    }
     container.innerHTML = shown.map(({ c, sm }) => {
       const isWild = c.type === 'Wild';
       const col = DC_COLORS[c.type] || '#fff';
@@ -5906,7 +5916,7 @@
       const kStr = c.key && c.key !== 'None' ? (DK_KEYN[c.key] || String(c.key).replace('♭', 'b')) : '';
       const smCardCls = !slotNum && sm.score >= 90 ? ' smart-perfect' : !slotNum && sm.score >= 76 ? ' smart-harmonic' : '';
       return `<div class="dc-card${slotNum ? ' live' : ''}${isPrev ? ' prev' : ''}${smCardCls}" data-cid="${esc(c.cid)}" data-ty="${esc(c.type)}" style="--cc:${col}">
-        <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt="">${slotNum ? `<span class="live-tag">SLOT ${slotNum}</span>` : isPrev ? `<span class="live-tag">🔊 PREVIEW</span>` : ''}${sm.tag ? `<span class="smart-tag ${sm.cls}">${sm.tag}</span>` : ''}<div class="pips" style="--cc:${col}">${pips}</div></div>
+        <div class="im"><img src="/art/${encodeURIComponent(c.image)}" loading="lazy" decoding="async" alt="">${slotNum ? `<span class="live-tag">SLOT ${slotNum}</span>` : isPrev ? `<span class="live-tag">🔊 PREVIEW</span>` : ''}${sm.tag ? `<span class="smart-tag ${sm.cls}">${sm.tag}</span>` : (c.isCustom ? `<span class="cust-tag">★ CUSTOM</span>` : '')}<div class="pips" style="--cc:${col}">${pips}</div></div>
         <div class="bar" style="background:${barBg}"></div>
         <div class="meta">
           <div class="nm">${esc(c.name)}</div>
@@ -6035,7 +6045,7 @@
       const packs = [...new Set(dcCatalog.map(c => c.deck).filter(Boolean))].sort((a, b) => a.localeCompare(b));
       sel.innerHTML = `<option value="ALL">ALL PACKS (${packs.length})</option>` + packs.map(p => `<option value="${esc(p)}"${dcPack === p ? ' selected' : ''}>${esc(p)}</option>`).join('');
     };
-    if (!dcCatalog) fetch('/api/cards').then(r => r.json()).then(d => { dcCatalog = d; fillPacks(); renderDcGrid(document.getElementById('dc-grid')); }).catch(() => {});
+    fetch('/api/cards').then(r => r.json()).then(d => { dcCatalog = d; fillPacks(); renderDcGrid(document.getElementById('dc-grid')); }).catch(() => {});
     let el = document.getElementById('dc-layer');
     if (!el) { el = document.createElement('div'); el.id = 'dc-layer'; document.body.appendChild(el); }
     el.innerHTML = `<div class="dc-dim" id="dc-close-dim"></div>
@@ -6373,6 +6383,7 @@
     if (!dcCatalog) { g.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#888;padding:18px">Loading 440 cards…</div>'; return; }
     const q = rmSearch.trim().toLowerCase();
     const list = dcCatalog.filter(c => {
+      if (c.isCustom) return false;
       if (rmType !== 'ALL' && c.type.toUpperCase() !== rmType) return false;
       if (!q) return true;
       return (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q);
@@ -6609,13 +6620,14 @@
     right.querySelector('#rm-up-art').onclick = () => right.querySelector('#rm-file-art').click();
     const styBtn = right.querySelector('#rm-stylize-art');
     if (styBtn) styBtn.onclick = () => {
+      const attachedAud = rmDraft.customAudioFile || rmDraft.customWildLead || rmDraft.customWildLoop || rmDraft.customWildBeat || rmDraft.customWildBass || '';
       window.OMArtGenerator?.open({
         cardType: rmDraft.customType || pt || 'Lead',
         songName: prevName,
         artist: prevArtist,
         instrument: (rmDraft.customInstruments && rmDraft.customInstruments[0]) || '',
-        audioFile: rmDraft.customAudioFile || rmDraft.customWildLead || rmDraft.customWildLoop || rmDraft.customWildBeat || rmDraft.customWildBass || '',
-        audioLabel: rmDraft.customAudioFile ? `Custom Audio: ${rmDraft.customAudioFile}` : '',
+        audioFile: attachedAud,
+        audioLabel: attachedAud ? `Attached Song: ${attachedAud}` : '',
         onApply: dataUrl => {
           rmStatus = 'Saving generated DropMix art…'; renderRemapper();
           post('/api/remaps/upload-art', { fileName: 'gen_' + Date.now() + '.png', dataBase64: dataUrl }).then(r => r.json()).then(j => {
@@ -6707,7 +6719,7 @@
       post('/api/remaps/set', payload).then(async r => {
         const d = await r.json().catch(() => ({}));
         if (!r.ok) { rmStatus = d.error || 'Save failed'; renderRemapper(); return; }
-        rmData = d; decksCache = null; decksAt = 0; rmStatus = 'SAVED! Syncing across devices…';
+        rmData = d; decksCache = null; decksAt = 0; dcCatalog = null; rmStatus = 'SAVED! Syncing across devices…';
         if (settingsCache) settingsCache.remapCount = (d.remaps || []).length;
         uiSfx('button_select');
         const pkObj = (d.customPacks || []).find(x => x.id === rmDraft.customPack);

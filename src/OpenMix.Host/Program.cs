@@ -993,20 +993,47 @@ static int PackTypeRank(CardType t) => t switch
 app.MapGet("/api/cards", () =>
 {
     var deckMap = decks.Decks.ToDictionary(d => d.Icon, d => d.Name, StringComparer.OrdinalIgnoreCase);
-    return table.AllCards
+    var customPackMap = customPacks.All().ToDictionary(p => p.Id, p => p.Name, StringComparer.OrdinalIgnoreCase);
+    var official = table.AllCards
         .OrderBy(c => PackTypeRank(c.Type)).ThenBy(c => c.Power).ThenBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-        .Select(c => new
+        .Select(c => (object)new
         {
             cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(), power = c.Power,
             bpm = Math.Round(c.Tempo), key = c.Key.ToString(), mode = c.Mode.ToString(),
             image = c.ImageName, icon = c.Icon, instruments = c.Instruments,
             deck = deckMap.TryGetValue(c.Icon, out var dn) ? dn : c.Icon,
-        }).ToArray();
+            isCustom = false,
+        });
+    var customs = remaps.All().Select(r =>
+    {
+        var eff = remaps.BuildEffectiveCard(r, db);
+        if (eff == null) return null;
+        string pkName = !string.IsNullOrWhiteSpace(r.CustomPack)
+            ? (customPackMap.TryGetValue(r.CustomPack, out var cpn) ? cpn : (deckMap.TryGetValue(r.CustomPack, out var opn) ? opn : r.CustomPack))
+            : "Custom Cards";
+        return (object)new
+        {
+            cid = $"remap_{r.Uid}",
+            name = eff.Name,
+            artist = eff.Artist,
+            type = eff.Type.ToString(),
+            power = eff.Power,
+            bpm = Math.Round(eff.Tempo),
+            key = eff.Key.ToString(),
+            mode = eff.Mode.ToString(),
+            image = eff.ImageName,
+            icon = !string.IsNullOrWhiteSpace(r.CustomPack) ? r.CustomPack : "om_custom",
+            instruments = eff.Instruments ?? Array.Empty<string>(),
+            deck = pkName,
+            isCustom = true,
+        };
+    }).Where(x => x != null)!;
+    return customs.Concat(official).ToArray();
 });
 app.MapPost("/api/digital/play", (DigitalPlayRequest req) =>
 {
     if (string.IsNullOrEmpty(req.Cid) || req.Pad is < 0 or > 4) return Results.BadRequest(new { error = "Invalid card or slot." });
-    var card = db.ResolveCid(req.Cid);
+    var card = ResolveCardOrRemap(req.Cid);
     if (card == null) return Results.NotFound(new { error = "Unknown card." });
     table.BoardCard(req.Pad, card, true);
     return Results.Ok(new { ok = true });
@@ -4267,6 +4294,28 @@ const string AiBaseUrl = "http://127.0.0.1:5089";
 
 bool AiInstalled() => File.Exists(aiPython) && File.Exists(aiScript);
 
+void KillStaleAiWorkers()
+{
+    try
+    {
+        if (aiProc != null)
+        {
+            try { if (!aiProc.HasExited) aiProc.Kill(entireProcessTree: true); } catch { }
+            aiProc = null;
+        }
+        // Also clear any orphaned ai_server.py python processes squatting on port 5089 from an earlier killed run
+        using var ps = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = "powershell.exe",
+            Arguments = "-NoProfile -WindowStyle Hidden -Command \"Get-CimInstance Win32_Process -Filter \\\"Name like 'python%'\\\" | Where-Object { $_.CommandLine -like '*ai_server.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }\"",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        });
+        ps?.WaitForExit(3500);
+    }
+    catch { }
+}
+
 async Task<bool> EnsureAiServerRunningAsync(bool waitReady = false)
 {
     if (!AiInstalled()) return false;
@@ -4278,6 +4327,7 @@ async Task<bool> EnsureAiServerRunningAsync(bool waitReady = false)
     }
     catch { }
 
+    bool shouldStart = false;
     lock (aiProcLock)
     {
         bool alive = false;
@@ -4286,36 +4336,36 @@ async Task<bool> EnsureAiServerRunningAsync(bool waitReady = false)
         if (!alive && !recent)
         {
             aiLastStartUtc = DateTime.UtcNow;
-            var psi = new System.Diagnostics.ProcessStartInfo
-            {
-                FileName = aiPython,
-                Arguments = $"\"{aiScript}\"",
-                WorkingDirectory = aiDir,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
-            psi.Environment["OPENMIX_AI_ROOT"] = aiDir;
-            psi.Environment["OPENMIX_CUSTOM_AUDIO_DIR"] = customAudioDir;
-            psi.Environment["OPENMIX_AI_PORT"] = "5089";
-            psi.Environment["PYTHONUNBUFFERED"] = "1";
-            try
-            {
-                aiProc = System.Diagnostics.Process.Start(psi);
-                if (aiProc != null)
-                {
-                    aiProc.OutputDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Console.WriteLine(e.Data); };
-                    aiProc.ErrorDataReceived += (_, e) => { if (!string.IsNullOrEmpty(e.Data)) Console.WriteLine(e.Data); };
-                    aiProc.BeginOutputReadLine();
-                    aiProc.BeginErrorReadLine();
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"ai: failed to start python server: {ex.Message}");
-                return false;
-            }
+            shouldStart = true;
+        }
+    }
+
+    if (shouldStart)
+    {
+        // Clean up any zombie ai_server.py squatting on port 5089 before launching fresh
+        KillStaleAiWorkers();
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = aiPython,
+            Arguments = $"\"{aiScript}\"",
+            WorkingDirectory = aiDir,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = false,
+            RedirectStandardError = false,
+        };
+        psi.Environment["OPENMIX_AI_ROOT"] = aiDir;
+        psi.Environment["OPENMIX_CUSTOM_AUDIO_DIR"] = customAudioDir;
+        psi.Environment["OPENMIX_AI_PORT"] = "5089";
+        psi.Environment["PYTHONUNBUFFERED"] = "1";
+        try
+        {
+            lock (aiProcLock) { aiProc = System.Diagnostics.Process.Start(psi); }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"ai: failed to start python server: {ex.Message}");
+            return false;
         }
     }
 
@@ -4391,11 +4441,10 @@ app.MapPost("/api/ai/art/generate", async (HttpRequest httpReq) =>
                 CustomStudioCardRecord? found = null;
                 lock (customStudioLock) found = customStudioCards.FirstOrDefault(x => string.Equals(x.Cid, cidStr, StringComparison.OrdinalIgnoreCase));
                 if (found != null && !string.IsNullOrWhiteSpace(found.AudioFile))
-                {
                     obj["audioFile"] = found.AudioFile;
-                    body = JsonSerializer.Serialize(obj);
-                }
             }
+            obj["audioDir"] = customAudioDir;
+            body = JsonSerializer.Serialize(obj);
         }
         catch { }
 
