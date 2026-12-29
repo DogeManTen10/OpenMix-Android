@@ -101,6 +101,11 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private bool _dualBoardMode;
     private double _boardLedDimmer = 1.0;
     private bool _boardAutoWake = true;
+    private bool _autoSyncProfile = true;
+    private long _settingsUpdatedUtc;
+    private long _lastProfileSyncUtc;
+    private string _lastProfileSyncSummary = "";
+    private readonly SemaphoreSlim _profileSyncGate = new(1, 1);
     private bool _sPenAirActions = true;
     private double _sPenPreMuteVol = 1.0;
     internal void RecordBoardBattery(int pct)
@@ -569,7 +574,12 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                     {
                         _lastPcConnectedState = nowPc;
                         _table.Touch();
-                        if (nowPc) _ = Task.Run(() => SyncMixesWithPeerAsync(_pcPeerUrl, ct, 1000));
+                        if (nowPc && _autoSyncProfile) _ = Task.Run(() => SyncProfileWithPeersAsync(null, ct));
+                    }
+                    if (_autoSyncProfile && _peers.Values.Any(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 24)
+                        && DateTimeOffset.UtcNow.ToUnixTimeSeconds() - _lastProfileSyncUtc >= 28)
+                    {
+                        _ = Task.Run(() => SyncProfileWithPeersAsync(null, ct));
                     }
                 }
                 catch { }
@@ -640,6 +650,8 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
                 if (r.TryGetProperty("boardLedDimmer", out var bldv)) _boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0);
                 if (r.TryGetProperty("boardAutoWake", out var bawv)) _boardAutoWake = bawv.GetBoolean();
+                if (r.TryGetProperty("autoSyncProfile", out var aspv)) _autoSyncProfile = aspv.GetBoolean();
+                if (r.TryGetProperty("settingsUpdatedUtc", out var suv)) _settingsUpdatedUtc = suv.GetInt64();
                 if (r.TryGetProperty("sPenAirActions", out var spv)) _sPenAirActions = spv.GetBoolean();
             }
         }
@@ -789,6 +801,8 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 dualBoardMode = _dualBoardMode,
                 boardLedDimmer = _boardLedDimmer,
                 boardAutoWake = _boardAutoWake,
+                autoSyncProfile = _autoSyncProfile,
+                settingsUpdatedUtc = _settingsUpdatedUtc,
                 sPenAirActions = _sPenAirActions,
             }));
         }
@@ -882,6 +896,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         dualBoardMode = _dualBoardMode,
         board2Connected = GetBoard2?.Invoke()?.IsConnected == true,
         boardAutoWake = _boardAutoWake,
+        autoSyncProfile = _autoSyncProfile,
+        lastProfileSyncUtc = _lastProfileSyncUtc,
+        lastProfileSyncSummary = _lastProfileSyncSummary,
+        syncPeers = _peers.Values.Where(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 24).Select(p => new { name = p.Name, url = p.Url, isDesktop = p.IsDesktop }).ToArray(),
         hasSPen = HasSPenDevice,
         sPenAirActions = HasSPenDevice && _sPenAirActions,
         hdmiConnected = GetHdmiStatus?.Invoke().Connected ?? false,
@@ -1244,7 +1262,9 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 }
                 if (req.BoardLedDimmer is double bld) { _boardLedDimmer = Math.Clamp(bld, 0.0, 1.0); ApplyBoardDimmer(); }
                 if (req.BoardAutoWake is bool baw) _boardAutoWake = baw;
+                if (req.AutoSyncProfile is bool asp) _autoSyncProfile = asp;
                 if (req.SPenAirActions is bool spa && HasSPenDevice) _sPenAirActions = spa;
+                _settingsUpdatedUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
                 if (req.TvAudioOutput is bool tva)
                 {
                     if (tva && !_tvAudioOutput)
@@ -1940,6 +1960,42 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             {
                 await WriteJsonAsync(ctx, new { ok = false, error = ex.Message }, 500);
             }
+            return;
+        }
+        if (method == "POST" && r == "slots/swap")
+        {
+            var req = await ReadJsonAsync<SlotSwapRequest>(ctx);
+            if (req == null) { await WriteJsonAsync(ctx, new { error = "Invalid swap request." }, 400); return; }
+            var res = _table.SwapSlots(req.From, req.To);
+            if (!res.Ok) { await WriteJsonAsync(ctx, new { error = res.Error }, 400); return; }
+            if (_director != null && req.From is >= 0 and < 5 && req.To is >= 0 and < 5 && req.From != req.To)
+            {
+                double vFrom = _director.Volume(req.From);
+                double vTo = _director.Volume(req.To);
+                _director.SetSlotVolume(req.From, vTo);
+                _director.SetSlotVolume(req.To, vFrom);
+            }
+            _table.Touch();
+            await WriteJsonAsync(ctx, new { ok = true, from = req.From, to = req.To });
+            return;
+        }
+        if (method == "GET" && r == "profile/export")
+        {
+            await WriteJsonAsync(ctx, BuildProfileExportPayload());
+            return;
+        }
+        if (method == "POST" && r == "profile/import")
+        {
+            var payload = await ReadJsonAsync<ProfileImportPayload>(ctx);
+            if (payload == null) { await WriteJsonAsync(ctx, new { error = "Invalid profile payload." }, 400); return; }
+            var m = ApplyProfileImportPayload(payload, payload.IsDesktop ? "PC" : "Phone");
+            await WriteJsonAsync(ctx, new { ok = true, packsMerged = m.Packs, remapsMerged = m.Remaps, mixesMerged = m.Mixes, settingsSynced = m.SettingsApplied });
+            return;
+        }
+        if (method == "POST" && r == "profile/sync")
+        {
+            var req = await ReadJsonAsync<MixSyncRequest>(ctx);
+            await WriteJsonAsync(ctx, await SyncProfileWithPeersAsync(req?.PeerUrl, ct));
             return;
         }
         if (method == "POST" && r == "mixes/sync")
@@ -5434,7 +5490,194 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null, bool? DualBoardMode = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null, bool? DualBoardMode = null, bool? AutoSyncProfile = null);
+    private sealed record SlotSwapRequest(int From, int To);
+    private sealed record ProfileSyncedSettings(bool? DigitalCards, bool? LiveLyrics, bool? ClassicDropMixMode, string? UiStyle, bool? Reminders, string? ControllerRumble, double? BoardLedDimmer);
+    private sealed record ProfileImportPayload(string? DeviceName, bool IsDesktop, CustomPackDef[]? CustomPacks, CardRemap[]? Remaps, Snapshot[]? Mixes, string[]? ActiveDecks, long SettingsUpdatedUtc, ProfileSyncedSettings? Settings, string[]? CustomArtFiles, string[]? CustomAudioFiles);
+
+    private object BuildProfileExportPayload()
+    {
+        var allRemaps = _remaps.All();
+        var allMixes = _mixes.UserSnapshots();
+        foreach (var s in allMixes) if (string.IsNullOrWhiteSpace(s.OriginDevice)) s.OriginDevice = "Phone";
+        var artFiles = CardRemapStore.ReferencedArtFiles(allRemaps)
+            .Concat(MixUtil.ReferencedCustomArt(allMixes, _customArtDir))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(f => File.Exists(IOPath.Combine(_customArtDir, f)))
+            .ToArray();
+        var audioFiles = CardRemapStore.ReferencedAudioFiles(allRemaps)
+            .Concat(MixUtil.ReferencedCustomAudio(allMixes, _customAudioDir))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Where(f => File.Exists(IOPath.Combine(_customAudioDir, f)))
+            .ToArray();
+        return new
+        {
+            deviceName = global::Android.OS.Build.Model ?? "Android Phone",
+            isDesktop = false,
+            customPacks = _customPacks.All(),
+            remaps = allRemaps,
+            mixes = allMixes,
+            activeDecks = _table.ActiveDecks?.ToArray(),
+            settingsUpdatedUtc = _settingsUpdatedUtc,
+            settings = new
+            {
+                digitalCards = _digitalCards,
+                liveLyrics = _liveLyrics,
+                classicDropMixMode = _classicDropMixMode,
+                uiStyle = _uiStyle,
+                reminders = _reminders,
+                controllerRumble = _controllerRumble,
+                boardLedDimmer = _boardLedDimmer,
+            },
+            customArtFiles = artFiles,
+            customAudioFiles = audioFiles,
+        };
+    }
+
+    private (int Packs, int Remaps, int Mixes, bool SettingsApplied) ApplyProfileImportPayload(ProfileImportPayload payload, string defaultOrigin)
+    {
+        int pMerged = payload.CustomPacks is { Length: > 0 } ? _customPacks.MergeMany(payload.CustomPacks) : 0;
+        int rMerged = payload.Remaps is { Length: > 0 } ? _remaps.MergeMany(payload.Remaps) : 0;
+        int mMerged = payload.Mixes is { Length: > 0 } ? _mixes.MergeMany(payload.Mixes, defaultOrigin) : 0;
+        if (payload.ActiveDecks is { Length: > 0 } dks)
+            try { _table.SetActiveDecks(dks); } catch { }
+        bool sApplied = false;
+        if (payload.Settings != null && payload.SettingsUpdatedUtc > _settingsUpdatedUtc)
+        {
+            var ps = payload.Settings;
+            if (ps.DigitalCards is bool dc) _digitalCards = dc;
+            if (ps.LiveLyrics is bool ll) _liveLyrics = ll;
+            if (ps.ClassicDropMixMode is bool cdm) _classicDropMixMode = cdm;
+            if (ps.UiStyle is { Length: > 0 } us) _uiStyle = NormalizeUiStyle(us);
+            if (ps.Reminders is bool rm) _reminders = rm;
+            if (ps.ControllerRumble is { Length: > 0 } cr) _controllerRumble = cr;
+            if (ps.BoardLedDimmer is double bld) { _boardLedDimmer = Math.Clamp(bld, 0.0, 1.0); ApplyBoardDimmer(); }
+            _settingsUpdatedUtc = payload.SettingsUpdatedUtc;
+            sApplied = true;
+            SaveSettings();
+        }
+        if (pMerged > 0 || rMerged > 0 || mMerged > 0 || sApplied) _table.Touch();
+        return (pMerged, rMerged, mMerged, sApplied);
+    }
+
+    private async Task<object> SyncProfileWithPeersAsync(string? explicitPeerUrl, CancellationToken ct)
+    {
+        if (!await _profileSyncGate.WaitAsync(150, ct))
+            return new { ok = true, busy = true, lastSyncUtc = _lastProfileSyncUtc, summary = _lastProfileSyncSummary };
+        try
+        {
+            var targets = new List<(string Url, string Name)>();
+            if (!string.IsNullOrWhiteSpace(explicitPeerUrl))
+            {
+                string u = explicitPeerUrl.Trim();
+                if (!u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) && !u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) u = "http://" + u;
+                if (u.IndexOf(':', 7) < 0) u += ":5080";
+                targets.Add((u.TrimEnd('/'), "OpenMix Device"));
+            }
+            else
+            {
+                var now = DateTime.UtcNow;
+                foreach (var p in _peers.Values.Where(x => (now - x.LastSeenUtc).TotalSeconds < 24))
+                    targets.Add((p.Url.TrimEnd('/'), p.Name));
+                if (PcConnected && !string.IsNullOrEmpty(_pcPeerUrl) && !targets.Any(t => string.Equals(t.Url, _pcPeerUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
+                    targets.Add((_pcPeerUrl.TrimEnd('/'), _pcPeerName));
+            }
+
+            if (targets.Count == 0)
+                return new { ok = false, error = "No other OpenMix devices found on Wi-Fi.", peersSynced = 0 };
+
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(18) };
+            var jOpts = new JsonSerializerOptions(JsonSerializerDefaults.Web) { PropertyNameCaseInsensitive = true };
+            int peersSynced = 0, totalPacks = 0, totalRemaps = 0, totalMixes = 0, filesDl = 0, filesUl = 0;
+            bool anySettings = false;
+            var names = new List<string>();
+
+            foreach (var (peerUrl, peerLabel) in targets)
+            {
+                try
+                {
+                    var expJson = await http.GetStringAsync(peerUrl + "/api/profile/export", ct);
+                    var remote = JsonSerializer.Deserialize<ProfileImportPayload>(expJson, jOpts);
+                    if (remote == null) continue;
+                    string pName = string.IsNullOrWhiteSpace(remote.DeviceName) ? peerLabel : remote.DeviceName;
+                    names.Add(pName);
+
+                    Directory.CreateDirectory(_customArtDir);
+                    Directory.CreateDirectory(_customAudioDir);
+                    foreach (var f in remote.CustomArtFiles ?? Array.Empty<string>())
+                    {
+                        var safe = IOPath.GetFileName(f);
+                        var lp = IOPath.Combine(_customArtDir, safe);
+                        if (!string.IsNullOrWhiteSpace(safe) && !File.Exists(lp))
+                        {
+                            try { await File.WriteAllBytesAsync(lp, await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(safe)}", ct), ct); filesDl++; } catch { }
+                        }
+                    }
+                    foreach (var f in remote.CustomAudioFiles ?? Array.Empty<string>())
+                    {
+                        var safe = IOPath.GetFileName(f);
+                        var lp = IOPath.Combine(_customAudioDir, safe);
+                        if (!string.IsNullOrWhiteSpace(safe) && !File.Exists(lp))
+                        {
+                            try { await File.WriteAllBytesAsync(lp, await http.GetByteArrayAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(safe)}", ct), ct); filesDl++; } catch { }
+                        }
+                    }
+
+                    var merged = ApplyProfileImportPayload(remote, remote.IsDesktop ? "PC" : "Phone");
+                    totalPacks += merged.Packs;
+                    totalRemaps += merged.Remaps;
+                    totalMixes += merged.Mixes;
+                    if (merged.SettingsApplied) anySettings = true;
+
+                    var remoteArtSet = new HashSet<string>(remote.CustomArtFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                    var remoteAudSet = new HashSet<string>(remote.CustomAudioFiles ?? Array.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+                    var localRemaps = _remaps.All();
+                    var localMixes = _mixes.UserSnapshots();
+                    foreach (var f in CardRemapStore.ReferencedArtFiles(localRemaps).Concat(MixUtil.ReferencedCustomArt(localMixes, _customArtDir)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        var lp = IOPath.Combine(_customArtDir, f);
+                        if (!remoteArtSet.Contains(f) && File.Exists(lp))
+                        {
+                            try { using var bc = new ByteArrayContent(await File.ReadAllBytesAsync(lp, ct)); if ((await http.PostAsync($"{peerUrl}/api/remaps/asset/art/{Uri.EscapeDataString(f)}", bc, ct)).IsSuccessStatusCode) filesUl++; } catch { }
+                        }
+                    }
+                    foreach (var f in CardRemapStore.ReferencedAudioFiles(localRemaps).Concat(MixUtil.ReferencedCustomAudio(localMixes, _customAudioDir)).Distinct(StringComparer.OrdinalIgnoreCase))
+                    {
+                        var lp = IOPath.Combine(_customAudioDir, f);
+                        if (!remoteAudSet.Contains(f) && File.Exists(lp))
+                        {
+                            try { using var bc = new ByteArrayContent(await File.ReadAllBytesAsync(lp, ct)); if ((await http.PostAsync($"{peerUrl}/api/remaps/asset/audio/{Uri.EscapeDataString(f)}", bc, ct)).IsSuccessStatusCode) filesUl++; } catch { }
+                        }
+                    }
+
+                    using var pushBody = new StringContent(JsonSerializer.Serialize(BuildProfileExportPayload(), jOpts), Encoding.UTF8, "application/json");
+                    await http.PostAsync(peerUrl + "/api/profile/import", pushBody, ct);
+                    peersSynced++;
+                }
+                catch { }
+            }
+
+            _lastProfileSyncUtc = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            _lastProfileSyncSummary = peersSynced > 0
+                ? $"Synced with {string.Join(", ", names.Distinct())}"
+                : "No peers reachable";
+            return new
+            {
+                ok = peersSynced > 0,
+                peersSynced,
+                peerNames = names.Distinct().ToArray(),
+                packsMerged = totalPacks,
+                remapsMerged = totalRemaps,
+                mixesMerged = totalMixes,
+                filesDownloaded = filesDl,
+                filesUploaded = filesUl,
+                settingsSynced = anySettings,
+                lastSyncUtc = _lastProfileSyncUtc,
+                summary = _lastProfileSyncSummary,
+            };
+        }
+        finally { _profileSyncGate.Release(); }
+    }
     private sealed record GamepadRumbleRequest(double Strong = 0.5, double Weak = 0.35, int DurationMs = 70);
     private sealed record CustomPackSaveRequest(string? Id = null, string? Name = null, string? Icon = null, string? Color = null);
     private sealed record CustomPackDeleteRequest(string? Id = null);

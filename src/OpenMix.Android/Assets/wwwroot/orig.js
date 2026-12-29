@@ -49,6 +49,14 @@
     const nowFoldTall = padY > 60 && !document.body.classList.contains('tabletop');
     document.body.classList.toggle('fold-tall', nowFoldTall);
     document.body.classList.toggle('fold-sheet', (innerWidth / Math.max(1, innerHeight)) < 1.25);
+    if (!wasFoldTall && nowFoldTall) {
+      try { if (typeof closePocketController === 'function') closePocketController(false); } catch { }
+    } else if (wasFoldTall && !nowFoldTall && settingsCache && !settingsCache.isDesktop && !window.__pkDismissed) {
+      const canAutoPk = !!(settingsCache.pcConnected || settingsCache.tvCompanionConnected || (window.OMAutoDj && window.OMAutoDj.isEnabled && window.OMAutoDj.isEnabled()));
+      if (canAutoPk && !window.__menu) {
+        try { if (typeof openPocketController === 'function') openPocketController(); } catch { }
+      }
+    }
     stage.style.transform = `translate(-50%, -50%) scale(${k})`;
     if (wasFoldTall !== nowFoldTall) {
       if (!canUseVisualizer() && window.OMScreensaver && window.OMScreensaver.isOpen()) window.OMScreensaver.close();
@@ -476,8 +484,10 @@
     const b1Live = !!(state.board && state.board.state === 'connected');
     const b2Live = !!(settingsCache && settingsCache.board2Connected);
     const dbPairPill = isDb ? `<span class="adj-top-pill${b1Live && b2Live ? ' on' : ''}" data-a="db-pair" title="Pair First & Second Board" style="border-color:${b1Live && b2Live ? '#39FF9E' : '#00E5FF'};color:${b1Live && b2Live ? '#8FFFC8' : '#8CF4FF'}">🎛 B1 ${b1Live ? '✓' : '…'} · B2 ${b2Live ? '✓' : '…'}</span>` : '';
+    const isCoverMobile = !!(settingsCache && !settingsCache.isDesktop && !document.body.classList.contains('fold-tall'));
+    const pocketPill = isCoverMobile ? `<span class="adj-top-pill" data-a="pk-open" title="One-Handed Folded Pocket Controller" style="border-color:#FFF10088;color:#FFF799">📱 POCKET</span>` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${dbPairPill}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>${isDb ? 'DOUBLE BOARD' : 'FREESTYLE'}<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${dbPairPill}${pocketPill}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>${isDb ? 'DOUBLE BOARD' : 'FREESTYLE'}<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -485,11 +495,28 @@
       2: [['LOOP', '#EB0C6D'], ['BEAT', '#00BFF3']],
       4: [['BEAT', '#00BFF3'], ['BASS', '#50B048']],
     };
+    const slotAcceptsCard = (card, padIdx) => {
+      if (!card) return true;
+      const t = String(card.type || '').toLowerCase();
+      if (t === 'wild' || t === 'fx') return true;
+      if (t === 'lead') return padIdx === 0;
+      if (t === 'loop') return padIdx === 0 || padIdx === 1 || padIdx === 2;
+      if (t === 'beat') return padIdx === 2 || padIdx === 3 || padIdx === 4;
+      if (t === 'bass') return padIdx === 4;
+      return true;
+    };
+    const canSwapSlots = (fromIdx, toIdx) => {
+      if (fromIdx === toIdx) return false;
+      const cA = state.pads[fromIdx]?.top || null;
+      const cB = state.pads[toIdx]?.top || null;
+      return slotAcceptsCard(cA, toIdx) && slotAcceptsCard(cB, fromIdx);
+    };
     const pVols = mix.partVolumes || [];
     const slots = layer('f-slots');
-    if (!volDrag) {
+    if (!volDrag && !window.__slotDragging) {
       setHtml(slots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
-      slots.querySelectorAll('.o-slot').forEach((el, k) => {
+      const slotEls = Array.from(slots.querySelectorAll('.o-slot'));
+      slotEls.forEach((el, k) => {
         const c = state.pads[k].top;
         const isMuted = c && (vols[k] ?? 0.683) < 0.04;
         el.classList.toggle('dragv', open && !!c);
@@ -499,20 +526,87 @@
         if (!open || !c) {
           el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
           if (c) {
-            let lpTimer = null, didLong = false;
-            el.onpointerdown = () => {
-              didLong = false;
+            let lpTimer = null, didLong = false, didDrag = false, startX = 0, startY = 0, activePid = null, ghost = null, overSlot = -1;
+            const cleanupDrag = () => {
+              clearTimeout(lpTimer);
+              window.__slotDragging = false;
+              el.style.opacity = '';
+              if (ghost) { ghost.remove(); ghost = null; }
+              slotEls.forEach(s => { s.style.outline = ''; s.style.boxShadow = ''; s.querySelectorAll('.sl-droptag').forEach(x => x.remove()); });
+              activePid = null;
+              overSlot = -1;
+            };
+            el.onpointerdown = ev => {
+              didLong = false; didDrag = false; activePid = ev.pointerId;
+              startX = ev.clientX; startY = ev.clientY;
               clearTimeout(lpTimer);
               lpTimer = setTimeout(() => {
+                if (didDrag) return;
                 didLong = true;
                 haptic('heavy');
                 uiSfx('slider_');
                 post('/api/studio', { action: 'volume', slot: k, value: isMuted ? 0.683 : 0 });
                 showToast(isMuted ? `UNMUTED SLOT ${k + 1}` : `MUTED SLOT ${k + 1}`);
-              }, 420);
+              }, 440);
             };
-            el.onpointerup = el.onpointercancel = el.onpointerleave = () => clearTimeout(lpTimer);
-            el.onclick = () => { if (didLong) { didLong = false; return; } haptic('tap'); fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); };
+            el.onpointermove = ev => {
+              if (activePid !== ev.pointerId) return;
+              const dx = ev.clientX - startX, dy = ev.clientY - startY;
+              if (!didDrag && Math.hypot(dx, dy) > 22) {
+                didDrag = true;
+                clearTimeout(lpTimer);
+                window.__slotDragging = true;
+                try { el.setPointerCapture(ev.pointerId); } catch { }
+                haptic('tick');
+                el.style.opacity = '0.35';
+                ghost = document.createElement('div');
+                ghost.id = 'om-drag-ghost';
+                ghost.style.cssText = 'position:fixed;z-index:9990;width:118px;height:118px;border-radius:14px;overflow:hidden;border:3px solid #00E5FF;box-shadow:0 16px 42px #000d,0 0 26px #00E5FF99;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);background:#0c0e18';
+                ghost.innerHTML = `<img src="/art/${encodeURIComponent(c.image || '')}" style="width:100%;height:100%;object-fit:cover;display:block">`;
+                document.body.appendChild(ghost);
+                slotEls.forEach((s, idx) => {
+                  if (idx === k) return;
+                  if (canSwapSlots(k, idx)) {
+                    s.style.outline = '4px dashed #00E5FF';
+                    s.style.boxShadow = '0 0 36px rgba(0,229,255,.55)';
+                    const hasCard = !!state.pads[idx]?.top;
+                    s.insertAdjacentHTML('beforeend', `<div class="sl-droptag" style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,229,255,.16);color:#fff;font:900 28px/1 var(--o-avenir,sans-serif);letter-spacing:.14em;text-shadow:0 2px 10px #000;pointer-events:none;z-index:8">${hasCard ? '⇄ SWAP' : '↓ MOVE'}</div>`);
+                  }
+                });
+              }
+              if (didDrag && ghost) {
+                ghost.style.left = ev.clientX + 'px';
+                ghost.style.top = ev.clientY + 'px';
+                let hit = -1;
+                slotEls.forEach((s, idx) => {
+                  if (idx === k || !canSwapSlots(k, idx)) return;
+                  const r = s.getBoundingClientRect();
+                  const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+                  if (inside) hit = idx;
+                  s.style.outline = inside ? '5px solid #39FF9E' : '4px dashed #00E5FF';
+                  s.style.boxShadow = inside ? '0 0 46px rgba(57,255,158,.75)' : '0 0 36px rgba(0,229,255,.55)';
+                });
+                if (hit !== overSlot && hit >= 0) haptic('tap');
+                overSlot = hit;
+              }
+            };
+            el.onpointerup = ev => {
+              if (activePid !== ev.pointerId) return;
+              const target = overSlot;
+              const wasDragging = didDrag;
+              cleanupDrag();
+              if (wasDragging && target >= 0 && canSwapSlots(k, target)) {
+                const hadTarget = !!state.pads[target]?.top;
+                haptic('heavy');
+                uiSfx('card_place');
+                post('/api/slots/swap', { from: k, to: target }).then(r => r.json()).then(d => {
+                  if (d && d.ok) showToast(hadTarget ? `⇄ SWAPPED SLOT ${k + 1} ↔ SLOT ${target + 1}` : `→ MOVED TO SLOT ${target + 1}`);
+                  else if (d && d.error) showToast(d.error.toUpperCase());
+                }).catch(() => {});
+              }
+            };
+            el.onpointercancel = () => cleanupDrag();
+            el.onclick = () => { if (didLong || didDrag) { didLong = false; didDrag = false; return; } haptic('tap'); fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); };
           } else {
             el.onclick = null;
           }
@@ -3334,6 +3428,7 @@
       `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt" style="color:${window.OMAutoDj?.isEnabled?.() ? '#39FF9E' : '#00E5FF'}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'MIX'} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt" style="color:#00E5FF">STUDIO ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt" style="color:#39FF9E">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-autosync">AUTO-SYNC PROFILE<div class="rt" style="color:${st.autoSyncProfile !== false ? '#39FF9E' : '#9a9aae'}">${st.autoSyncProfile !== false ? ((st.syncPeers && st.syncPeers.length) ? `AUTO · ${st.syncPeers.length} LIVE` : 'AUTO ON') : 'OFF'} ${arr}</div></div>`,
       !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt" style="color:#FFF100">OPEN ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
@@ -4494,6 +4589,8 @@
         });
       }
       else if (a === 'db-pair') openDoubleBoardPairingPrompt();
+      else if (a === 'pk-open') { window.__pkDismissed = false; openPocketController(); }
+      else if (a === 'st-autosync') openAutoSyncProfileModal();
       else if (a === 'pz-mode') {
         const id = e.target.closest('[data-mode]').dataset.mode;
         pauseOpen = false;
@@ -7880,8 +7977,274 @@
       setHtml(pz, pauseHtml());
     } else if (pz) pz.remove();
   }
+  // ---- #16 Board Connect / Disconnect Audio Chime & Haptic Cue ----
+  let _chimeCtx = null, _prevB1Conn = null, _prevB2Conn = null;
+  function playBoardChime(connected) {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!_chimeCtx) _chimeCtx = new AC();
+      if (_chimeCtx.state === 'suspended') _chimeCtx.resume().catch(() => {});
+      const now = _chimeCtx.currentTime;
+      const notes = connected ? [523.25, 659.25, 783.99, 987.77, 1174.66] : [392.0, 311.13, 261.63];
+      notes.forEach((freq, idx) => {
+        const osc = _chimeCtx.createOscillator();
+        const gain = _chimeCtx.createGain();
+        osc.type = connected ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, now + idx * (connected ? 0.055 : 0.09));
+        const t0 = now + idx * (connected ? 0.055 : 0.09);
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.exponentialRampToValueAtTime(connected ? 0.16 : 0.14, t0 + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + (connected ? 0.36 : 0.28));
+        osc.connect(gain); gain.connect(_chimeCtx.destination);
+        osc.start(t0); osc.stop(t0 + 0.42);
+      });
+    } catch { }
+  }
+  function watchBoardConnectChimes(state) {
+    const b1 = !!(state && state.board && state.board.state === 'connected');
+    if (_prevB1Conn !== null && b1 !== _prevB1Conn) {
+      playBoardChime(b1);
+      haptic(b1 ? 'double' : 'error');
+      showToast(b1 ? `⚡ BOARD CONNECTED${state.board.name ? ' · ' + state.board.name.toUpperCase() : ''}` : '⚠ DROPMIX BOARD DISCONNECTED');
+    }
+    _prevB1Conn = b1;
+    const b2 = !!(settingsCache && settingsCache.board2Connected);
+    if (_prevB2Conn !== null && b2 !== _prevB2Conn) {
+      playBoardChime(b2);
+      haptic(b2 ? 'double' : 'error');
+      showToast(b2 ? '⚡ BOARD 2 CONNECTED' : '⚠ BOARD 2 DISCONNECTED');
+    }
+    _prevB2Conn = b2;
+  }
+
+  // ---- #1 Full Auto-Sync Profile Modal (PC <-> Pixel Fold <-> Note 10) ----
+  function openAutoSyncProfileModal() {
+    if (!document.getElementById('asp-style')) {
+      const s = document.createElement('style'); s.id = 'asp-style';
+      s.textContent = `#asp-layer{position:fixed;inset:0;z-index:9550;background:rgba(4,6,14,.86);backdrop-filter:blur(8px);display:grid;place-items:center;font-family:var(--o-avenir,sans-serif);color:#fff;padding:16px;box-sizing:border-box}
+        #asp-layer .asp-box{width:min(580px,95vw);max-height:90vh;overflow-y:auto;background:#101322;border:2px solid #39FF9E55;border-radius:22px;padding:20px 22px;box-sizing:border-box;display:flex;flex-direction:column;gap:13px;box-shadow:0 24px 68px #000e}
+        #asp-layer .asp-hd{display:flex;align-items:center;gap:10px}
+        #asp-layer .asp-hd b{font-size:17px;letter-spacing:.14em;flex:1}
+        #asp-layer .asp-sub{font-size:12px;color:#9ea8c4;line-height:1.4}
+        #asp-layer .asp-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:14px;background:#161a2d;border:1px solid #ffffff1c}
+        #asp-layer .asp-chips{display:flex;flex-wrap:wrap;gap:6px}
+        #asp-layer .asp-chips span{padding:5px 10px;border-radius:99px;background:#ffffff10;border:1px solid #ffffff20;font:800 10px/1 inherit;letter-spacing:.09em;color:#d6e4ff}
+        #asp-layer .asp-peers{display:flex;flex-direction:column;gap:7px}
+        #asp-layer .asp-peer{display:flex;align-items:center;justify-content:space-between;padding:9px 12px;border-radius:12px;background:#12241d;border:1px solid #39FF9E44;font:800 11.5px/1 inherit;letter-spacing:.08em}
+        #asp-layer .asp-btn{padding:11px 18px;border-radius:99px;border:1px solid #ffffff30;background:#1d2236;color:#fff;font:900 11.5px/1 inherit;letter-spacing:.11em;cursor:pointer}
+        #asp-layer .asp-btn.pri{background:#39FF9E;color:#05140d;border-color:#39FF9E}
+        #asp-layer .asp-in{flex:1;padding:10px 12px;border-radius:10px;border:1px solid #ffffff2a;background:#0b0d16;color:#fff;font:700 12px/1 inherit}`;
+      document.head.appendChild(s);
+    }
+    let el = document.getElementById('asp-layer');
+    if (!el) { el = document.createElement('div'); el.id = 'asp-layer'; document.body.appendChild(el); }
+    const renderAsp = (statusMsg = '') => {
+      const st = settingsCache || {};
+      const on = st.autoSyncProfile !== false;
+      const peers = st.syncPeers || [];
+      const lastTxt = st.lastProfileSyncSummary || (st.lastProfileSyncUtc ? 'Synced recently' : 'Waiting for another device on Wi-Fi');
+      el.innerHTML = `<div class="asp-box">
+        <div class="asp-hd"><b>☁️ FULL AUTO-SYNC PROFILE</b><button class="asp-btn" id="asp-x">✕</button></div>
+        <div class="asp-sub">Automatically keeps your entire OpenMix profile identical across Windows PC, Pixel Fold, and Galaxy Note 10 over local Wi-Fi.</div>
+        <div class="asp-chips"><span>CUSTOM PACKS</span><span>REMAPPED CARDS + AUDIO/ART</span><span>SAVED MIXES</span><span>ACTIVE DECKS</span><span>SETTINGS</span></div>
+        <div class="asp-row">
+          <div><div style="font:900 12.5px/1.2 inherit;letter-spacing:.1em">AUTO-SYNC OVER WI-FI</div><div style="font-size:11px;color:#93a0be;margin-top:3px">${esc(lastTxt)}</div></div>
+          <button class="asp-btn${on ? ' pri' : ''}" id="asp-tog">${on ? 'ON ✓' : 'OFF'}</button>
+        </div>
+        <div class="asp-peers">
+          <div style="font:800 10.5px/1 inherit;letter-spacing:.14em;color:#8fa0c2">DEVICES ONLINE ON WI-FI (${peers.length})</div>
+          ${peers.length ? peers.map(p => `<div class="asp-peer"><span>${p.isDesktop ? '🖥️' : '📱'} ${esc(String(p.name || 'OpenMix Device').toUpperCase())}</span><span style="color:#8FFFC8;font-size:10px">READY ✓</span></div>`).join('')
+            : `<div style="font-size:11.5px;color:#8892ad;padding:8px 10px;background:#141726;border-radius:10px">Open OpenMix on another phone or PC on the same Wi-Fi, or enter its IP below.</div>`}
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input class="asp-in" id="asp-ip" placeholder="Optional manual IP (e.g. 192.168.1.24)">
+          <button class="asp-btn pri" id="asp-now">🔄 SYNC NOW</button>
+        </div>
+        ${statusMsg ? `<div style="font:800 11.5px/1.35 inherit;color:#8CF4FF;text-align:center">${esc(statusMsg)}</div>` : ''}
+      </div>`;
+      el.querySelector('#asp-x').onclick = () => { haptic('tap'); el.remove(); };
+      el.onclick = ev => { if (ev.target === el) el.remove(); };
+      el.querySelector('#asp-tog').onclick = () => {
+        haptic('heavy');
+        const next = !on;
+        if (settingsCache) settingsCache.autoSyncProfile = next;
+        post('/api/settings', { autoSyncProfile: next }).then(r => r.json()).then(d => { settingsCache = d; renderAsp(next ? 'Auto-Sync enabled!' : 'Auto-Sync paused'); window.OrigUI.render(lastState); });
+      };
+      el.querySelector('#asp-now').onclick = () => {
+        haptic('heavy');
+        const ip = (el.querySelector('#asp-ip')?.value || '').trim();
+        renderAsp('Syncing Custom Packs, Remaps, Mixes & Settings…');
+        post('/api/profile/sync', ip ? { peerUrl: ip } : {}).then(r => r.json()).then(res => {
+          if (res && res.ok) {
+            mixesCache = null; decksCache = null;
+            fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; renderAsp(`✓ ${res.summary || 'Synced!'} (+${res.packsMerged || 0} packs, +${res.remapsMerged || 0} remaps, +${res.mixesMerged || 0} mixes, ${res.filesDownloaded || 0}↓/${res.filesUploaded || 0}↑ files)`); window.OrigUI.render(lastState); });
+          } else {
+            renderAsp(res?.error || 'No other OpenMix device found on Wi-Fi.');
+          }
+        }).catch(() => renderAsp('Sync request failed.'));
+      };
+    };
+    fetch('/api/settings').then(r => r.json()).then(d => { settingsCache = d; renderAsp(); }).catch(() => renderAsp());
+  }
+
+  // ---- #17 Folded Cover-Screen "Pocket Controller" Layout (Pixel Fold) ----
+  let pkTarget = 'local'; // 'local' | 'pc'
+  let pkIdx = 0;
+  let pkPcState = null;
+  let pkTimer = null;
+  function closePocketController(markDismissed = true) {
+    if (markDismissed) window.__pkDismissed = true;
+    if (pkTimer) { clearInterval(pkTimer); pkTimer = null; }
+    const ex = document.getElementById('pk-layer');
+    if (ex) ex.remove();
+  }
+  function openPocketController() {
+    if (pkTimer) { clearInterval(pkTimer); pkTimer = null; }
+    if (!document.getElementById('pk-style')) {
+      const s = document.createElement('style'); s.id = 'pk-style';
+      s.textContent = `#pk-layer{position:fixed;inset:0;z-index:9400;background:#05060c;color:#fff;font-family:var(--o-avenir,sans-serif);display:flex;flex-direction:column;padding:12px 14px 16px;box-sizing:border-box;gap:10px;user-select:none;touch-action:pan-y}
+        #pk-layer .pk-top{display:flex;align-items:center;gap:8px}
+        #pk-layer .pk-pill{padding:7px 12px;border-radius:99px;border:1.5px solid #ffffff28;background:#121524;color:#d6e4ff;font:900 10.5px/1 inherit;letter-spacing:.11em;cursor:pointer}
+        #pk-layer .pk-pill.on{border-color:#00E5FF;background:#00E5FF22;color:#8CF4FF}
+        #pk-layer .pk-pill.exp{margin-left:auto;border-color:#FFF10066;color:#FFF799}
+        #pk-layer .pk-hero{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative}
+        #pk-layer .pk-art{width:min(68vw,250px);aspect-ratio:1;border-radius:20px;overflow:hidden;border:3px solid var(--pkc,#00E5FF);box-shadow:0 16px 46px #000d,0 0 28px var(--pkc,#00E5FF55);background:#0c0e18;position:relative}
+        #pk-layer .pk-art img{width:100%;height:100%;object-fit:cover;display:block}
+        #pk-layer .pk-meta{text-align:center;max-width:92vw}
+        #pk-layer .pk-meta b{display:block;font-size:17px;letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #pk-layer .pk-meta span{display:block;font-size:12px;color:#9ea8c4;letter-spacing:.09em;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        #pk-layer .pk-slots{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;width:100%}
+        #pk-layer .pk-sl{padding:8px 4px;border-radius:12px;background:#121524;border:2px solid var(--sc,#ffffff22);text-align:center;font:900 10px/1.1 inherit;letter-spacing:.06em;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+        #pk-layer .pk-sl.cur{background:#1b2238;box-shadow:0 0 14px var(--sc,#00E5FF55)}
+        #pk-layer .pk-sl.muted{opacity:.38;text-decoration:line-through}
+        #pk-layer .pk-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;width:100%}
+        #pk-layer .pk-btn{padding:15px 8px;border-radius:16px;border:1.5px solid #ffffff24;background:#14182a;color:#fff;font:900 12px/1.1 inherit;letter-spacing:.1em;cursor:pointer;text-align:center}
+        #pk-layer .pk-btn:active{transform:scale(.95)}
+        #pk-layer .pk-btn.dm{background:linear-gradient(135deg,#EB0C6D,#FFF100,#00BFF3);color:#060812;border:0;font-weight:900}
+        #pk-layer .pk-btn.on{border-color:#39FF9E;background:#102920;color:#8FFFC8}`;
+      document.head.appendChild(s);
+    }
+    let el = document.getElementById('pk-layer');
+    if (!el) { el = document.createElement('div'); el.id = 'pk-layer'; document.body.appendChild(el); }
+    const pcAvail = !!(settingsCache && settingsCache.pcConnected);
+    if (!pcAvail) pkTarget = 'local';
+
+    const pkPost = (path, body) => {
+      if (pkTarget === 'pc') return post('/api/pc/' + path.replace(/^\/?api\//, ''), body);
+      return post(path, body);
+    };
+    const renderPk = () => {
+      const box = document.getElementById('pk-layer');
+      if (!box) return;
+      const st = (pkTarget === 'pc' && pkPcState) ? pkPcState : (lastState || {});
+      const pads = st.pads || [];
+      const active = pads.map((p, i) => p && p.top ? { i, c: p.top } : null).filter(Boolean);
+      if (pkIdx >= active.length) pkIdx = 0;
+      const cur = active[pkIdx] || null;
+      const mx = st.mix || {};
+      const vols = mx.volumes || [];
+      const bpm = Math.round(mx.tempo || 120);
+      const keyTxt = mx.key ? `${mx.key.replace('♭', 'b')} ${mx.minor ? 'MIN' : 'MAJ'}` : '';
+      const paused = !!st.paused;
+      const adjOn = pkTarget === 'local' && !!(window.OMAutoDj && window.OMAutoDj.isEnabled && window.OMAutoDj.isEnabled());
+      const artSrc = cur && cur.c.image ? (pkTarget === 'pc' ? `/api/pc/art/${encodeURIComponent(cur.c.image)}` : `/art/${encodeURIComponent(cur.c.image)}`) : '/ui/sys_card_back';
+      const cCol = cur ? (COL[cur.c.type] || '#00E5FF') : '#00E5FF';
+      box.innerHTML = `
+        <div class="pk-top">
+          ${(settingsCache && settingsCache.pcConnected) ? `<button class="pk-pill${pkTarget === 'local' ? ' on' : ''}" data-pk="tgt-local">📱 PHONE</button><button class="pk-pill${pkTarget === 'pc' ? ' on' : ''}" data-pk="tgt-pc">🖥️ PC</button>` : `<span class="pk-pill on">📱 POCKET</span>`}
+          <span class="pk-pill">${bpm} BPM${keyTxt ? ' · ' + esc(keyTxt) : ''}</span>
+          <button class="pk-pill exp" data-pk="full">⤢ FULL</button>
+        </div>
+        <div class="pk-hero" id="pk-swipe">
+          <div class="pk-art" style="--pkc:${cCol}"><img src="${artSrc}" alt=""></div>
+          <div class="pk-meta">
+            <b>${cur ? esc(cur.c.name).toUpperCase() : 'NO CARDS ON BOARD'}</b>
+            <span>${cur ? `${esc(cur.c.artist).toUpperCase()} · SLOT ${cur.i + 1}` : 'TAP NEXT OR AUTO-DJ TO START MIXING'}</span>
+          </div>
+        </div>
+        <div class="pk-slots">
+          ${[0, 1, 2, 3, 4].map(i => {
+            const c = pads[i]?.top;
+            const muted = c && (vols[i] ?? 0.683) < 0.04;
+            const col = c ? (COL[c.type] || GLOW[i][0]) : '#ffffff22';
+            const isCur = cur && cur.i === i;
+            return `<button class="pk-sl${isCur ? ' cur' : ''}${muted ? ' muted' : ''}" data-pk="mute" data-i="${i}" style="--sc:${col}">${c ? `S${i + 1}` : '—'}</button>`;
+          }).join('')}
+        </div>
+        <div class="pk-grid">
+          <button class="pk-btn" data-pk="swap">⏮ SWAP</button>
+          <button class="pk-btn${!paused ? ' on' : ''}" data-pk="play">${paused ? '▶ PLAY' : '⏸ PAUSE'}</button>
+          <button class="pk-btn" data-pk="next">⏭ NEXT</button>
+          <button class="pk-btn dm" data-pk="dm">⚡ DROPMIX</button>
+          <button class="pk-btn${adjOn ? ' on' : ''}" data-pk="adj">🎧 AUTO-DJ</button>
+          <button class="pk-btn" data-pk="save">+ SAVE</button>
+        </div>`;
+      // Horizontal swipe on hero art cycles active cards
+      const sw = box.querySelector('#pk-swipe');
+      let sx = 0;
+      if (sw) {
+        sw.ontouchstart = e => { sx = e.touches[0].clientX; };
+        sw.ontouchend = e => {
+          const dx = e.changedTouches[0].clientX - sx;
+          if (Math.abs(dx) > 36 && active.length > 1) {
+            pkIdx = (pkIdx + (dx < 0 ? 1 : -1) + active.length) % active.length;
+            haptic('tick'); renderPk();
+          }
+        };
+      }
+      box.querySelectorAll('[data-pk]').forEach(btn => {
+        btn.onclick = () => {
+          const act = btn.dataset.pk;
+          haptic(act === 'dm' ? 'heavy' : 'tap');
+          if (act === 'full') { closePocketController(true); return; }
+          if (act === 'tgt-local') { pkTarget = 'local'; renderPk(); return; }
+          if (act === 'tgt-pc') { pkTarget = 'pc'; pollPc(); renderPk(); return; }
+          if (act === 'play') pkPost('/api/pause', { on: !paused }).catch(() => {});
+          else if (act === 'dm') pkPost('/api/button', {}).catch(() => {});
+          else if (act === 'swap') {
+            if (pkTarget === 'local' && window.OMAutoDj && window.OMAutoDj.isEnabled && window.OMAutoDj.isEnabled())
+              post('/api/autodj/swap', {}).catch(() => {});
+            else pkPost('/api/studio', { action: 'transition' }).catch(() => {});
+          }
+          else if (act === 'next') {
+            if (pkTarget === 'local' && window.OMAutoDj && window.OMAutoDj.isEnabled && window.OMAutoDj.isEnabled())
+              post('/api/autodj/next', {}).catch(() => {});
+            else pkPost('/api/digital/surprise', {}).catch(() => {});
+          }
+          else if (act === 'adj') {
+            if (pkTarget === 'local') {
+              if (adjOn) post('/api/autodj/stop', {}).catch(() => {});
+              else post('/api/autodj/start', {}).catch(() => {});
+            } else {
+              post('/api/pc/autodj/start', {}).catch(() => {});
+            }
+          }
+          else if (act === 'save') {
+            pkPost('/api/mixes/save', {}).then(() => showToast('MIX SAVED!')).catch(() => {});
+          }
+          else if (act === 'mute') {
+            const idx = +btn.dataset.i;
+            if (!pads[idx]?.top) return;
+            const curMuted = (vols[idx] ?? 0.683) < 0.04;
+            pkPost('/api/studio', { action: 'volume', slot: idx, value: curMuted ? 0.683 : 0 }).catch(() => {});
+          }
+        };
+      });
+    };
+    const pollPc = () => {
+      if (pkTarget === 'pc') fetch('/api/pc/state').then(r => r.json()).then(d => { pkPcState = d; renderPk(); }).catch(() => {});
+      else renderPk();
+    };
+    window.__refreshPocket = renderPk;
+    renderPk();
+    pkTimer = setInterval(pollPc, 900);
+  }
+
   window.OrigUI = {
     render(state) {
+      watchBoardConnectChimes(state);
+      if (window.__refreshPocket && document.getElementById('pk-layer')) window.__refreshPocket();
       locLoad();
       const r = this._render(state); drawPause();
       const n = (state.pads || []).filter(p => p.top).length;     // SnapshotManager.CanTakeSnapshot: minRequiredCards (imported)

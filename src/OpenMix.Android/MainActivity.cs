@@ -1716,6 +1716,7 @@ public class MainActivity : Activity, ISensorEventListener
             _boardStatus.Name = name;
             _boardStatus.ForcedOff = false;
             _boardStatus.State = "connected";
+            TriggerHaptic("double");
             _server?.ApplyBoardDimmer();
             UpdateBoardBatteryNotification();
             _table?.Touch();
@@ -1743,6 +1744,7 @@ public class MainActivity : Activity, ISensorEventListener
             _lightsCts?.Cancel();
             _boardStacks = _board.Contents();
             _boardStatus.State = "lost";
+            TriggerHaptic("error");
             CancelBoardBatteryNotification();
             if (_table != null && _table.Crowd().InGame && !_table.Paused)
             {
@@ -1887,6 +1889,7 @@ public class MainActivity : Activity, ISensorEventListener
             _board2Status.Name = name;
             _board2Status.ForcedOff = false;
             _board2Status.State = "connected";
+            TriggerHaptic("double");
             _server?.ApplyBoardDimmer();
             _table?.Touch();
 
@@ -1912,6 +1915,7 @@ public class MainActivity : Activity, ISensorEventListener
         {
             _lights2Cts?.Cancel();
             _board2Status.State = "lost";
+            TriggerHaptic("error");
             _table?.Touch();
         };
         b2.CardChangedWithUid += (e, uid) =>

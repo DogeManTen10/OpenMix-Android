@@ -596,6 +596,50 @@ public sealed class Table
     }
 
     public Card? Top(int pad) { lock (Lock) return SoundingTop(pad); }
+
+    /// <summary>
+    /// Drag-and-drop slot swapper for Freestyle &amp; Double Board modes: moves or swaps two slots
+    /// if both top cards are valid in their destination slot colors.
+    /// </summary>
+    public ActionResult SwapSlots(int fromPad, int toPad)
+    {
+        if (fromPad < 0 || fromPad >= PadCount || toPad < 0 || toPad >= PadCount)
+            return ActionResult.Fail("Invalid slot.");
+        if (fromPad == toPad)
+            return ActionResult.Success;
+        ActionResult res = ActionResult.Success;
+        Run(() =>
+        {
+            if (Mode.Id is not ("freestyle" or "doubleboard"))
+            {
+                res = ActionResult.Fail("Slot swapping is available in Freestyle and Double Board modes.");
+                return;
+            }
+            var fromTop = TopValid(fromPad)?.Card;
+            var toTop = TopValid(toPad)?.Card;
+            if (fromTop == null && toTop == null)
+            {
+                res = ActionResult.Fail("Nothing to swap.");
+                return;
+            }
+            if (fromTop != null && !Rules.IsTypeValidInSlot(fromTop.Type, toPad))
+            {
+                res = ActionResult.Fail($"{fromTop.Type} cards can't go in slot {toPad + 1}.");
+                return;
+            }
+            if (toTop != null && !Rules.IsTypeValidInSlot(toTop.Type, fromPad))
+            {
+                res = ActionResult.Fail($"{toTop.Type} cards can't go in slot {fromPad + 1}.");
+                return;
+            }
+            var tmp = new List<PadCard>(Pads[fromPad]);
+            Pads[fromPad].Clear();
+            Pads[fromPad].AddRange(Pads[toPad]);
+            Pads[toPad].Clear();
+            Pads[toPad].AddRange(tmp);
+        });
+        return res;
+    }
     public LightCue Lights()
     {
         lock (Lock)
