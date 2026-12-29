@@ -3845,13 +3845,14 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             dir.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
         }
 
+        double entryBeats = entries.Any(e => e.sl.Slot >= Rules.Slots) ? Math.Max(2.0, MixPlaybackMode.BeatsBetweenCards / 2.0) : MixPlaybackMode.BeatsBetweenCards;
         var outBuf = new List<float>();
         var chunk = new float[2400];
         int next = 0;
         double b0 = 0;
         while (outBuf.Count < seconds * rate * 2)
         {
-            while (next < entries.Count && (next == 0 || mix.BeatPosition - b0 >= next * MixPlaybackMode.BeatsBetweenCards))
+            while (next < entries.Count && (next == 0 || mix.BeatPosition - b0 >= next * entryBeats))
             {
                 var (sl, card) = entries[next++];
                 dir.OnSlot(sl.Slot, card!, Rules.AudioParts(card!, sl.Slot), false);

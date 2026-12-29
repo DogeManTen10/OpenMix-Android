@@ -32,7 +32,8 @@ public sealed class MixPlaybackMode : GameMode
         MixId = mixId; Name = name; IsDefault = isDefault;
         _entries = entries.Where(e => e.Pad >= 0 && e.Pad < Rules.MaxSlots).ToList();
         _tempo = tempo; _keyLabel = keyLabel;
-        _interval = TimeSpan.FromSeconds(BeatsBetweenCards * 60.0 / Math.Max(40, tempo));
+        double entryBeats = IsDoubleBoard ? Math.Max(2.0, BeatsBetweenCards / 2.0) : BeatsBetweenCards;
+        _interval = TimeSpan.FromSeconds(entryBeats * 60.0 / Math.Max(40, tempo));
     }
 
     public override void Start() { _entered = 0; _next = DateTime.UtcNow.AddMilliseconds(300); }

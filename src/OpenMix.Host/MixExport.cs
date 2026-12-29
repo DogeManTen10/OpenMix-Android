@@ -61,12 +61,13 @@ public static class MixExport
             dir.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
         }
 
-        // cards at beats 0, 8, 16, ... (Menu_SnapshotViewer beatsBetweenCards); the file runs 90 s
+        // cards at beats 0, 8, 16, ... (or 2x faster for 10-slot Double Board mixes); the file runs 90 s
+        double entryBeats = entries.Any(e => e.sl.Slot >= Rules.Slots) ? Math.Max(2.0, MixPlaybackMode.BeatsBetweenCards / 2.0) : MixPlaybackMode.BeatsBetweenCards;
         var outBuf = new List<float>(); var chunk = new float[2400];       // 50 ms
         int next = 0; double b0 = 0;            // beats count from the first card's entry
         while (outBuf.Count < Seconds * Rate * 2)
         {
-            while (next < entries.Count && (next == 0 || mix.BeatPosition - b0 >= next * MixPlaybackMode.BeatsBetweenCards))
+            while (next < entries.Count && (next == 0 || mix.BeatPosition - b0 >= next * entryBeats))
             {
                 var (sl, card) = entries[next++];
                 dir.OnSlot(sl.Slot, card!, Rules.AudioParts(card!, sl.Slot), false);
