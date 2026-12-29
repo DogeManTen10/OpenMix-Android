@@ -3173,6 +3173,58 @@ app.MapGet("/api/update/apk", () =>
     return Results.File(apkPath, "application/vnd.android.package-archive", "OpenMix-Android.apk", enableRangeProcessing: true);
 });
 
+string? FindLatestWearApk()
+{
+    var candidates = new[]
+    {
+        Path.Combine(root, "updates", "OpenMix-Wear.apk"),
+        @"d:\OpenMix Andriod\src\OpenMix.Wear\bin\Release\net9.0-android\com.DogeManTen.OpenMixWear-Signed.apk",
+    };
+    return candidates
+        .Where(File.Exists)
+        .Select(p => new FileInfo(p))
+        .OrderByDescending(f => f.LastWriteTimeUtc)
+        .FirstOrDefault()?.FullName;
+}
+
+app.MapGet("/api/update/wear/info", () =>
+{
+    var apkPath = FindLatestWearApk();
+    var lanIp = LanAddresses().FirstOrDefault() ?? "127.0.0.1";
+    if (apkPath == null)
+    {
+        return Results.Ok(new
+        {
+            pcVersion = "1.1",
+            apkAvailable = false,
+            apkVersion = "1.1",
+            apkBuildId = "",
+            apkSizeMb = 0.0,
+            apkUpdatedUtc = (DateTime?)null,
+            apkUrl = "",
+        });
+    }
+    var fi = new FileInfo(apkPath);
+    string buildId = $"{fi.LastWriteTimeUtc:yyyyMMdd-HHmmss}-{fi.Length}";
+    return Results.Ok(new
+    {
+        pcVersion = "1.1",
+        apkAvailable = true,
+        apkVersion = "1.1",
+        apkBuildId = buildId,
+        apkSizeMb = Math.Round(fi.Length / (1024.0 * 1024.0), 1),
+        apkUpdatedUtc = fi.LastWriteTimeUtc,
+        apkUrl = $"http://{lanIp}:{opt.Port}/api/update/wear/apk",
+    });
+});
+
+app.MapGet("/api/update/wear/apk", () =>
+{
+    var apkPath = FindLatestWearApk();
+    if (apkPath == null) return Results.NotFound(new { error = "No Wear OS APK found on this PC." });
+    return Results.File(apkPath, "application/vnd.android.package-archive", "OpenMix-Wear.apk", enableRangeProcessing: true);
+});
+
 app.MapGet("/update", () =>
 {
     var apkPath = FindLatestAndroidApk();

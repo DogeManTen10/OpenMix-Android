@@ -108,8 +108,8 @@ Standalone DropMix player for Android phones, tablets, and foldables (`arm64-v8a
 ### 3. OpenMix Wear (`src/OpenMix.Wear`)
 Native gesture-driven circular AMOLED companion for Wear OS 3–6 watches (`armeabi-v7a` + `arm64-v8a`):
 - **Multi-Host Auto-Discovery:** Automatically finds your **OpenMix PC**, **Phone**, and **Google TV** over Wi-Fi with 1-tap switching in the Quick DJ Menu.
-- **Always-On Card Display &amp; Split Wild Faders:** Shows the active card with tempo-synced volume rings; swipe up/down on the left or right half of a Wild card to mix each instrument independently.
-- **Clock-Screen Song Indicator &amp; Full Offline Cache:** Live ongoing song notification while connected, plus offline storage of all 440 card artworks, 30 packs, and saved mixes with **Play on Board** shortcuts.
+- **HD Card Art Everywhere &amp; Split Wild Faders:** Displays razor-sharp `800×800` `ARGB_8888` HD card artwork across the active deck, Always-On Display, Card Details, Full-Screen Gallery, Collection, Saved Mixes, and Clock-Screen Song Notification; swipe up/down on the left or right half of a Wild card to mix each instrument independently.
+- **Offline HD Cache &amp; Private Wi-Fi In-App Updater:** Caches all 440 HD artworks, 30 packs, and saved mixes on the watch with **Play on Board** shortcuts, plus a built-in **`⬇ Check for Updates`** button (Quick DJ Menu &amp; Offline Library) that discovers your PC over Wi-Fi and installs Wear OS updates directly on the watch.
 - **Quick Gestures:** Crown / swipe L–R to cycle slots · single tap for Card Details · double tap to mute / snap `0 dB` · triple tap to solo · shake wrist for DropMix transition · long press for Quick DJ Menu.
 
 ### 4. OpenMix Google TV (`src/OpenMix.TV`)

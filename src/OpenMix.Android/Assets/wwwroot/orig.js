@@ -3415,7 +3415,7 @@
       // Collection, used as the deck manager: lit decks are the ones virtual hands draw from
       if (!decksCache || Date.now() - decksAt > 2500) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
       const d = decksCache;
-      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><span class="bd-pill" data-a="col-search" style="margin-right:8px">🔍 SEARCH ALL</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
+      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
         const s1 = LT('Season_1', 'Season 1').toUpperCase(), s2 = LT('Season_2', 'Season 2').toUpperCase();

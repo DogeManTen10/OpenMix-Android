@@ -65,6 +65,7 @@ internal sealed class WearLibraryStore
 {
     private const string Tag = "OpenMixWearLib";
     private const int MaxDiskArtFiles = 700;
+    private const int MaxHdArtPx = 800;
 
     private readonly string _libFile;
     private readonly string _artDir;
@@ -77,8 +78,14 @@ internal sealed class WearLibraryStore
     {
         var baseDir = ctx.FilesDir?.AbsolutePath ?? "/data/local/tmp";
         _libFile = System.IO.Path.Combine(baseDir, "wear_library.json");
-        _artDir = System.IO.Path.Combine(baseDir, "art_cache");
+        _artDir = System.IO.Path.Combine(baseDir, "art_cache_hd");
         try { Directory.CreateDirectory(_artDir); } catch { }
+        // Clean up legacy SD art cache once so upgraded watches automatically fetch crisp HD art
+        var legacyDir = System.IO.Path.Combine(baseDir, "art_cache");
+        if (Directory.Exists(legacyDir))
+        {
+            _ = Task.Run(() => { try { Directory.Delete(legacyDir, recursive: true); } catch { } });
+        }
         LoadFromDisk();
     }
 
@@ -125,7 +132,7 @@ internal sealed class WearLibraryStore
             if (!File.Exists(path)) return null;
             var opts = new BitmapFactory.Options
             {
-                InPreferredConfig = Bitmap.Config.Rgb565,
+                InPreferredConfig = Bitmap.Config.Argb8888,
                 InSampleSize = Math.Max(1, sampleSize)
             };
             return BitmapFactory.DecodeFile(path, opts);
@@ -155,13 +162,43 @@ internal sealed class WearLibraryStore
         return list;
     }
 
-    public void SaveDiskArt(string imageName, byte[] bytes)
+    public byte[] SaveDiskArt(string imageName, byte[] bytes)
     {
-        if (string.IsNullOrWhiteSpace(imageName) || bytes.Length == 0) return;
+        if (string.IsNullOrWhiteSpace(imageName) || bytes.Length == 0) return bytes;
+        byte[] toSave = bytes;
         try
         {
+            // Downscale huge 1536-2048px HD artwork to crisp 640px retina JPEG so Wear OS stays razor-sharp with low RAM/flash footprint
+            var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+            BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, bounds);
+            int maxDim = Math.Max(bounds.OutWidth, bounds.OutHeight);
+            if (maxDim > MaxHdArtPx)
+            {
+                int inSample = 1;
+                while (maxDim / (inSample * 2) >= MaxHdArtPx) inSample *= 2;
+                var decOpts = new BitmapFactory.Options
+                {
+                    InPreferredConfig = Bitmap.Config.Argb8888,
+                    InSampleSize = inSample
+                };
+                using var decoded = BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, decOpts);
+                if (decoded != null)
+                {
+                    float scale = MaxHdArtPx / (float)Math.Max(decoded.Width, decoded.Height);
+                    int tw = Math.Max(1, (int)Math.Round(decoded.Width * scale));
+                    int th = Math.Max(1, (int)Math.Round(decoded.Height * scale));
+                    using var scaled = (decoded.Width > MaxHdArtPx || decoded.Height > MaxHdArtPx)
+                        ? Bitmap.CreateScaledBitmap(decoded, tw, th, true)
+                        : null;
+                    var finalBmp = scaled ?? decoded;
+                    using var ms = new MemoryStream();
+                    finalBmp.Compress(Bitmap.CompressFormat.Jpeg!, 92, ms);
+                    toSave = ms.ToArray();
+                }
+            }
+
             var path = ArtPathFor(imageName);
-            File.WriteAllBytes(path, bytes);
+            File.WriteAllBytes(path, toSave);
 
             // Only prune if we exceed 700 cached artworks (all 440+ DropMix cards fit easily!)
             var files = Directory.GetFiles(_artDir);
@@ -175,6 +212,7 @@ internal sealed class WearLibraryStore
             }
         }
         catch { }
+        return toSave;
     }
 
     private string ArtPathFor(string imageName)

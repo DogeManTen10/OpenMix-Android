@@ -284,17 +284,26 @@ public sealed class WearLiveNotifService : Service
 
         _artImageKey = imageName;
         var host = _host;
-        var url = $"http://{host}/art/{Uri.EscapeDataString(imageName)}";
+        var url = $"http://{host}/art/{Uri.EscapeDataString(imageName)}?q=hd";
 
         _ = Task.Run(async () =>
         {
             try
             {
                 var bytes = await ArtHttp.GetByteArrayAsync(url);
-                var raw = BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length);
+                var bounds = new BitmapFactory.Options { InJustDecodeBounds = true };
+                BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, bounds);
+                int maxDim = Math.Max(bounds.OutWidth, bounds.OutHeight);
+                int sample = 1;
+                while (maxDim / (sample * 2) >= 256) sample *= 2;
+                var raw = BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, new BitmapFactory.Options
+                {
+                    InPreferredConfig = Bitmap.Config.Argb8888,
+                    InSampleSize = sample
+                });
                 if (raw == null) return;
 
-                var circular = MakeCircularThumb(raw, 128);
+                var circular = MakeCircularThumb(raw, 256);
                 raw.Recycle();
 
                 if (string.Equals(_image, imageName, StringComparison.OrdinalIgnoreCase))

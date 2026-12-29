@@ -33,15 +33,20 @@ public sealed class MainActivity : Activity, ISensorEventListener
     private const string PrefShakeKey = "shake_dropmix";
     private const string PrefUltraDimKey = "ultra_dim";
     private const string PrefLiveNotifKey = "live_notif";
+    private const string PrefPcUpdateHostKey = "pc_update_host";
+    private const string PrefWearBuildIdKey = "wear_apk_build_id";
+    private const string WearUpdateInstallAction = "com.DogeManTen.OpenMixWear.UPDATE_INSTALL_RESULT";
     private const int DiscoveryPort = 5051;
     private const int DefaultHttpPort = 5050;
+    private const int DefaultPcPort = 5080;
     private const float UltraDimBrightness = 0.01f;
     private const float LowDimBrightness = 0.12f;
     private const float ActiveBrightness = 0.36f;
     private const long IdleDimDelayMs = 3500;
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromMilliseconds(2200) };
-    private static readonly HttpClient ArtHttp = new() { Timeout = TimeSpan.FromMilliseconds(4500) };
+    private static readonly HttpClient ArtHttp = new() { Timeout = TimeSpan.FromSeconds(12) };
+    private static readonly HttpClient UpdateHttp = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     private readonly Handler _ui = new(Looper.MainLooper!);
     private readonly Dictionary<string, Bitmap> _artCache = new(StringComparer.OrdinalIgnoreCase);
@@ -68,6 +73,8 @@ public sealed class MainActivity : Activity, ISensorEventListener
     private bool _manualLibraryOpen;
     private volatile bool _isActive;
     private volatile bool _isDiscovering;
+    private volatile bool _isCheckingUpdate;
+    private WearUpdateInstallReceiver? _updReceiver;
     private bool _connected;
     private bool _paused;
     private bool _allMuted;
@@ -142,6 +149,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
         _offlineBrowser.PlayMixOnPhoneRequested += OnPlayMixOnPhone;
         _offlineBrowser.ReconnectRequested += () => StartDiscoveryAsync(showFeedback: true, forceBroadcast: true, showPicker: true);
         _offlineBrowser.EnterIpRequested += ShowIpPrompt;
+        _offlineBrowser.CheckUpdatesRequested += CheckForWearUpdatesAsync;
         _offlineBrowser.ReturnToLiveRequested += CloseOfflineBrowser;
         _offlineBrowser.HapticRequested += TriggerHaptic;
 
@@ -233,6 +241,20 @@ public sealed class MainActivity : Activity, ISensorEventListener
         _ui.RemoveCallbacks(_startupOfflineRunnable!);
         SetWindowBrightness(-1f);
         base.OnPause();
+    }
+
+    protected override void OnDestroy()
+    {
+        try
+        {
+            if (_updReceiver != null)
+            {
+                UnregisterReceiver(_updReceiver);
+                _updReceiver = null;
+            }
+        }
+        catch { }
+        base.OnDestroy();
     }
 
     public override bool OnKeyDown(Keycode keyCode, KeyEvent? e)
@@ -354,7 +376,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
     {
         if (string.IsNullOrWhiteSpace(imageName)) return null;
         if (_thumbCache.TryGetValue(imageName, out var mem) && !mem.IsRecycled) return mem;
-        var disk = _library.LoadDiskBitmap(imageName, sampleSize: 4);
+        var disk = _library.LoadDiskBitmap(imageName, sampleSize: 2);
         if (disk != null)
         {
             if (_thumbCache.Count >= 90)
@@ -569,9 +591,9 @@ public sealed class MainActivity : Activity, ISensorEventListener
 
                 int total = all.Count;
                 int done = total - missing.Count;
-                RunOnUiThread(() => _offlineBrowser.SetSyncProgress($"CACHING ART {done}/{total}…"));
+                RunOnUiThread(() => _offlineBrowser.SetSyncProgress($"CACHING HD ART {done}/{total}…"));
 
-                using var sem = new SemaphoreSlim(6);
+                using var sem = new SemaphoreSlim(4);
                 int completedSinceRefresh = 0;
                 var tasks = missing.Select(async img =>
                 {
@@ -579,15 +601,15 @@ public sealed class MainActivity : Activity, ISensorEventListener
                     try
                     {
                         if (!_isActive || !_connected) return;
-                        var bytes = await ArtHttp.GetByteArrayAsync($"http://{host}/art/{Uri.EscapeDataString(img)}");
+                        var bytes = await ArtHttp.GetByteArrayAsync($"http://{host}/art/{Uri.EscapeDataString(img)}?q=hd");
                         _library.SaveDiskArt(img, bytes);
                         int cur = Interlocked.Increment(ref done);
                         int batch = Interlocked.Increment(ref completedSinceRefresh);
-                        if (batch % 16 == 0 || cur == total)
+                        if (batch % 12 == 0 || cur == total)
                         {
                             RunOnUiThread(() =>
                             {
-                                _offlineBrowser.SetSyncProgress(cur < total ? $"CACHING ART {cur}/{total}…" : null);
+                                _offlineBrowser.SetSyncProgress(cur < total ? $"CACHING HD ART {cur}/{total}…" : null);
                                 _offlineBrowser.RefreshIfVisible();
                             });
                         }
@@ -795,6 +817,7 @@ public sealed class MainActivity : Activity, ISensorEventListener
             _ultraDim ? "🌙 AOD Dim: ULTRA" : "🌙 AOD Dim: LOW",
             "📺 Switch TV / Phone",
             "⌨️ Enter TV / Phone IP",
+            "⬇ Check for Updates",
             "❓ Gestures Guide"
         };
 
@@ -849,11 +872,373 @@ public sealed class MainActivity : Activity, ISensorEventListener
                         ShowIpPrompt();
                         break;
                     case 11:
+                        CheckForWearUpdatesAsync();
+                        break;
+                    case 12:
                         ShowGesturesGuide();
                         break;
                 }
             })
             ?.Show();
+    }
+
+    private sealed record WearUpdateInfo(string Host, bool ApkAvailable, string Version, string BuildId, double SizeMb, string ApkUrl, string UpdatedText);
+
+    private void CheckForWearUpdatesAsync()
+    {
+        if (_isCheckingUpdate) return;
+        _isCheckingUpdate = true;
+        OnUserInteracted();
+        _deck.ShowFlash("CHECKING UPDATES…", StemColors.Cyan);
+        _offlineBrowser.SetSyncProgress("CHECKING FOR UPDATES…");
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var info = await FindWearUpdateServerAsync();
+                RunOnUiThread(() =>
+                {
+                    _offlineBrowser.SetSyncProgress(null);
+                    if (info == null)
+                    {
+                        _deck.ShowFlash("PC NOT FOUND", StemColors.Red);
+                        new AlertDialog.Builder(this)
+                            .SetTitle("Check for Updates")
+                            ?.SetMessage("Could not reach OpenMix PC on Wi-Fi.\nMake sure OpenMix is running on your PC on the same network.")
+                            ?.SetPositiveButton("OK", (_, _) => { })
+                            ?.Show();
+                        return;
+                    }
+                    if (!info.ApkAvailable || string.IsNullOrWhiteSpace(info.ApkUrl))
+                    {
+                        new AlertDialog.Builder(this)
+                            .SetTitle("Check for Updates")
+                            ?.SetMessage($"Connected to PC ({info.Host}), but no Wear OS APK is staged yet.")
+                            ?.SetPositiveButton("OK", (_, _) => { })
+                            ?.Show();
+                        return;
+                    }
+
+                    var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private);
+                    string installedId = prefs?.GetString(PrefWearBuildIdKey, "") ?? "";
+                    bool isNewer = !string.Equals(installedId, info.BuildId, StringComparison.OrdinalIgnoreCase);
+
+                    string title = isNewer ? "Update Available!" : "Up to Date";
+                    string msg = isNewer
+                        ? $"OpenMix Wear v{info.Version}\nSize: {info.SizeMb:0.0} MB\nPC: {info.Host}\n{info.UpdatedText}"
+                        : $"OpenMix Wear v{info.Version} is already up to date ({info.SizeMb:0.0} MB).";
+
+                    new AlertDialog.Builder(this)
+                        .SetTitle(title)
+                        ?.SetMessage(msg)
+                        ?.SetPositiveButton(isNewer ? "INSTALL UPDATE" : "REINSTALL", (_, _) =>
+                        {
+                            DownloadAndInstallWearApkAsync(info);
+                        })
+                        ?.SetNegativeButton("CLOSE", (_, _) => { })
+                        ?.Show();
+                });
+            }
+            catch (Exception ex)
+            {
+                RunOnUiThread(() =>
+                {
+                    _offlineBrowser.SetSyncProgress(null);
+                    _deck.ShowFlash("UPDATE ERROR", StemColors.Red);
+                    Log.Warn(Tag, "Wear update check failed: " + ex.Message);
+                });
+            }
+            finally
+            {
+                _isCheckingUpdate = false;
+            }
+        });
+    }
+
+    private async Task<WearUpdateInfo?> ProbeWearUpdateHostAsync(string host, int timeoutMs = 1500)
+    {
+        if (string.IsNullOrWhiteSpace(host)) return null;
+        try
+        {
+            using var cts = new CancellationTokenSource(timeoutMs);
+            using var resp = await Http.GetAsync($"http://{host}/api/update/wear/info", cts.Token);
+            if (!resp.IsSuccessStatusCode) return null;
+            var json = await resp.Content.ReadAsStringAsync(cts.Token);
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            bool avail = root.TryGetProperty("apkAvailable", out var av) && av.ValueKind == JsonValueKind.True;
+            string ver = root.TryGetProperty("apkVersion", out var ve) ? (ve.GetString() ?? "1.1") : "1.1";
+            string bid = root.TryGetProperty("apkBuildId", out var be) ? (be.GetString() ?? "") : "";
+            double mb = root.TryGetProperty("apkSizeMb", out var se) && se.ValueKind == JsonValueKind.Number ? se.GetDouble() : 0;
+            string url = $"http://{host}/api/update/wear/apk";
+            string updTxt = "";
+            if (root.TryGetProperty("apkUpdatedUtc", out var ue) && ue.ValueKind == JsonValueKind.String && DateTime.TryParse(ue.GetString(), out var dt))
+                updTxt = "Built " + dt.ToLocalTime().ToString("MMM d, h:mm tt");
+            try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutString(PrefPcUpdateHostKey, host)?.Apply(); } catch { }
+            return new WearUpdateInfo(host, avail, ver, bid, mb, url, updTxt);
+        }
+        catch { return null; }
+    }
+
+    private async Task<WearUpdateInfo?> FindWearUpdateServerAsync()
+    {
+        var prefs = GetSharedPreferences(PrefsName, FileCreationMode.Private);
+        string savedPc = prefs?.GetString(PrefPcUpdateHostKey, "") ?? "";
+
+        // 1. Try saved PC host & current host first
+        foreach (var cand in new[] { savedPc, _host }.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var hit = await ProbeWearUpdateHostAsync(cand, 1400);
+            if (hit != null) return hit;
+        }
+
+        // 2. UDP discovery broadcast (5051) — PC responds with its IP + port 5080
+        var udpCands = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var udp = new UdpClient();
+            udp.EnableBroadcast = true;
+            var payload = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+            var targets = new List<IPEndPoint>();
+            foreach (var bc in GetSubnetBroadcasts()) targets.Add(new(bc, DiscoveryPort));
+            targets.Add(new(IPAddress.Broadcast, DiscoveryPort));
+            foreach (var ep in targets) { try { await udp.SendAsync(payload, payload.Length, ep); } catch { } }
+
+            var deadline = DateTime.UtcNow.AddMilliseconds(900);
+            while (DateTime.UtcNow < deadline)
+            {
+                try
+                {
+                    using var cts = new CancellationTokenSource(240);
+                    var recv = await udp.ReceiveAsync(cts.Token);
+                    using var doc = JsonDocument.Parse(Encoding.UTF8.GetString(recv.Buffer));
+                    if (doc.RootElement.TryGetProperty("ip", out var ipEl))
+                    {
+                        var ip = ipEl.GetString() ?? recv.RemoteEndPoint.Address.ToString();
+                        int port = doc.RootElement.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : DefaultPcPort;
+                        udpCands.Add($"{ip}:{port}");
+                        if (port != DefaultPcPort) udpCands.Add($"{ip}:{DefaultPcPort}");
+                    }
+                }
+                catch { break; }
+            }
+        }
+        catch { }
+
+        foreach (var cand in udpCands)
+        {
+            var hit = await ProbeWearUpdateHostAsync(cand, 1400);
+            if (hit != null) return hit;
+        }
+
+        // 3. Fast LAN TCP :5080 sweep (handles Wear OS Bluetooth proxy where UDP broadcast does not cross!)
+        var localIps = GetLocalLanIps();
+        var prefixes = new List<string>();
+        void AddPrefix(string? p) { if (!string.IsNullOrWhiteSpace(p) && !prefixes.Contains(p)) prefixes.Add(p); }
+        foreach (var lip in localIps)
+        {
+            var p = ExtractSubnetPrefix(lip);
+            if (p != null && !IsWearProxySubnet(p)) AddPrefix(p);
+        }
+        var sp1 = ExtractSubnetPrefix(savedPc); if (sp1 != null && !IsWearProxySubnet(sp1)) AddPrefix(sp1);
+        var sp2 = ExtractSubnetPrefix(_host); if (sp2 != null && !IsWearProxySubnet(sp2)) AddPrefix(sp2);
+        AddPrefix("192.168.1.");
+        AddPrefix("192.168.0.");
+        AddPrefix("10.0.0.");
+
+        WearUpdateInfo? found = null;
+        foreach (var prefix in prefixes)
+        {
+            if (found != null) break;
+            using var sweepCts = new CancellationTokenSource(3200);
+            using var gate = new SemaphoreSlim(64);
+            var tasks = new List<Task>();
+            for (int last = 1; last <= 254; last++)
+            {
+                string ip = prefix + last;
+                if (localIps.Contains(ip)) continue;
+                tasks.Add(Task.Run(async () =>
+                {
+                    try
+                    {
+                        await gate.WaitAsync(sweepCts.Token);
+                        try
+                        {
+                            if (found != null) return;
+                            using var tcp = new TcpClient();
+                            using var connCts = CancellationTokenSource.CreateLinkedTokenSource(sweepCts.Token);
+                            connCts.CancelAfter(700);
+                            await tcp.ConnectAsync(ip, DefaultPcPort, connCts.Token);
+                            var hit = await ProbeWearUpdateHostAsync($"{ip}:{DefaultPcPort}", 1200);
+                            if (hit != null)
+                            {
+                                found = hit;
+                                sweepCts.Cancel();
+                            }
+                        }
+                        finally { gate.Release(); }
+                    }
+                    catch { }
+                }));
+            }
+            try { await Task.WhenAll(tasks); } catch { }
+        }
+        return found;
+    }
+
+    private void DownloadAndInstallWearApkAsync(WearUpdateInfo info)
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(26) && !(PackageManager?.CanRequestPackageInstalls() ?? true))
+        {
+            new AlertDialog.Builder(this)
+                .SetTitle("Allow App Installs")
+                ?.SetMessage("Enable 'Allow from this source' for OpenMix so the watch can install updates, then tap Check for Updates again.")
+                ?.SetPositiveButton("OPEN SETTINGS", (_, _) =>
+                {
+                    try
+                    {
+                        var intent = new Intent(Android.Provider.Settings.ActionManageUnknownAppSources,
+                            Android.Net.Uri.Parse($"package:{PackageName}"));
+                        StartActivity(intent);
+                    }
+                    catch { }
+                })
+                ?.SetNegativeButton("CANCEL", (_, _) => { })
+                ?.Show();
+            return;
+        }
+
+        _deck.ShowFlash("DOWNLOADING…", StemColors.Cyan);
+        _offlineBrowser.SetSyncProgress("DOWNLOADING UPDATE…");
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                string apkPath = System.IO.Path.Combine(CacheDir?.AbsolutePath ?? "/data/local/tmp", "openmix_wear_update.apk");
+                using var resp = await UpdateHttp.GetAsync(info.ApkUrl, HttpCompletionOption.ResponseHeadersRead);
+                resp.EnsureSuccessStatusCode();
+                long total = resp.Content.Headers.ContentLength ?? -1;
+                using (var src = await resp.Content.ReadAsStreamAsync())
+                using (var dst = File.Create(apkPath))
+                {
+                    var buf = new byte[32768];
+                    long readTotal = 0;
+                    int lastPct = -1;
+                    int n;
+                    while ((n = await src.ReadAsync(buf, 0, buf.Length)) > 0)
+                    {
+                        await dst.WriteAsync(buf, 0, n);
+                        readTotal += n;
+                        if (total > 0)
+                        {
+                            int pct = (int)Math.Clamp(readTotal * 100 / total, 0, 99);
+                            if (pct != lastPct && (pct % 10 == 0 || pct == 99))
+                            {
+                                lastPct = pct;
+                                RunOnUiThread(() =>
+                                {
+                                    _deck.ShowFlash($"UPDATING {pct}%", StemColors.Cyan);
+                                    _offlineBrowser.SetSyncProgress($"DOWNLOADING {pct}%…");
+                                });
+                            }
+                        }
+                    }
+                }
+
+                try { GetSharedPreferences(PrefsName, FileCreationMode.Private)?.Edit()?.PutString(PrefWearBuildIdKey, info.BuildId)?.Apply(); } catch { }
+
+                RunOnUiThread(() =>
+                {
+                    _deck.ShowFlash("INSTALLING…", StemColors.Green);
+                    _offlineBrowser.SetSyncProgress("INSTALLING UPDATE…");
+                });
+
+                if (_updReceiver == null)
+                {
+                    _updReceiver = new WearUpdateInstallReceiver(this);
+                    var filter = new IntentFilter(WearUpdateInstallAction);
+                    if (OperatingSystem.IsAndroidVersionAtLeast(33))
+                        RegisterReceiver(_updReceiver, filter, ReceiverFlags.NotExported);
+                    else
+                        RegisterReceiver(_updReceiver, filter);
+                }
+
+                var installer = PackageManager!.PackageInstaller;
+                var sessionParams = new PackageInstaller.SessionParams(PackageInstallMode.FullInstall);
+                long apkLen = new FileInfo(apkPath).Length;
+                sessionParams.SetSize(apkLen);
+                int sessionId = installer.CreateSession(sessionParams);
+                using (var session = installer.OpenSession(sessionId))
+                {
+                    using (var outStream = session.OpenWrite("openmix_wear_update.apk", 0, apkLen))
+                    using (var inStream = File.OpenRead(apkPath))
+                    {
+                        await inStream.CopyToAsync(outStream, 65536);
+                        session.Fsync(outStream);
+                    }
+                    var cbIntent = new Intent(WearUpdateInstallAction);
+                    cbIntent.SetPackage(PackageName);
+                    PendingIntentFlags flags = PendingIntentFlags.UpdateCurrent;
+                    if (OperatingSystem.IsAndroidVersionAtLeast(31)) flags |= PendingIntentFlags.Mutable;
+                    var pending = PendingIntent.GetBroadcast(this, sessionId, cbIntent, flags)!;
+                    session.Commit(pending.IntentSender);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warn(Tag, "Wear APK install failed: " + ex);
+                RunOnUiThread(() =>
+                {
+                    _offlineBrowser.SetSyncProgress(null);
+                    _deck.ShowFlash("UPDATE FAILED", StemColors.Red);
+                    new AlertDialog.Builder(this)
+                        .SetTitle("Update Failed")
+                        ?.SetMessage(ex.Message)
+                        ?.SetPositiveButton("OK", (_, _) => { })
+                        ?.Show();
+                });
+            }
+        });
+    }
+
+    private sealed class WearUpdateInstallReceiver : BroadcastReceiver
+    {
+        private readonly MainActivity _owner;
+        public WearUpdateInstallReceiver(MainActivity owner) => _owner = owner;
+
+        public override void OnReceive(Context? context, Intent? intent)
+        {
+            if (intent == null) return;
+            int status = intent.GetIntExtra(PackageInstaller.ExtraStatus, (int)PackageInstallStatus.Failure);
+            string msg = intent.GetStringExtra(PackageInstaller.ExtraStatusMessage) ?? "";
+            if (status == (int)PackageInstallStatus.PendingUserAction)
+            {
+                try
+                {
+                    Intent? confirm = OperatingSystem.IsAndroidVersionAtLeast(33)
+                        ? (Intent?)intent.GetParcelableExtra(Intent.ExtraIntent, Java.Lang.Class.FromType(typeof(Intent)))
+                        : (Intent?)intent.GetParcelableExtra(Intent.ExtraIntent);
+                    if (confirm != null)
+                    {
+                        confirm.AddFlags(ActivityFlags.NewTask);
+                        context?.StartActivity(confirm);
+                        _owner.RunOnUiThread(() => _owner._offlineBrowser.SetSyncProgress(null));
+                        return;
+                    }
+                }
+                catch { }
+            }
+            _owner.RunOnUiThread(() =>
+            {
+                _owner._offlineBrowser.SetSyncProgress(null);
+                if (status == (int)PackageInstallStatus.Success)
+                    _owner._deck.ShowFlash("UPDATED!", StemColors.Green);
+                else
+                    _owner._deck.ShowFlash(string.IsNullOrWhiteSpace(msg) ? "INSTALL FAILED" : "FAILED", StemColors.Red);
+            });
+        }
     }
 
     private void SetLiveNotifEnabled(bool on)
@@ -1385,15 +1770,15 @@ public sealed class MainActivity : Activity, ISensorEventListener
 
         if (string.IsNullOrWhiteSpace(_host) || !_loadingArt.Add(imageName)) return;
 
-        var url = $"http://{_host}/art/{Uri.EscapeDataString(imageName)}";
+        var url = $"http://{_host}/art/{Uri.EscapeDataString(imageName)}?q=hd";
         _ = Task.Run(async () =>
         {
             try
             {
                 var bytes = await ArtHttp.GetByteArrayAsync(url);
-                _library.SaveDiskArt(imageName, bytes);
-                var opts = new BitmapFactory.Options { InPreferredConfig = Bitmap.Config.Rgb565 };
-                var bmp = BitmapFactory.DecodeByteArray(bytes, 0, bytes.Length, opts);
+                var savedBytes = _library.SaveDiskArt(imageName, bytes);
+                var opts = new BitmapFactory.Options { InPreferredConfig = Bitmap.Config.Argb8888 };
+                var bmp = BitmapFactory.DecodeByteArray(savedBytes, 0, savedBytes.Length, opts);
                 if (bmp != null)
                 {
                     RunOnUiThread(() =>

@@ -396,6 +396,7 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
     public event Action<WearSavedMix>? PlayMixOnPhoneRequested;
     public event Action? ReconnectRequested;
     public event Action? EnterIpRequested;
+    public event Action? CheckUpdatesRequested;
     public event Action? ReturnToLiveRequested;
     public event Action<string>? HapticRequested;
 
@@ -595,6 +596,14 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
             {
                 TopMargin = OverlayUi.Dp(Context!, 7f)
             });
+
+            var updBtn = OverlayUi.Pill(Context!, "⬇ CHECK FOR UPDATES", 10.5f, Color.ParseColor("#0F241D"), StemColors.Green, StemColors.Green, 14, 8);
+            updBtn.Click += (_, _) => { HapticRequested?.Invoke("tap"); CheckUpdatesRequested?.Invoke(); };
+            _content.AddView(updBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = OverlayUi.Dp(Context!, 7f)
+            });
             return;
         }
 
@@ -608,6 +617,18 @@ internal sealed class OfflineLibraryOverlay : SwipeBackLayout
             if (_openDeck != null) RenderDeckDetail(_openDeck);
             else if (!string.IsNullOrEmpty(_openTypeFilter)) RenderTypeFilterDetail(_openTypeFilter);
             else RenderDecksList();
+        }
+
+        if (_openMix == null && _openDeck == null && string.IsNullOrEmpty(_openTypeFilter))
+        {
+            var updFooter = OverlayUi.Pill(Context!, "⬇ CHECK FOR UPDATES", 10f, Color.ParseColor("#0F241D"), StemColors.Green, StemColors.Green, 14, 8);
+            updFooter.Click += (_, _) => { HapticRequested?.Invoke("tap"); CheckUpdatesRequested?.Invoke(); };
+            _content.AddView(updFooter, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WrapContent, ViewGroup.LayoutParams.WrapContent)
+            {
+                TopMargin = OverlayUi.Dp(Context!, 10f),
+                BottomMargin = OverlayUi.Dp(Context!, 6f)
+            });
         }
 
         if (!preserveScroll) _scroll.ScrollTo(0, 0);
