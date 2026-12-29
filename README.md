@@ -89,7 +89,7 @@
 
 ### 1. OpenMix PC (`src/OpenMix.Host`)
 Native Windows 10/11 desktop app (Photino WebView2 + Windows Bluetooth LE + NAudio + LAN Host):
-- **Dual Physical DropMix Boards:** Connect **two** Bluetooth LE DropMix boards simultaneously (`DUAL DROPMIX BOARDS`) with independent LEDs, battery monitoring, and card/button handling.
+- **Dual Physical DropMix Boards (PC &amp; Android):** Connect **two** Bluetooth LE DropMix boards simultaneously (`DUAL DROPMIX BOARDS`) with independent LEDs, battery monitoring, and card/button handling on Windows PC and Android.
 - **Song-to-Card Studio &amp; Local AI Art:** Drop any `.mp3`/`.wav`/`.ogg`/`.flac` to auto-detect BPM &amp; key, cut a 4/8/16-bar playable loop, and generate custom DropMix card art locally on your GPU (and share GPU art generation with Android over Wi-Fi).
 - **Native PS5 DualSense &amp; Xbox Controller Engine:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput with beat-synced card-matched rumble, **DualSense Lightbar** card color sync, **Adaptive Triggers**, and **Controller Speaker SFX**.
 - **PC-Exclusive Modes &amp; Fullscreen:** **DropBeat Mode** (dual-saber rhythm mode), 1-click **OpenXR PCVR** launcher, true borderless fullscreen (`F11` / `Alt+Enter`), **Online Room** sharing over the internet, and **Visualizer Screensaver**.

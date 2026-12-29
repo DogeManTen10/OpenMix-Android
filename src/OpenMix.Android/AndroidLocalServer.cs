@@ -91,9 +91,14 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     internal bool HasSPenDevice { get; set; }
     internal Func<(bool Connected, bool Active, string Name)>? GetHdmiStatus { get; set; }
     internal Func<bool?, (bool Connected, bool Active, string Name)>? ToggleHdmiStage { get; set; }
+    internal Func<AndroidDropMixBoard?>? GetBoard2 { get; set; }
+    internal Func<BoardStatus?>? GetBoard2Status { get; set; }
+    internal Action<bool>? OnDualBoardModeChanged { get; set; }
+    internal bool DualBoardMode => _dualBoardMode;
     internal bool SPenAirActionsEnabled => HasSPenDevice && _sPenAirActions;
     private readonly List<(long Ts, int Pct)> _boardBattHistory = new();
     private readonly object _boardBattLock = new();
+    private bool _dualBoardMode;
     private double _boardLedDimmer = 1.0;
     private bool _boardAutoWake = true;
     private bool _sPenAirActions = true;
@@ -110,6 +115,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     internal void ApplyBoardDimmer()
     {
         if (_getBoard() is { } b) b.LedDimmer = _boardLedDimmer;
+        if (GetBoard2?.Invoke() is { } b2) b2.LedDimmer = _boardLedDimmer;
     }
     internal string ExecuteSPenAction(string action)
     {
@@ -632,6 +638,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
                 if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
+                if (r.TryGetProperty("dualBoardMode", out var dualv)) _dualBoardMode = dualv.GetBoolean();
                 if (r.TryGetProperty("boardLedDimmer", out var bldv)) _boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0);
                 if (r.TryGetProperty("boardAutoWake", out var bawv)) _boardAutoWake = bawv.GetBoolean();
                 if (r.TryGetProperty("sPenAirActions", out var spv)) _sPenAirActions = spv.GetBoolean();
@@ -780,6 +787,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 discordRedirectUri = _discordRedirectUri,
                 discordWebhookUrl = _discordWebhookUrl,
                 liveLyrics = _liveLyrics,
+                dualBoardMode = _dualBoardMode,
                 boardLedDimmer = _boardLedDimmer,
                 boardAutoWake = _boardAutoWake,
                 sPenAirActions = _sPenAirActions,
@@ -872,6 +880,8 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         handoffPeerCount = _peers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 22),
         liveLyrics = _liveLyrics,
         boardLedDimmer = _boardLedDimmer,
+        dualBoardMode = _dualBoardMode,
+        board2Connected = GetBoard2?.Invoke()?.IsConnected == true,
         boardAutoWake = _boardAutoWake,
         hasSPen = HasSPenDevice,
         sPenAirActions = HasSPenDevice && _sPenAirActions,
@@ -1228,6 +1238,11 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null || req.DiscordRedirectUri is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
+                if (req.DualBoardMode is bool dualb)
+                {
+                    _dualBoardMode = dualb;
+                    OnDualBoardModeChanged?.Invoke(dualb);
+                }
                 if (req.BoardLedDimmer is double bld) { _boardLedDimmer = Math.Clamp(bld, 0.0, 1.0); ApplyBoardDimmer(); }
                 if (req.BoardAutoWake is bool baw) _boardAutoWake = baw;
                 if (req.SPenAirActions is bool spa && HasSPenDevice) _sPenAirActions = spa;
@@ -1308,6 +1323,12 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         if (method == "POST" && r == "board/wake")
         {
             _triggerBoardRetry();
+            if (_dualBoardMode)
+            {
+                var b2 = GetBoard2?.Invoke();
+                if (b2 != null && !b2.IsConnected) b2.StartScan();
+                else if (b2 == null) OnDualBoardModeChanged?.Invoke(true);
+            }
             await WriteJsonAsync(ctx, new { ok = true });
             return;
         }
@@ -1364,10 +1385,20 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                     slots = slotsDiag,
                     batteryHistory = hist,
                 },
-                board2 = new { enabled = false, state = "off", connected = false, name = "", firmware = "", address = "", rssi = 0, battery = -1 },
+                board2 = new
+                {
+                    enabled = _dualBoardMode,
+                    state = GetBoard2Status?.Invoke()?.State ?? (_dualBoardMode ? "searching" : "off"),
+                    connected = GetBoard2?.Invoke()?.IsConnected ?? false,
+                    name = GetBoard2?.Invoke()?.DeviceName ?? GetBoard2Status?.Invoke()?.Name ?? "",
+                    firmware = GetBoard2Status?.Invoke()?.Firmware ?? "",
+                    address = GetBoard2?.Invoke()?.DeviceAddress ?? "",
+                    rssi = GetBoard2?.Invoke()?.LastRssi ?? 0,
+                    battery = GetBoard2Status?.Invoke()?.Battery ?? -1,
+                },
                 ledDimmer = _boardLedDimmer,
                 autoWake = _boardAutoWake,
-                dualBoardMode = false,
+                dualBoardMode = _dualBoardMode,
             });
             return;
         }
@@ -5395,7 +5426,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null, bool? DualBoardMode = null);
     private sealed record GamepadRumbleRequest(double Strong = 0.5, double Weak = 0.35, int DurationMs = 70);
     private sealed record CustomPackSaveRequest(string? Id = null, string? Name = null, string? Icon = null, string? Color = null);
     private sealed record CustomPackDeleteRequest(string? Id = null);

@@ -54,6 +54,7 @@ public event Action<int>? BatteryLevelChanged;
 
 public Func<bool>? SuspendPolling { get; set; }
 public Func<ushort, bool>? NeedsUidCheck { get; set; }
+public Func<string?>? ExcludeAddress { get; set; }
 public string? DeviceName { get; private set; }
 public string? DeviceAddress { get; private set; }
 public int LastRssi { get; private set; }
@@ -199,6 +200,9 @@ public void StartScan()
                 try { dn = d.Name ?? ""; } catch { }
                 if (dn.StartsWith(BoardUuids.NamePrefix, StringComparison.OrdinalIgnoreCase))
                 {
+                    var excl = ExcludeAddress?.Invoke();
+                    if (!string.IsNullOrEmpty(excl) && string.Equals(d.Address, excl, StringComparison.OrdinalIgnoreCase))
+                        continue;
                     Log.Info(Tag, $"Found already-connected DropMix GATT device: {dn} ({d.Address})");
                     OnDeviceFound(d, -40);
                     return;
@@ -237,6 +241,9 @@ public void StopScan()
 private void OnDeviceFound(BluetoothDevice device, int rssi)
 {
     if (_connecting || _disposed) return;
+    var excl = ExcludeAddress?.Invoke();
+    if (!string.IsNullOrEmpty(excl) && string.Equals(device.Address, excl, StringComparison.OrdinalIgnoreCase))
+        return;
     LastRssi = rssi;
     DeviceAddress = device.Address;
     Log.Info(Tag, $"Found DropMix board: {device.Name} ({device.Address}) RSSI={rssi}");

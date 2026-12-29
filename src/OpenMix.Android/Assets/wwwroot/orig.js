@@ -3229,7 +3229,7 @@
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       `<div class="st-row link" data-a="st-boarddiag">BOARD DIAGNOSTICS<div class="rt" style="color:#00E5FF">${Math.round((st.boardLedDimmer ?? 1) * 100)}% LED ${arr}</div></div>`,
-      st.isDesktop ? `<div class="st-row link" data-a="st-dualboard">DUAL DROPMIX BOARDS<div class="rt" style="color:${st.dualBoardMode ? '#39FF9E' : '#bbb'}">${st.dualBoardMode ? (st.board2Connected ? '2 LIVE' : 'ON') : 'OFF'}</div></div>` : '',
+      `<div class="st-row link" data-a="st-dualboard">DUAL DROPMIX BOARDS<div class="rt" style="color:${st.dualBoardMode ? '#39FF9E' : '#bbb'}">${st.dualBoardMode ? (st.board2Connected ? '2 LIVE' : 'ON') : 'OFF'}</div></div>`,
       !st.isDesktop ? `<div class="st-row link" data-a="st-hdmi">HDMI TV STAGE<div class="rt" style="color:${st.hdmiActive ? '#39FF9E' : (st.hdmiConnected ? '#00E5FF' : '#9a9aae')}">${st.hdmiActive ? 'LIVE ON TV' : (st.hdmiConnected ? 'READY' : 'USB-C HDMI')} ${arr}</div></div>` : '',
       st.hasSPen ? `<div class="st-row link" data-a="st-spen">S-PEN AIR ACTIONS<div class="rt" style="color:#00E5FF">${st.sPenAirActions ? 'ON' : 'OFF'}</div></div>` : '',
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">SIDECAR / PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
