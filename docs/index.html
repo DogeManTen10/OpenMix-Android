@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OpenMix — Android, Foldable, Wear OS &amp; Google TV Suite for DropMix</title>
-  <meta name="description" content="OpenMix brings DropMix boards and cards back to life on Android, Foldables, Wear OS watches, Google TV, and Wi-Fi Web Remotes — running 100% locally." />
+  <title>OpenMix — Windows PC, Android, Foldable, Wear OS, Google TV &amp; Web Suite</title>
+  <meta name="description" content="Unofficial, 100% local fan suite bringing DropMix boards, cards, and live stem mixing to Windows PC, Android, Foldables, Wear OS, Google TV, and Web (PWA)." />
   <link rel="icon" type="image/png" href="assets/icon-default.png" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -14,17 +14,20 @@
   <header class="nav">
     <div class="wrap nav-in">
       <a href="#" class="brand">
-        <img src="assets/icon-default.png" alt="OpenMix Icon" />
+        <img src="assets/icon-default.png" alt="OpenMix Logo" />
         <span>OpenMix</span>
       </a>
       <nav class="nav-links" aria-label="Primary">
+        <a href="#web">Web App</a>
         <a href="#features">Features</a>
         <a href="#wear">Wear OS</a>
-        <a href="#gestures">Gestures</a>
         <a href="#tv">Google TV</a>
         <a href="#build">Build</a>
       </nav>
-      <a class="btn btn-sm btn-primary" data-repo-link href="#" target="_blank" rel="noopener">View Source</a>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <a class="btn btn-sm btn-primary" href="./play/">▶ Launch Web</a>
+        <a class="btn btn-sm" data-repo-link href="#" target="_blank" rel="noopener">GitHub</a>
+      </div>
     </div>
   </header>
 
@@ -39,38 +42,76 @@
           </div>
           <h1>DropMix, <span class="prism-text">Reborn</span> Across Every Screen.</h1>
           <p>
-            Keep your physical DropMix board and cards alive on modern <strong>Android phones</strong>,
-            <strong>Foldables (Flex Mode)</strong>, <strong>Wear OS watches</strong>, <strong>Google TV</strong>, and any browser over Wi-Fi —
-            with real-time stem mixing, custom NFC card remapping, AI art upscaling, and zero cloud servers.
+            Keep your physical DropMix boards and cards alive on <strong>Windows PC</strong>,
+            <strong>Android &amp; Foldables</strong>, <strong>Wear OS watches</strong>, <strong>Google TV</strong>, and
+            any modern browser via the <strong>zero-install Web App (PWA)</strong> — with 2K HD card art,
+            Double Board Mode, Endless Auto-DJ, PS5/Xbox controller support, and zero cloud servers.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary" href="./play/">▶ Launch Web App (PWA)</a>
             <a class="btn" href="#build">Build From Source</a>
-            <a class="btn" href="#wear">Watch Companion</a>
+            <a class="btn" href="#features">Explore Suite</a>
             <a class="btn" data-repo-link href="#" target="_blank" rel="noopener">GitHub Repo</a>
           </div>
           <div class="hero-stats">
             <div class="stat">
               <strong>440+ Cards</strong>
-              <span>30 Packs &amp; Custom NFC</span>
+              <span>2K HD Art, Custom Packs &amp; NFC</span>
             </div>
             <div class="stat">
-              <strong>7 Modes</strong>
-              <span>Freestyle to 8P Showdown</span>
+              <strong>4 Classic + Double</strong>
+              <span>Freestyle, Clash, Party, Puzzle &amp; 2-Board</span>
             </div>
             <div class="stat">
-              <strong>3 Platforms</strong>
-              <span>Android · Wear OS · Google TV</span>
+              <strong>5 Platforms</strong>
+              <span>PC · Android · Wear OS · TV · Web</span>
             </div>
           </div>
         </div>
 
         <div class="hero-stage">
           <div class="fold-frame">
-            <img src="assets/phone-folded-freestyle.jpg" alt="OpenMix Android Folded Freestyle live 5-card mix" />
+            <img src="assets/pc-classic-freestyle.jpg" alt="OpenMix Live 5-Card Freestyle Stage" style="aspect-ratio:16/9.2;" />
           </div>
           <div class="hero-watch-float" title="OpenMix Wear split Wild card fader">
             <img src="assets/watch-wild-fader.png" alt="OpenMix Wear split Wild card volume fader on Pixel Watch 4" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zero-Install OpenMix Web (PWA) Spotlight -->
+    <section id="web" style="padding-top:18px;">
+      <div class="wrap">
+        <div class="web-banner">
+          <div>
+            <div class="pill-badge" style="margin-bottom:12px;">Zero-Install Offline PWA · No APK Sideloading Needed</div>
+            <h2 style="font-size:clamp(1.65rem,3vw,2.25rem);font-weight:850;margin-bottom:10px;">OpenMix Web — Play Straight From Chrome</h2>
+            <p style="color:var(--muted);margin-bottom:20px;">
+              Built for locked-down phones, Chromebooks, laptops, and quick sessions anywhere. Install it straight to your home screen over HTTPS, pair a physical Bluetooth LE board, play all 4 classic modes, or import your own local <code>.zip</code> asset pack and custom audio directly into browser IndexedDB.
+            </p>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;">
+              <a class="btn btn-primary" href="./play/">▶ Launch OpenMix Web</a>
+              <a class="btn" href="#build">Desktop &amp; Android Builds</a>
+            </div>
+          </div>
+          <div class="web-pills">
+            <div class="web-mini">
+              <strong>📡 Web Bluetooth Board</strong>
+              <span>Pairs directly with physical DropMix boards over HTTPS with live slot LED sync and battery dimmer.</span>
+            </div>
+            <div class="web-mini">
+              <strong>🎚️ WSOLA Pitch &amp; Tempo</strong>
+              <span>Off-thread Web Worker stretching (70–150 BPM + Circle-of-Fifths keys) and dual Wild stem sliders.</span>
+            </div>
+            <div class="web-mini">
+              <strong>🎮 All 4 Classic Modes</strong>
+              <span>Freestyle, Clash, Party, and Puzzle with pre-start lobbies plus 1-tap Live Host Web Remote join.</span>
+            </div>
+            <div class="web-mini">
+              <strong>📦 100% Local ZIP Importer</strong>
+              <span>Import your own card art, HD art, and audio loops locally in IndexedDB — zero server uploads.</span>
+            </div>
           </div>
         </div>
       </div>
@@ -81,49 +122,101 @@
       <div class="wrap">
         <div class="sec-head">
           <div class="eyebrow">Built for Real Hardware</div>
-          <h2>Everything You Loved About DropMix — Supercharged</h2>
-          <p>Explore what's packed into OpenMix Android, OpenMix Wear, the Wi-Fi Web Remote, and the Custom Card Studio.</p>
+          <h2>Everything in the Modern OpenMix Suite</h2>
+          <p>Switch tabs to inspect every current feature across Windows PC, Android &amp; Foldables, Wear OS, Google TV, and Custom Card Studio.</p>
         </div>
 
         <div class="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="android" type="button">Android &amp; Foldables</button>
-          <button class="tab-btn" data-tab="wear-feat" type="button">Wear OS Companion</button>
-          <button class="tab-btn" data-tab="remote" type="button">Wi-Fi Web Remote</button>
+          <button class="tab-btn active" data-tab="pc" type="button">Windows PC</button>
+          <button class="tab-btn" data-tab="android" type="button">Android &amp; Foldables</button>
+          <button class="tab-btn" data-tab="wear-feat" type="button">Wear OS</button>
           <button class="tab-btn" data-tab="custom" type="button">Custom Cards &amp; AI Art</button>
         </div>
 
-        <!-- Tab 1: Android & Foldables -->
-        <div class="tab-panel active" id="tab-android">
+        <!-- Tab 1: Windows PC -->
+        <div class="tab-panel active" id="tab-pc">
           <div class="feature-grid">
             <article class="card">
               <div class="card-ico">🎛️</div>
-              <h3>Real-Time Audio &amp; Transitions</h3>
-              <p>Instant physical NFC card scanning, authentic Wild card breakdown transitions, synced board LEDs, balanced vocal compression, and independent dual Wild stem volume faders.</p>
-            </article>
-            <article class="card">
-              <div class="card-ico">📱</div>
-              <h3>Foldable &amp; Flex Mode DJ Deck</h3>
-              <p>Automatically activates when folded halfway into Flex Mode with oversized slot controls and 4 live momentary DSP FX pads: <strong>FILTER</strong>, <strong>CRUSH</strong>, <strong>ECHO</strong>, and <strong>WAH</strong>.</p>
+              <h3>Double Board Mode &amp; Classic 4 Modes</h3>
+              <p>Play Freestyle, Clash (Versus), Party, and Puzzle locally or with a physical board — plus <strong>Double Board Mode</strong> with guided 2-step pairing for two physical DropMix boards at once.</p>
             </article>
             <article class="card">
               <div class="card-ico">🎮</div>
-              <h3>7 Full Game Modes</h3>
-              <p>Clash, Party, Puzzle, Freestyle, <strong>Overdrive</strong>, MixGrid, plus an all-new <strong>8-Player Showdown</strong> mode with built-in interactive rules and Wi-Fi remote play.</p>
+              <h3>PS5 DualSense &amp; Xbox Controller Engine</h3>
+              <p>Native Windows HID &amp; XInput support with beat-synced card-matched rumble, <strong>DualSense Lightbar</strong> card color sync, <strong>Adaptive Triggers</strong>, Controller Speaker SFX, and universal <code>○</code>/<code>B</code> back.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎧</div>
+              <h3>Endless Auto-DJ, Lyrics &amp; Discord RPC</h3>
+              <p>Harmonic &amp; BPM-matched Auto-DJ with breakdown drops and genre filters, synced <strong>Live Lyrics</strong>, <strong>Smart Mix (✨ SMART)</strong> Camelot suggestions, and live <strong>Discord Rich Presence</strong>.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎙️</div>
+              <h3>Live Recording, Visualizer &amp; PCVR</h3>
+              <p>Capture uncompressed <code>.wav</code> audio or video mixes (<code>● REC</code>), enjoy the <strong>Visualizer Screensaver</strong> in borderless fullscreen (<code>F11</code>), share an <strong>Online Room</strong>, or launch <strong>OpenXR PCVR</strong>.</p>
             </article>
             <article class="card">
               <div class="card-ico">🔋</div>
-              <h3>Android 16/17 Live Battery Chip</h3>
-              <p>Promoted Ongoing status-bar chip tracks your DropMix board's battery level in real time with color-coded green, amber, and red progress segments.</p>
+              <h3>Board Hardware Diagnostics &amp; LED Dimmer</h3>
+              <p>Live BLE dashboard showing MAC address, signal RSSI (dBm), firmware version, live battery % + 4×AA voltage graph, 5-slot NFC antenna health, and 4-step battery-saving LED dimmer.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📡</div>
+              <h3>LAN Ecosystem &amp; Private Wi-Fi Updater</h3>
+              <p>Auto-discovers on Wi-Fi for Wear OS watches, Android's <strong>Sidecar / PC Remote</strong>, 2-way Saved Mix &amp; Custom Card sync (<code>· FROM PHONE</code> / <code>· FROM PC</code>), and private local APK updates.</p>
+            </article>
+          </div>
+
+          <div class="split-banner">
+            <div class="phone-preview-stage">
+              <div class="phone-bezel" style="max-width:540px;">
+                <img id="pc-preview-img" src="assets/pc-classic-freestyle.jpg" alt="PC — Classic Freestyle 5-Slot Stage" />
+              </div>
+              <div class="watch-pills" id="pc-pills" aria-label="Windows PC screenshots"></div>
+            </div>
+            <div>
+              <div class="pill-badge" style="margin-bottom:12px;">OpenMix.Host · Windows 10 / 11</div>
+              <h3 id="pc-preview-title" style="font-size:1.35rem; margin-bottom:10px;">PC — Classic Freestyle 5-Slot Stage</h3>
+              <p id="pc-preview-desc" style="color:var(--muted); font-size:0.95rem;">
+                Native Photino WebView2 desktop host with 2K HD card artwork, real-time NAudio stem mixing, Windows BLE board support, live lyrics, and fullscreen visualizer.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Android & Foldables -->
+        <div class="tab-panel" id="tab-android">
+          <div class="feature-grid">
+            <article class="card">
+              <div class="card-ico">🎧</div>
+              <h3>Background Auto-DJ &amp; Lock-Screen Controls</h3>
+              <p>Auto-DJ keeps mixing even with the screen off or in other apps, complete with a native Android <strong>MediaSession</strong> lock-screen player (Swap, Play/Pause, Next Mix, Save Mix, Stop).</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📺</div>
+              <h3>HDMI TV Party Kiosk &amp; PC Sidecar Deck</h3>
+              <p>Plug into USB-C → HDMI to project a full-screen TV Visualizer stage while your phone stays a touch DJ deck — or toggle <strong>🎛 SIDECAR</strong> for a wireless 5-fader + XY FX deck for OpenMix PC.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">🎮</div>
+              <h3>Controller Support &amp; S-Pen Air Actions</h3>
+              <p>Full PS5 DualSense &amp; Xbox controller parity with native rumble on Android, plus automatic <strong>Samsung S-Pen Air Actions</strong> exclusively on S-Pen devices for wireless DJ gestures.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📱</div>
+              <h3>Foldables, Flex Mode &amp; Unfolded Visualizer</h3>
+              <p>Adapts seamlessly across slab phones, folded cover screens, unfolded inner displays, and tabletop Flex Mode — unlocking the <strong>Visualizer Screensaver</strong> and Edge-to-Edge Art on unfolded foldables.</p>
             </article>
             <article class="card">
               <div class="card-ico">🎨</div>
-              <h3>16 Switchable Icons &amp; M3 Theme</h3>
-              <p>Switch launcher icons anytime (including Classic DropMix, Wild Prism, Holo Foil, Synthwave, Gold Vinyl) and match the app background to Material You or any custom color.</p>
+              <h3>Classic &amp; Material 3 Themes + HD Widget</h3>
+              <p>Focused <strong>Classic DropMix (Default)</strong> and <strong>Material 3</strong> (live Material You palette) themes, swipeable paginated Settings, live <strong>HD Art Home-Screen Widget</strong>, and Android Live Update battery chip.</p>
             </article>
             <article class="card">
-              <div class="card-ico">💾</div>
-              <h3>Saved Mixes &amp; Direct Export</h3>
-              <p>Save your favorite mixes locally, play them back anytime, and export full audio mixes directly into your phone's <code>Downloads</code> folder.</p>
+              <div class="card-ico">⬇️</div>
+              <h3>Private Wi-Fi Updater &amp; 2-Way Sync</h3>
+              <p>Checks your PC over Wi-Fi for private in-app updates with background notifications, syncs Saved Mixes &amp; Custom Cards two-way, and hands off beat-locked audio to Google TV in one tap.</p>
             </article>
           </div>
 
@@ -135,100 +228,68 @@
               <div class="watch-pills" id="phone-pills" aria-label="Phone folded and unfolded screenshots"></div>
             </div>
             <div>
-              <div class="pill-badge" style="margin-bottom:12px;">Folded &amp; Unfolded · Live Pixel Fold Captures</div>
+              <div class="pill-badge" style="margin-bottom:12px;">OpenMix.Android · Folded &amp; Unfolded Captures</div>
               <h3 id="phone-preview-title" style="font-size:1.35rem; margin-bottom:10px;">Folded — Main Menu Hub</h3>
               <p id="phone-preview-desc" style="color:var(--muted); font-size:0.95rem;">
-                Clean DropMix-inspired landscape home screen for Cards (Collection), Play, and Saved Mixes with neon board slot borders peeking below.
+                Clean landscape home screen for Cards (Collection), Play, and Saved Mixes with neon board slot borders peeking below and 2K HD card artwork bundled out of the box.
               </p>
-              <div class="icon-strip" aria-label="Sample switchable OpenMix app icons">
-                <img src="assets/icon-default.png" alt="Classic Dark Icon" title="Classic Dark" />
-                <img src="assets/icon-classic_dm.png" alt="Classic DropMix Icon" title="Classic DropMix" />
-                <img src="assets/icon-wild_prism.png" alt="Wild Prism Icon" title="Wild Prism" />
-                <img src="assets/icon-holo_chrome.png" alt="Holo Foil Icon" title="Holo Foil" />
-                <img src="assets/icon-neon_synth.png" alt="Synthwave Icon" title="Synthwave" />
-                <img src="assets/icon-gold_vinyl.png" alt="Gold Vinyl Icon" title="Gold Vinyl" />
-                <img src="assets/icon-retro_cassette.png" alt="Tape Deck Icon" title="Tape Deck" />
-                <img src="assets/icon-sunset_heat.png" alt="Sunset Heat Icon" title="Sunset Heat" />
-                <img src="assets/icon-acid_lime.png" alt="Acid Club Icon" title="Acid Club" />
-              </div>
             </div>
           </div>
         </div>
 
-        <!-- Tab 2: Wear OS -->
+        <!-- Tab 3: Wear OS -->
         <div class="tab-panel" id="tab-wear-feat">
           <div class="feature-grid">
             <article class="card">
               <div class="card-ico">⌚</div>
-              <h3>Pure Gesture-First Circular AOD</h3>
-              <p>100% native Android Canvas UI built for round AMOLED watches — zero buttons blocking your card art, ultra-dim resting AOD brightness, and tempo-synced ring breathing.</p>
+              <h3>HD Card Art Everywhere &amp; Circular AOD</h3>
+              <p>Crisp <code>800×800</code> <code>ARGB_8888</code> HD card artwork across the active deck, Always-On Display, Card Details, Full-Screen Gallery, Collection, Saved Mixes, and Clock-Screen chip.</p>
             </article>
             <article class="card">
               <div class="card-ico">🎚️</div>
               <h3>Half-and-Half Wild Card Faders</h3>
-              <p>Swipe down or up on any card to adjust its live volume fader. On two-color Wild cards, the watch splits left/right so you balance both instruments independently.</p>
-            </article>
-            <article class="card">
-              <div class="card-ico">🔔</div>
-              <h3>Live Clock-Screen Notification</h3>
-              <p>Displays a native Wear OS 6 Promoted Ongoing indicator with the last played song and card art while OpenMix is open on your phone — and clears automatically when it closes.</p>
-            </article>
-            <article class="card">
-              <div class="card-ico">📚</div>
-              <h3>Offline Mixes &amp; 440-Card Cache</h3>
-              <p>Automatically syncs your Saved Mixes, all 30 Collection packs, and all 440 card artworks to your watch so you can browse and expand full-screen art completely offline.</p>
+              <p>Swipe up or down on any card to mix live volume with haptic snaps at <code>0 dB</code> and <code>MUTE</code>. Two-color Wild cards split left/right so you balance both instruments independently.</p>
             </article>
             <article class="card">
               <div class="card-ico">📡</div>
-              <h3>Google TV &amp; Phone Auto-Discovery</h3>
-              <p>Directed-subnet UDP + fast LAN sweep finds both your <strong>Google TV</strong> and <strong>Phone</strong> automatically, with a 1-tap <strong>Switch TV / Phone</strong> picker in the Quick DJ Menu.</p>
+              <h3>Multi-Host Auto-Discovery</h3>
+              <p>Automatically discovers your <strong>OpenMix PC</strong>, <strong>Android Phone</strong>, and <strong>Google TV</strong> on Wi-Fi with 1-tap host switching right inside the Quick DJ Menu.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">📚</div>
+              <h3>Offline HD Cache &amp; Play on Board</h3>
+              <p>Caches all 440 HD artworks, 30 packs, and Saved Mixes directly on the watch for instant offline browsing — with <strong>Play on Board</strong> shortcuts when connected.</p>
+            </article>
+            <article class="card">
+              <div class="card-ico">⬇️</div>
+              <h3>Built-In Private Wi-Fi Updater</h3>
+              <p>Tap <strong>Check for Updates</strong> from the Quick DJ Menu or Offline Library to discover your PC over Wi-Fi and install Wear OS app updates right on the watch.</p>
             </article>
             <article class="card">
               <div class="card-ico">⚡</div>
               <h3>Crown BPM Dial &amp; Shake DropMix</h3>
-              <p>Flick your wrist to fire a DropMix transition, open the Crown BPM Dial + Tap Tempo from the quick menu, or launch any Saved Mix directly onto your phone.</p>
+              <p>Spin the crown to cycle cards or dial BPM, double-tap to mute or snap <code>0 dB</code>, triple-tap to solo, and flick your wrist to trigger a DropMix transition.</p>
             </article>
           </div>
         </div>
 
-        <!-- Tab 3: Wi-Fi Web Remote -->
-        <div class="tab-panel" id="tab-remote">
-          <div class="feature-grid">
-            <article class="card">
-              <div class="card-ico">🌐</div>
-              <h3>No App Required for Friends</h3>
-              <p>Anyone on your Wi-Fi scans or visits your phone's local URL (<code>http://&lt;phone-ip&gt;:5050</code>) to join right from Chrome or Safari.</p>
-            </article>
-            <article class="card">
-              <div class="card-ico">📦</div>
-              <h3>All-30-Packs Freestyle Browser</h3>
-              <p>Scroll through every DropMix pack in Freestyle mode, search across all songs &amp; artists, tap 1-button Play or route stems to legal slots, and fire DropMix transitions.</p>
-            </article>
-            <article class="card">
-              <div class="card-ico">🏆</div>
-              <h3>Multiplayer Party &amp; Showdown</h3>
-              <p>Full controller support for Party, Clash / Versus, MixGrid, and 8-Player Showdown with real-time synced game state and turn prompts.</p>
-            </article>
-          </div>
-        </div>
-
-        <!-- Tab 4: Custom Cards & AI Upscaler -->
+        <!-- Tab 4: Custom Cards, Packs & Local AI Art -->
         <div class="tab-panel" id="tab-custom">
           <div class="feature-grid">
             <article class="card">
-              <div class="card-ico">🃏</div>
-              <h3>Duplicate Physical Card Remapper</h3>
-              <p>Bind any duplicate physical DropMix NFC UID to another official card or your own custom <code>.ogg</code>/<code>.wav</code> audio — including 4-stem custom Wild cards with custom transitions.</p>
+              <div class="card-ico">🎨</div>
+              <h3>Local AI Card Art Generator + 84 Offline Styles</h3>
+              <p>Optional local CUDA GPU AI engine listens to your custom song (Whisper lyrics + librosa BPM/key/mood) to paint authentic card art across <strong>20 human mediums</strong>, plus <strong>84 instant offline styles</strong> across 7 swipeable pages.</p>
             </article>
             <article class="card">
-              <div class="card-ico">✨</div>
-              <h3>On-Device 2× / 4× / 8× AI Upscaler</h3>
-              <p>Hold any card in Collection to expand its art full-screen and enhance it locally on your phone's GPU using WebGL2 Anime4K CNN restoration + CAS sharpening (defaults to 4×).</p>
+              <div class="card-ico">📦</div>
+              <h3>Custom Collection Packs &amp; NFC Remapper</h3>
+              <p>Create named Custom Packs with matching <code>OM</code>, geometric, or official 2K pack icons, and remap duplicate physical NFC cards to any official card or custom 4-stem Wild right inside the Card Remapper.</p>
             </article>
             <article class="card">
-              <div class="card-ico">✏️</div>
-              <h3>Full Custom Metadata &amp; Reset</h3>
-              <p>Edit custom card art, title, artist, BPM, key, mode, genre, year, and instruments — and revert any remapped physical card back to its original DropMix identity in one tap.</p>
+              <div class="card-ico">🖨️</div>
+              <h3>63×88mm @ 300 DPI Printable Card Studio</h3>
+              <p>Generate print-ready official-layout Wild and standard cards with auto-imported custom title, artist, art, level, pack emblem, and instrument icons — plus 2K HD artwork bundled on every install.</p>
             </article>
           </div>
         </div>
@@ -276,7 +337,7 @@
               <div class="gesture-item">
                 <span class="g-tag g-yellow">Single Tap</span>
                 <h4>Card Details &amp; Play</h4>
-                <p>Opens full card art, illustrator, BPM, key, genre, year, pack, and <strong>Play on Board</strong>.</p>
+                <p>Opens HD card art, illustrator, BPM, key, genre, year, pack, and <strong>Play on Board</strong>.</p>
               </div>
               <div class="gesture-item">
                 <span class="g-tag g-green">Double Tap</span>
@@ -291,7 +352,7 @@
               <div class="gesture-item">
                 <span class="g-tag g-cyan">Left-Edge Swipe Right</span>
                 <h4>Native Swipe Back</h4>
-                <p>Glides cleanly back through Full-Screen Art → Card Details → Pack / Mix → Live AOD Deck.</p>
+                <p>Glides cleanly back through Full-Screen HD Art → Card Details → Pack / Mix → Live AOD Deck.</p>
               </div>
               <div class="gesture-item">
                 <span class="g-tag g-pink">Shake Wrist</span>
@@ -300,8 +361,8 @@
               </div>
               <div class="gesture-item">
                 <span class="g-tag g-yellow">Long Press</span>
-                <h4>Quick DJ Menu</h4>
-                <p>Access Crown BPM Dial, Mixes &amp; Collection, Reset All 0 dB, Surprise Mix, Pause, and AOD dim level.</p>
+                <h4>Quick DJ Menu &amp; Updater</h4>
+                <p>Switch between PC / Phone / TV, open Crown BPM Dial, Offline HD Collection &amp; Mixes, or Check for Updates.</p>
               </div>
             </div>
           </div>
@@ -317,13 +378,13 @@
             <div class="tv-badge">✦ Hybrid Standalone + Beat-Locked Phone Companion</div>
             <h2>OpenMix for Google TV</h2>
             <p>
-              Turn your living room TV into the ultimate DropMix concert stage. Runs either <strong>Standalone</strong> on Google TV (direct Bluetooth LE board, 48 kHz HDMI audio, Wi-Fi Web Remote, Wear OS watch support) or in <strong>Phone Companion Mode</strong> with <strong>seamless beat-locked Phone ↔ TV audio handoff</strong> — tap the <strong>📺 TV AUDIO</strong> pill right in Freestyle or Settings to switch audio mid-song on the exact same beat!
+              Turn your living room TV into a 4K DropMix concert stage. Runs <strong>Standalone</strong> on Google TV (direct Bluetooth LE board, 48 kHz HDMI audio, Wi-Fi Web Remote, Wear OS watch support) or in <strong>Phone Companion Mode</strong> with <strong>seamless beat-locked Phone ↔ TV audio handoff</strong>.
             </p>
             <ul class="tv-list">
-              <li><strong>Subwoofer Bass Heaviness (0 to +12 dB):</strong> 78 Hz tactile low-shelf + 210 Hz anti-mud dip for under-seat subwoofers without muddying vocals</li>
-              <li><strong>Real 30 fps Per-Stem VU Bars &amp; Wild Slot Colors:</strong> Latency-compensated stem meters, per-slot Wild dual colors, and a living 5-stem concert backdrop</li>
-              <li><strong>4-Style 4K Visualizer:</strong> Stem-aligned <em>Prism Stage</em>, <em>Radial Orb</em>, <em>Neon Waves</em> &amp; <em>Gallery Showcase</em> with <code>◀ ▶</code> touchpad card switching</li>
-              <li><strong>Classic DropMix Mode &amp; Full D-Pad Polish:</strong> Toggle <strong>Classic DropMix Mode</strong> in Mobile or TV Settings to keep only Freestyle, Puzzle, Party &amp; Clash (Versus), plus Full-Screen Big Card Art viewer, DropMix shield Badge popups, responsive TV Size/Overscan fit, OG-card fallback for custom cards, and Pixel Watch 4 TV support</li>
+              <li><strong>Subwoofer Bass Heaviness (0 to +12 dB):</strong> 78 Hz tactile low-shelf + 210 Hz anti-mud dip for living-room subwoofers without muddying vocals</li>
+              <li><strong>Real 30 fps Per-Stem VU Bars &amp; 2K HD Art:</strong> Latency-compensated stem meters, slot-matched Wild dual colors, and crisp HD artwork everywhere</li>
+              <li><strong>4-Style 4K Visualizer:</strong> Stem-aligned <em>Prism Stage</em>, <em>Radial Orb</em>, <em>Neon Waves</em> &amp; <em>Gallery Showcase</em> with <code>◀ ▶</code> D-Pad card switching</li>
+              <li><strong>Living-Room D-Pad Polish:</strong> Full-Screen Big Card Art viewer, DropMix shield Badge popups, <code>+ SAVE MIX</code>, Join QR code, OG-card fallback for custom cards, and TV UI Size / Overscan controls</li>
             </ul>
           </div>
 
@@ -332,7 +393,7 @@
             <img src="assets/tv-visualizer.jpg" alt="OpenMix Google TV 4K Gallery Showcase Visualizer" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
             <img src="assets/tv-art-full.jpg" alt="OpenMix Google TV Full-Screen Card Art Viewer" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
             <img src="assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Control Menu" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness & Classic DropMix Mode" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
+            <img src="assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
           </div>
         </div>
       </div>
@@ -343,30 +404,74 @@
       <div class="wrap">
         <div class="sec-head">
           <div class="eyebrow">Source Code Only · Bring Your Own Copy</div>
-          <h2>Build OpenMix Locally</h2>
+          <h2>Every App in the OpenMix Suite</h2>
           <p>
             To respect copyright and music licensing, <strong>no DropMix audio files, card art packs, or prebuilt APKs are hosted or distributed here</strong>.
-            Clone the source, supply your own legally owned DropMix content locally, and compile with .NET 9.
+            Launch the zero-install Web App directly, or clone the source and compile locally with .NET 9 using your own legally owned assets.
           </p>
         </div>
 
         <div class="dl-grid">
           <div class="dl-card">
             <div class="dl-top">
-              <img src="assets/icon-default.png" alt="OpenMix Android icon" />
+              <img src="assets/icon-default.png" alt="OpenMix Web Logo" />
+              <div>
+                <h3>OpenMix Web (PWA)</h3>
+                <div style="font-size:0.84rem; color:var(--muted);">Chrome / Edge · Zero-Install Offline App</div>
+              </div>
+            </div>
+            <div class="dl-meta">
+              <span class="chip">No APK Needed</span>
+              <span class="chip">Web Bluetooth LE</span>
+              <span class="chip">WSOLA Pitch/BPM</span>
+              <span class="chip">Local ZIP Import</span>
+            </div>
+            <p style="font-size:0.9rem; color:var(--muted);">
+              Installable directly from Chrome on locked-down phones or desktops with all 4 classic modes, dual Wild stem faders, Circle-of-Fifths keys, Web Remote, and 100% local IndexedDB pack importing.
+            </p>
+            <div style="margin-top:auto;">
+              <a class="btn btn-primary" href="./play/">▶ Launch Web App</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <img src="assets/icon-default.png" alt="OpenMix PC Logo" />
+              <div>
+                <h3>OpenMix PC</h3>
+                <div style="font-size:0.84rem; color:var(--muted);">Windows 10 / 11 · Source Only</div>
+              </div>
+            </div>
+            <div class="dl-meta">
+              <span class="chip">Double Board Mode</span>
+              <span class="chip">DualSense &amp; Xbox</span>
+              <span class="chip">Local AI Card Art</span>
+              <span class="chip">Wi-Fi Updater Host</span>
+            </div>
+            <p style="font-size:0.9rem; color:var(--muted);">
+              Full desktop suite with Photino WebView2, Windows BLE, NAudio, DualSense Lightbar &amp; Adaptive Triggers, Song-to-Card Studio, OpenXR PCVR, Online Room, Discord RPC, and LAN sync.
+            </p>
+            <div style="margin-top:auto;">
+              <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse PC Source</a>
+            </div>
+          </div>
+
+          <div class="dl-card">
+            <div class="dl-top">
+              <img src="assets/icon-default.png" alt="OpenMix Android Logo" />
               <div>
                 <h3>OpenMix Android</h3>
                 <div style="font-size:0.84rem; color:var(--muted);">Phones, Tablets &amp; Foldables · Source Only</div>
               </div>
             </div>
             <div class="dl-meta">
-              <span class="chip">Android 10+</span>
-              <span class="chip">Bluetooth LE Board</span>
-              <span class="chip">Flex Mode</span>
-              <span class="chip">Web Remote Host</span>
+              <span class="chip">Background Auto-DJ</span>
+              <span class="chip">HDMI TV Kiosk</span>
+              <span class="chip">PC Sidecar Deck</span>
+              <span class="chip">Controller + S-Pen</span>
             </div>
             <p style="font-size:0.9rem; color:var(--muted);">
-              Full standalone DropMix engine with local audio mixing, all 7 modes, AI upscaled collection art, custom card remapping, live board battery chip, and 1-tap seamless Phone ↔ Google TV audio handoff. Requires your own local DropMix content folder.
+              Standalone mobile DropMix player with 2K HD art bundled, Double Board Mode, Lock-Screen Media Player, Classic &amp; Material 3 themes, HD Art Widget, and private Wi-Fi updates.
             </p>
             <div style="margin-top:auto;">
               <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Android Source</a>
@@ -375,20 +480,20 @@
 
           <div class="dl-card">
             <div class="dl-top">
-              <img src="assets/icon-default.png" alt="OpenMix Wear icon" />
+              <img src="assets/icon-default.png" alt="OpenMix Wear Logo" />
               <div>
                 <h3>OpenMix Wear</h3>
-                <div style="font-size:0.84rem; color:var(--muted);">Wear OS 3 / 4 / 5 / 6 Companion · Source Only</div>
+                <div style="font-size:0.84rem; color:var(--muted);">Wear OS 3–6 Companion · Source Only</div>
               </div>
             </div>
             <div class="dl-meta">
-              <span class="chip">Wear OS API 30+</span>
-              <span class="chip">armeabi-v7a &amp; arm64-v8a</span>
-              <span class="chip">Auto-Discovery</span>
-              <span class="chip">Offline Library</span>
+              <span class="chip">HD Card Art</span>
+              <span class="chip">PC / Phone / TV</span>
+              <span class="chip">Split Wild Faders</span>
+              <span class="chip">Wi-Fi Updater</span>
             </div>
             <p style="font-size:0.9rem; color:var(--muted);">
-              Pure gesture-controlled circular AOD companion with Watch Crown card switching, split Wild card faders, live clock-screen song chip, and offline 440-card browser synced locally from your phone.
+              Pure gesture-controlled circular AMOLED companion with multi-host auto-discovery, 800×800 HD art everywhere, offline 440-card cache, and built-in Wi-Fi update checks.
             </p>
             <div style="margin-top:auto;">
               <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Wear OS Source</a>
@@ -397,20 +502,20 @@
 
           <div class="dl-card">
             <div class="dl-top">
-              <img src="assets/icon-default.png" alt="OpenMix Google TV icon" />
+              <img src="assets/icon-default.png" alt="OpenMix Google TV Logo" />
               <div>
                 <h3>OpenMix Google TV</h3>
                 <div style="font-size:0.84rem; color:var(--muted);">Google TV / Android TV · Source Only</div>
               </div>
             </div>
             <div class="dl-meta">
-              <span class="chip">Android TV API 24+</span>
-              <span class="chip">armeabi-v7a &amp; arm64-v8a</span>
-              <span class="chip">Hybrid Standalone + Mirror</span>
-              <span class="chip">D-Pad + Party Visualizer</span>
+              <span class="chip">Standalone + Companion</span>
+              <span class="chip">Subwoofer EQ</span>
+              <span class="chip">4K Visualizer</span>
+              <span class="chip">D-Pad UI</span>
             </div>
             <p style="font-size:0.9rem; color:var(--muted);">
-              Full-bleed 4K living-room stage with Subwoofer Bass Heaviness EQ, 4-style stem-aligned Visualizer, real 30 fps VU bars, DropMix shield Badge popups, Full-Screen Card Art viewer, D-Pad 7-mode UI, Bluetooth LE board, and beat-locked Phone ↔ TV audio handoff.
+              Full-bleed 4K living-room stage with Subwoofer Bass Heaviness (0 to +12 dB), 4-style Visualizer, 30 fps VU bars, direct BLE board support, and beat-locked Phone ↔ TV handoff.
             </p>
             <div style="margin-top:auto;">
               <a class="btn btn-primary" data-repo-link href="#" target="_blank" rel="noopener">Browse Google TV Source</a>
@@ -420,36 +525,28 @@
 
         <div class="code-box">
           <div class="code-head">
-            <span>Build &amp; Install Locally (.NET 9 Android Workload + ADB)</span>
+            <span>Build Locally (.NET 9 SDK + Android Workload)</span>
             <button id="copy-adb-btn" class="btn btn-sm" type="button">Copy Commands</button>
           </div>
-          <pre id="adb-snippet"># 1. Build Android, Wear OS &amp; Google TV apps locally
-dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Debug
-dotnet build src/OpenMix.Wear/OpenMix.Wear.csproj -c Debug
-dotnet build src/OpenMix.TV/OpenMix.TV.csproj -c Debug
+          <pre id="adb-snippet"># Windows PC (self-contained)
+dotnet publish src/OpenMix.Host/OpenMix.Host.csproj -c Release -r win-x64 --self-contained true -o dist/OpenMix-PC
 
-# 2. Install on your Android phone over USB
-adb install --no-incremental -r src/OpenMix.Android/bin/Debug/net9.0-android/com.DogeManTen.OpenMixAndroid-Signed.apk
+# Android (Phone &amp; Foldable)
+dotnet build src/OpenMix.Android/OpenMix.Android.csproj -c Release
 
-# 3. Install on your Wear OS watch via Wireless ADB
-adb pair &lt;WATCH_IP&gt;:&lt;PAIR_PORT&gt; &lt;6_DIGIT_CODE&gt;
-adb connect &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt;
-adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; install -r src/OpenMix.Wear/bin/Debug/net9.0-android/com.DogeManTen.OpenMixWear-Signed.apk
-adb -s &lt;WATCH_IP&gt;:&lt;CONNECT_PORT&gt; shell pm grant com.DogeManTen.OpenMixWear android.permission.POST_NOTIFICATIONS
+# Wear OS
+dotnet build src/OpenMix.Wear/OpenMix.Wear.csproj -c Release
 
-# 4. Install on Google TV / Android TV via Wireless ADB
-adb connect &lt;TV_IP&gt;:5555
-adb -s &lt;TV_IP&gt;:5555 install --no-incremental -r src/OpenMix.TV/bin/Debug/net9.0-android/com.DogeManTen.OpenMixTV-Signed.apk</pre>
+# Google TV / Android TV
+dotnet build src/OpenMix.TV/OpenMix.TV.csproj -c Release</pre>
         </div>
 
         <div class="card" style="margin-top:22px; background:var(--bg-elev);">
           <h3 style="margin-bottom:8px;">🙏 Built on OpenMix by unisasquatch</h3>
           <p style="font-size:0.92rem; color:var(--muted);">
-            This Android, Foldable, Wear OS, and Google TV suite is proudly built on top of the original Windows
+            This Windows PC, Android, Foldable, Wear OS, Google TV, and Web suite is built on top of the original Windows
             <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener" style="color:var(--cyan); font-weight:700;">OpenMix by unisasquatch</a>
             (licensed under GPL-3.0), which engineered the core DropMix Bluetooth LE board protocol, audio mixing engine, card database, and game rules.
-            Huge thanks to <strong>unisasquatch</strong> for keeping DropMix alive! On-device Collection art enhancement uses MIT-licensed
-            <a href="https://github.com/bloc97/Anime4K" target="_blank" rel="noopener" style="color:var(--cyan); font-weight:700;">Anime4K</a> WebGL2 CNN shaders.
           </p>
         </div>
       </div>
@@ -464,6 +561,7 @@ adb -s &lt;TV_IP&gt;:5555 install --no-incremental -r src/OpenMix.TV/bin/Debug/n
         GPL-3.0 · Not affiliated with Hasbro or Harmonix.
       </div>
       <div class="foot-links">
+        <a href="./play/">Web App (PWA)</a>
         <a data-repo-link href="#" target="_blank" rel="noopener">GitHub</a>
         <a href="https://github.com/unisasquatch/OpenMix" target="_blank" rel="noopener">Upstream OpenMix</a>
         <a href="BOARD.md">Board Protocol</a>
