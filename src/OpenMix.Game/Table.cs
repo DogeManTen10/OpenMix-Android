@@ -164,6 +164,7 @@ public sealed class Table
         GameMode m = name.ToLowerInvariant() switch
         {
             "freestyle" => new FreestyleMode(),
+            "doubleboard" => new DoubleBoardMode(),
             "clash" => new ClashMode(),
             "lanes" or "puzzle" => new LanesMode(),
             "party" => new PartyMode(),

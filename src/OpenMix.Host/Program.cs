@@ -161,7 +161,7 @@ else if (!opt.NoAudio)
     table.BeatClock = () => (clockMix.BeatPosition, clockMix.PlayBpm);
     director.Log += Console.WriteLine;
     var d0 = director; Views.MixState = () => d0.State();
-    director.TempoCreep = table.Mode.Id != "freestyle";
+    director.TempoCreep = table.Mode.Id is not ("freestyle" or "doubleboard");
     table.PadChanged += (pad, _) => padQueue.Writer.TryWrite(pad);
     table.Music += cmd =>
     {
@@ -210,9 +210,9 @@ else if (!opt.NoAudio)
             try
             {
                 bool playing = table.Mode.Id == "mixplay";
-                director.TempoCreep = table.Mode.Id != "freestyle" && !playing;
+                director.TempoCreep = table.Mode.Id is not ("freestyle" or "doubleboard") && !playing;
                 director.PinMaster = playing;
-                director.SlotFxEnabled = table.Mode.Id != "freestyle";       // studio mode has no per-slot FX DSP
+                director.SlotFxEnabled = table.Mode.Id is not ("freestyle" or "doubleboard");       // studio mode has no per-slot FX DSP
                 if (!playing && mixVolumesBefore != null)
                 {   // leaving mix playback: the studio levels come back (the original's audio reads the viewer's only in state 9)
                     for (int i = 0; i < 5; i++) director.SetSlotVolume(i, mixVolumesBefore[i]);
@@ -581,7 +581,7 @@ bool classicDropMixMode = false;
 app.MapPost("/api/mode", (ModeRequest req) =>
 {
     string modeName = (req.Mode ?? "freestyle").ToLowerInvariant();
-    if (classicDropMixMode && modeName is "overdrive" or "showdown" or "mixgrid")
+    if (classicDropMixMode && modeName is "doubleboard" or "overdrive" or "showdown" or "mixgrid")
         modeName = "freestyle";
     var o = new Dictionary<string, string>(modePrefs.TryGetValue(modeName, out var saved) ? saved : new Dictionary<string, string>());
     foreach (var kv in req.Options ?? new Dictionary<string, string>()) o[kv.Key] = kv.Value;
@@ -589,7 +589,16 @@ app.MapPost("/api/mode", (ModeRequest req) =>
     o["overdriveBoard"] = Path.Combine(root, "data", "overdrive_leaderboard.json");
     o["showdownBoard"] = Path.Combine(root, "data", "showdown_leaderboard.json");
     var r = table.SetMode(modeName, o);
-    if (r.Ok && walkthrough.Active) walkthrough.Skip();         // leaving Freestyle ends the introduction
+    if (r.Ok)
+    {
+        if (walkthrough.Active) walkthrough.Skip();         // leaving Freestyle ends the introduction
+        bool wantDual = modeName == "doubleboard";
+        if (wantDual != dualBoardMode)
+        {
+            dualBoardMode = wantDual;
+            EnsureBoard2Loop();
+        }
+    }
     return r.Ok ? Results.Ok() : Results.BadRequest(new { error = r.Error });
 });
 // Freestyle studio panel: tempo, key (circle of fifths), mode, per-slot volume, live FX pads
@@ -621,7 +630,7 @@ void ApplyLiveFxPad(string? fx)
 app.MapPost("/api/studio", (StudioRequest req) =>
 {
     if (director == null) return Results.BadRequest(new { error = "Audio is off." });
-    if (table.Mode.Id != "freestyle") return Results.BadRequest(new { error = "The studio controls are for Freestyle." });
+    if (table.Mode.Id is not ("freestyle" or "doubleboard")) return Results.BadRequest(new { error = "The studio controls are for Freestyle." });
     switch (req.Action)
     {
         case "open": director.SetStudioOpen(req.Value is null || req.Value > 0); break;
@@ -748,7 +757,6 @@ try
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
         if (sr.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) discordWebhookUrl = dwus.Trim();
         if (sr.TryGetProperty("liveLyrics", out var llv)) liveLyrics = llv.GetBoolean();
-        if (sr.TryGetProperty("dualBoardMode", out var dualv)) dualBoardMode = dualv.GetBoolean();
         if (sr.TryGetProperty("boardLedDimmer", out var bldv)) { boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0); BoardLights.Dimmer = boardLedDimmer; }
         if (sr.TryGetProperty("boardAutoWake", out var bawv)) boardAutoWake = bawv.GetBoolean();
         if (sr.TryGetProperty("chameleonColors", out var chv)) chameleonColors = chv.GetBoolean();
@@ -4139,7 +4147,7 @@ app.MapPost("/api/wear/action", (WearActionRequest req) =>
     switch (act)
     {
         case "dropmix":
-            if (table.Mode.Id == "freestyle" && director != null) director.RandomTransition();
+            if (table.Mode.Id is "freestyle" or "doubleboard" && director != null) director.RandomTransition();
             else table.Button(null);
             msg = "DROPMIX!"; break;
         case "bpm":

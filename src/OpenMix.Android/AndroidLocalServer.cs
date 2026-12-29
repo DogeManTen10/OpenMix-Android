@@ -638,7 +638,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
                 if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
-                if (r.TryGetProperty("dualBoardMode", out var dualv)) _dualBoardMode = dualv.GetBoolean();
                 if (r.TryGetProperty("boardLedDimmer", out var bldv)) _boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0);
                 if (r.TryGetProperty("boardAutoWake", out var bawv)) _boardAutoWake = bawv.GetBoolean();
                 if (r.TryGetProperty("sPenAirActions", out var spv)) _sPenAirActions = spv.GetBoolean();
@@ -1273,7 +1272,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         {
             var req = await ReadJsonAsync<ModeRequest>(ctx) ?? new ModeRequest(null, null);
             string modeName = (req.Mode ?? "freestyle").ToLowerInvariant();
-            if (_classicDropMixMode && modeName is "overdrive" or "showdown" or "mixgrid")
+            if (_classicDropMixMode && modeName is "doubleboard" or "overdrive" or "showdown" or "mixgrid")
                 modeName = "freestyle";
             var o = new Dictionary<string, string>(_modePrefs.TryGetValue(modeName, out var saved) ? saved : new Dictionary<string, string>());
             if (req.Options != null) foreach (var kv in req.Options) o[kv.Key] = kv.Value;
@@ -1284,7 +1283,16 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             o["overdriveBoard"] = IOPath.Combine(_dataDir, "overdrive_leaderboard.json");
             o["showdownBoard"] = IOPath.Combine(_dataDir, "showdown_leaderboard.json");
             var res = _table.SetMode(modeName, o);
-            if (res.Ok && _walkthrough.Active) _walkthrough.Skip();
+            if (res.Ok)
+            {
+                if (_walkthrough.Active) _walkthrough.Skip();
+                bool wantDual = modeName == "doubleboard";
+                if (wantDual != _dualBoardMode)
+                {
+                    _dualBoardMode = wantDual;
+                    OnDualBoardModeChanged?.Invoke(wantDual);
+                }
+            }
             if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
             else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
             return;
@@ -1498,7 +1506,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         {
             var req = await ReadJsonAsync<StudioRequest>(ctx) ?? new StudioRequest(null, null, null);
             if (_director == null) { await WriteJsonAsync(ctx, new { error = "Audio is off." }, 400); return; }
-            if (_table.Mode.Id != "freestyle") { await WriteJsonAsync(ctx, new { error = "The studio controls are for Freestyle." }, 400); return; }
+            if (_table.Mode.Id is not ("freestyle" or "doubleboard")) { await WriteJsonAsync(ctx, new { error = "The studio controls are for Freestyle." }, 400); return; }
             switch (req.Action)
             {
                 case "open": _director.SetStudioOpen(req.Value is null || req.Value > 0); break;
@@ -4535,7 +4543,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             lastCard,
             slots,
             vu = _vu?.Now(),
-            game = (m.Id == "freestyle" || m.Id == "mixplay") ? null : m.View(null),
+            game = (m.Id == "freestyle" || m.Id == "doubleboard" || m.Id == "mixplay") ? null : m.View(null),
         };
     }
 
@@ -4546,7 +4554,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         switch (act)
         {
             case "dropmix":
-                if (_table.Mode.Id == "freestyle" && _director != null) _director.RandomTransition();
+                if (_table.Mode.Id is "freestyle" or "doubleboard" && _director != null) _director.RandomTransition();
                 else _table.Button(null);
                 msg = "DROPMIX!";
                 break;

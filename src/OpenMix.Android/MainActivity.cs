@@ -1488,7 +1488,7 @@ public class MainActivity : Activity, ISensorEventListener
             _mix.Log += msg => Log.Info(Tag, msg);
             _director = new MixDirector(_mix, audioDir);
             _director.Log += msg => Log.Info(Tag, msg);
-            _director.TempoCreep = _table.Mode.Id != "freestyle";
+            _director.TempoCreep = _table.Mode.Id is not ("freestyle" or "doubleboard");
 
             _vu = new VuMeters(_mix);
             _vu.Start(_appCts!.Token);
@@ -1990,9 +1990,9 @@ public class MainActivity : Activity, ISensorEventListener
                         if (_director != null && _mix != null)
                         {
                             bool playing = _table.Mode.Id == "mixplay";
-                            _director.TempoCreep = _table.Mode.Id != "freestyle" && !playing;
+                            _director.TempoCreep = _table.Mode.Id is not ("freestyle" or "doubleboard") && !playing;
                             _director.PinMaster = playing;
-                            _director.SlotFxEnabled = _table.Mode.Id != "freestyle";
+                            _director.SlotFxEnabled = _table.Mode.Id is not ("freestyle" or "doubleboard");
                             _server?.RestoreMixVolumesIfNeeded();
                             if (_table.Mode.Id != "lanes") _director.Finale = false;
                             var (inGame, progress) = _table.Crowd();

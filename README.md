@@ -74,7 +74,7 @@
 
 ## Core Features (PC &amp; Android)
 
-- **7 Local &amp; Board Game Modes + Classic DropMix Mode:** Clash (Versus), Party, Puzzle, Freestyle, **Overdrive**, MixGrid, **8-Player Showdown**, and **DropHero 5-Lane** rhythm mode — every mode playable locally with built-in pass-and-play hands or a physical board (Digital Cards picker exclusive to Freestyle), or switch to **Classic DropMix Mode** for the original 4 modes.
+- **4 Classic DropMix Modes + Double Board Mode:** Clash (Versus), Party, Puzzle, and Freestyle — every mode playable locally with built-in pass-and-play hands or a physical board (Digital Cards picker exclusive to Freestyle) — plus **Double Board Mode** (shown when Classic DropMix Mode is off) with automatic 2-step board pairing prompts (pair Board 1 → pair Board 2) that automatically enables the second board on enter and disables it on exit.
 - **Endless Auto-DJ Mode:** Continuously builds and evolves harmonic &amp; BPM-matched 4–5 card mixes (smooth stem swaps, 4-bar breakdown drops, Wild pivots, configurable 8/16/32-bar pace &amp; genre filter) — runs natively in the background on Android with screen off and native **Lock-Screen Media Player controls** (Swap, Play/Pause, Next Mix, Save Mix, Stop).
 - **Custom Packs, Card Remapper &amp; 2K HD Collection:** Create your own named **Custom Collection Packs** with custom icons (`OM`, 8 geometric emblems, or any official 2K pack icon), assign remapped NFC cards directly into any Custom or official pack inside the **Card Remapper**, print authentic **63×88mm @ 300 DPI** DropMix cards, browse alphabetized Collection sections with sticky Season headers, and sync **Saved Mixes + Custom Cards** two-way between PC and Android over Wi-Fi (`· FROM PHONE` / `· FROM PC` tags).
 - **Full Controller Support on PC &amp; Android:** Native Bluetooth &amp; USB **PS5 DualSense** and **Xbox** controller support on both Windows PC and Android with native controller rumble, circular menu cursor, beat-bouncing Freestyle slot navigation, and universal `○`/`B` back navigation (plus DualSense Lightbar, Adaptive Triggers, and Controller Speaker SFX on PC).
@@ -89,10 +89,10 @@
 
 ### 1. OpenMix PC (`src/OpenMix.Host`)
 Native Windows 10/11 desktop app (Photino WebView2 + Windows Bluetooth LE + NAudio + LAN Host):
-- **Dual Physical DropMix Boards (PC &amp; Android):** Connect **two** Bluetooth LE DropMix boards simultaneously (`DUAL DROPMIX BOARDS`) with independent LEDs, battery monitoring, and card/button handling on Windows PC and Android.
+- **Double Board Mode (PC &amp; Android):** Dedicated game mode (shown when Classic DropMix Mode is off) that guides you step-by-step to pair Board 1 then Board 2 over Bluetooth LE, automatically enables the 2nd board on enter, and disables it cleanly on exit.
 - **Song-to-Card Studio &amp; Local AI Art:** Drop any `.mp3`/`.wav`/`.ogg`/`.flac` to auto-detect BPM &amp; key, cut a 4/8/16-bar playable loop, and generate custom DropMix card art locally on your GPU (and share GPU art generation with Android over Wi-Fi).
 - **Native PS5 DualSense &amp; Xbox Controller Engine:** Built-in Windows HID (DualSense USB &amp; Bluetooth) + XInput with beat-synced card-matched rumble, **DualSense Lightbar** card color sync, **Adaptive Triggers**, and **Controller Speaker SFX**.
-- **PC-Exclusive Modes &amp; Fullscreen:** **DropBeat Mode** (dual-saber rhythm mode), 1-click **OpenXR PCVR** launcher, true borderless fullscreen (`F11` / `Alt+Enter`), **Online Room** sharing over the internet, and **Visualizer Screensaver**.
+- **PC Features &amp; Fullscreen:** 1-click **OpenXR PCVR** launcher, true borderless fullscreen (`F11` / `Alt+Enter`), **Online Room** sharing over the internet, and **Visualizer Screensaver**.
 - **Full Ecosystem &amp; Private Wi-Fi Updater Host:** Auto-discovers on LAN (`UDP :5051`) for **Wear OS watches**, Android's **`SIDECAR / PC REMOTE`**, 2-way Saved Mixes &amp; Remap Sync, and serves private local Wi-Fi APK updates (`/update` + QR code) to your Android devices.
 
 ### 2. OpenMix Android (`src/OpenMix.Android`)

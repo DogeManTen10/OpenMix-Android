@@ -66,7 +66,7 @@
     }
     const tag = (e.target && e.target.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (lastState && lastState.mode && lastState.mode.id === 'freestyle' && !(window.OMDigital && window.OMDigital.isOpen())) {
+    if (lastState && lastState.mode && (lastState.mode.id === 'freestyle' || lastState.mode.id === 'doubleboard') && !(window.OMDigital && window.OMDigital.isOpen())) {
       if (e.key === 's' || e.key === 'S') {
         e.preventDefault();
         const isOpen = !!((lastState.mix || {}).studioOpen);
@@ -472,8 +472,12 @@
       : `<svg viewBox="0 0 48 48" width="42" height="42" fill="#FF2D55"><circle cx="24" cy="24" r="13"/></svg>`;
     const recTimeStr = fRecOn ? `${String(Math.floor(fRecSec / 60)).padStart(2, '0')}:${String(Math.floor(fRecSec % 60)).padStart(2, '0')}` : '';
     const handoffSvg = `<svg viewBox="0 0 48 48" width="40" height="40" fill="none" stroke="currentColor" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="13" width="18" height="26" rx="3"/><path d="M25 22h14m-6-6l6 6-6 6"/><path d="M31 11h8a2 2 0 0 1 2 2v22a2 2 0 0 1-2 2h-8"/></svg>`;
+    const isDb = m && m.id === 'doubleboard';
+    const b1Live = !!(state.board && state.board.state === 'connected');
+    const b2Live = !!(settingsCache && settingsCache.board2Connected);
+    const dbPairPill = isDb ? `<span class="adj-top-pill${b1Live && b2Live ? ' on' : ''}" data-a="db-pair" title="Pair First & Second Board" style="border-color:${b1Live && b2Live ? '#39FF9E' : '#00E5FF'};color:${b1Live && b2Live ? '#8FFFC8' : '#8CF4FF'}">🎛 B1 ${b1Live ? '✓' : '…'} · B2 ${b2Live ? '✓' : '…'}</span>` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>FREESTYLE<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${dbPairPill}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>${isDb ? 'DOUBLE BOARD' : 'FREESTYLE'}<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -2272,19 +2276,128 @@
     { id: 'party', icon: 'sys_party', label: 'PARTY', count: '1-5' },
     { id: 'lanes', icon: 'icon_lanes', label: 'PUZZLE', count: '1' },
     { id: 'freestyle', icon: 'sys_studio', label: 'FREESTYLE', count: null },
-    { id: 'overdrive', icon: 'sys_overdrive', label: 'OVERDRIVE', count: '1-4' },
-    { id: 'showdown', icon: 'sys_showdown', label: 'SHOWDOWN', count: '2-8' },
-    { id: 'mixgrid', icon: 'sys_mixgrid', label: 'MIXGRID', count: '1' },
   ];
   function isClassicDropMixMode() {
     return !!(settingsCache && settingsCache.classicDropMixMode);
   }
   function visibleModes() {
     if (isClassicDropMixMode()) return MODE_LIST.filter(x => CLASSIC_MODE_IDS.has(x.id));
-    const list = [...MODE_LIST, { id: 'drophero', icon: 'sys_freestyle', label: 'DROPHERO', count: '5-LANE' }];
-    if (settingsCache && settingsCache.isDesktop && settingsCache.dropBeatMode)
-      list.push({ id: 'dropbeat', icon: 'sys_overdrive', label: 'DROPBEAT', count: '1' });
-    return list;
+    return [...MODE_LIST, { id: 'doubleboard', icon: 'sys_studio', label: 'DOUBLE BOARD', count: '2 BOARDS' }];
+  }
+  let dbPairTimer = null;
+  function closeDoubleBoardPairingPrompt() {
+    if (dbPairTimer) { clearInterval(dbPairTimer); dbPairTimer = null; }
+    const ex = document.getElementById('dbp-layer');
+    if (ex) ex.remove();
+  }
+  function leaveDoubleBoardIfActive() {
+    closeDoubleBoardPairingPrompt();
+    if (lastState && lastState.mode && lastState.mode.id === 'doubleboard') {
+      if (settingsCache) { settingsCache.dualBoardMode = false; settingsCache.board2Connected = false; }
+      post('/api/mode', { mode: 'freestyle' }).catch(() => {});
+    }
+  }
+  function openDoubleBoardPairingPrompt() {
+    closeDoubleBoardPairingPrompt();
+    if (!document.getElementById('dbp-style')) {
+      const s = document.createElement('style'); s.id = 'dbp-style';
+      s.textContent = `#dbp-layer{position:fixed;inset:0;z-index:9650;background:rgba(4,6,14,.88);backdrop-filter:blur(10px);display:grid;place-items:center;font-family:var(--o-avenir,sans-serif);color:#fff;padding:18px;box-sizing:border-box}
+        #dbp-layer .dbp-box{width:min(560px,95vw);background:#0f1220;border:2px solid #00E5FF66;border-radius:24px;padding:26px 24px;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;box-shadow:0 28px 80px #000f,0 0 42px rgba(0,229,255,.18);animation:dc-in .32s cubic-bezier(.16,1,.3,1) both}
+        #dbp-layer .dbp-step{padding:5px 14px;border-radius:99px;background:#00E5FF22;border:1px solid #00E5FF66;color:#8CF4FF;font:900 11px/1 inherit;letter-spacing:.16em}
+        #dbp-layer .dbp-step.done{background:#39FF9E26;border-color:#39FF9E88;color:#8FFFC8}
+        #dbp-layer h2{margin:0;font-size:24px;letter-spacing:.14em;font-weight:900}
+        #dbp-layer .dbp-sub{font-size:13.5px;color:#b8c2dc;line-height:1.45;max-width:430px}
+        #dbp-layer .dbp-boards{display:flex;align-items:center;justify-content:center;gap:16px;width:100%;margin:4px 0}
+        #dbp-layer .dbp-card{flex:1;max-width:210px;padding:14px 12px;border-radius:16px;background:#161a2e;border:2px solid #ffffff1c;display:flex;flex-direction:column;align-items:center;gap:6px;transition:all .25s ease}
+        #dbp-layer .dbp-card.active{border-color:#00E5FF;box-shadow:0 0 24px rgba(0,229,255,.28);background:#162238}
+        #dbp-layer .dbp-card.ok{border-color:#39FF9E;box-shadow:0 0 24px rgba(57,255,158,.24);background:#11261f}
+        #dbp-layer .dbp-dot{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:900;background:#ffffff12;border:2px solid #ffffff33}
+        #dbp-layer .dbp-card.active .dbp-dot{border-color:#00E5FF;background:#00E5FF24;color:#8CF4FF;animation:dbp-pulse 1.3s ease-in-out infinite}
+        #dbp-layer .dbp-card.ok .dbp-dot{border-color:#39FF9E;background:#39FF9E30;color:#8FFFC8}
+        @keyframes dbp-pulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(0,229,255,.45)}50%{transform:scale(1.07);box-shadow:0 0 0 12px rgba(0,229,255,0)}}
+        #dbp-layer .dbp-lbl{font:900 12px/1.1 inherit;letter-spacing:.12em}
+        #dbp-layer .dbp-st{font:700 10.5px/1.2 inherit;letter-spacing:.08em;color:#93a0be}
+        #dbp-layer .dbp-card.ok .dbp-st{color:#8FFFC8}
+        #dbp-layer .dbp-card.active .dbp-st{color:#8CF4FF}
+        #dbp-layer .dbp-ft{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:100%;margin-top:4px}
+        #dbp-layer .dbp-btn{padding:11px 18px;border-radius:99px;border:1px solid #ffffff33;background:#1b2033;color:#fff;font:900 11.5px/1 inherit;letter-spacing:.11em;cursor:pointer}
+        #dbp-layer .dbp-btn.pri{background:#00E5FF;color:#041018;border-color:#00E5FF}
+        #dbp-layer .dbp-btn.ok{background:#39FF9E;color:#04140d;border-color:#39FF9E}
+        #dbp-layer .dbp-btn.exit{background:#2a141c;border-color:#ff557766;color:#ff99ad}`;
+      document.head.appendChild(s);
+    }
+    const el = document.createElement('div'); el.id = 'dbp-layer';
+    document.body.appendChild(el);
+    let wasB1 = false, finished = false;
+    const renderPrompt = (diag) => {
+      const b1 = (diag && diag.board1) || {};
+      const b2 = (diag && diag.board2) || {};
+      const c1 = !!b1.connected;
+      const c2 = !!b2.connected;
+      if (settingsCache) settingsCache.board2Connected = c2;
+      if (c1 && !wasB1) {
+        wasB1 = true;
+        haptic('double');
+        uiSfx('button_select');
+        if (!c2) showToast('FIRST BOARD PAIRED — NOW PAIR SECOND BOARD!');
+      }
+      if (c1 && c2 && !finished) {
+        finished = true;
+        haptic('heavy');
+        uiSfx('button_select');
+        showToast('BOTH BOARDS PAIRED! 🎛️');
+        setTimeout(() => { closeDoubleBoardPairingPrompt(); if (lastState) window.OrigUI.render(lastState); }, 1300);
+      }
+      const stepLabel = (c1 && c2) ? 'ALL SET · 2 BOARDS LIVE' : (c1 ? 'STEP 2 OF 2' : 'STEP 1 OF 2');
+      const title = (c1 && c2) ? 'BOTH BOARDS PAIRED!' : (c1 ? 'PAIR SECOND BOARD' : 'PAIR FIRST BOARD');
+      const sub = (c1 && c2)
+        ? 'Both physical DropMix boards are connected and ready. Drop cards on either board to mix live!'
+        : (c1
+          ? 'First board connected! Now turn on your second DropMix board and press its DropMix button to pair.'
+          : 'Turn on your first DropMix board and press its DropMix button to connect.');
+      el.innerHTML = `<div class="dbp-box">
+        <div class="dbp-step${c1 && c2 ? ' done' : ''}">${stepLabel}</div>
+        <h2>${title}</h2>
+        <div class="dbp-sub">${sub}</div>
+        <div class="dbp-boards">
+          <div class="dbp-card ${c1 ? 'ok' : 'active'}">
+            <div class="dbp-dot">${c1 ? '✓' : '1'}</div>
+            <div class="dbp-lbl">BOARD 1</div>
+            <div class="dbp-st">${c1 ? esc((b1.name || 'CONNECTED') + (b1.battery >= 0 ? ` · ${b1.battery}%` : '')) : esc((b1.state || 'SCANNING…').toUpperCase())}</div>
+          </div>
+          <div class="dbp-card ${c2 ? 'ok' : (c1 ? 'active' : '')}">
+            <div class="dbp-dot">${c2 ? '✓' : '2'}</div>
+            <div class="dbp-lbl">BOARD 2</div>
+            <div class="dbp-st">${c2 ? esc((b2.name || 'CONNECTED') + (b2.battery >= 0 ? ` · ${b2.battery}%` : '')) : (c1 ? esc((b2.state || 'SCANNING…').toUpperCase()) : 'WAITING FOR BOARD 1')}</div>
+          </div>
+        </div>
+        <div class="dbp-ft">
+          ${!(c1 && c2) ? `<button class="dbp-btn pri" id="dbp-retry">🔄 RETRY SCAN</button>` : `<button class="dbp-btn ok" id="dbp-go">START MIXING</button>`}
+          ${c1 && !c2 ? `<button class="dbp-btn" id="dbp-skip">PLAY WITH 1 BOARD</button>` : ''}
+          ${!(c1 && c2) ? `<button class="dbp-btn exit" id="dbp-exit">← EXIT MODE</button>` : ''}
+        </div>
+      </div>`;
+      const retryBtn = el.querySelector('#dbp-retry');
+      if (retryBtn) retryBtn.onclick = () => { haptic('tap'); post('/api/board/wake', {}).catch(() => {}); showToast('SCANNING FOR DROPMIX BOARDS…'); };
+      const skipBtn = el.querySelector('#dbp-skip');
+      if (skipBtn) skipBtn.onclick = () => { haptic('tap'); closeDoubleBoardPairingPrompt(); if (lastState) window.OrigUI.render(lastState); };
+      const goBtn = el.querySelector('#dbp-go');
+      if (goBtn) goBtn.onclick = () => { haptic('tap'); closeDoubleBoardPairingPrompt(); if (lastState) window.OrigUI.render(lastState); };
+      const exitBtn = el.querySelector('#dbp-exit');
+      if (exitBtn) exitBtn.onclick = () => {
+        haptic('tap');
+        leaveDoubleBoardIfActive();
+        window.__menu = 'play';
+        if (lastState) window.OrigUI.render(lastState);
+      };
+    };
+    const poll = () => {
+      if (!document.getElementById('dbp-layer')) { closeDoubleBoardPairingPrompt(); return; }
+      fetch('/api/board/diagnostics').then(r => r.json()).then(renderPrompt).catch(() => {});
+    };
+    renderPrompt(null);
+    poll();
+    dbPairTimer = setInterval(poll, 650);
   }
   function tvAudioPillHtml() {
     if (!settingsCache || !settingsCache.tvCompanionConnected || !settingsCache.tvCompanionReady) return '';
@@ -2891,18 +3004,18 @@
     const renderCm = () => {
       const classic = !!(settingsCache && settingsCache.classicDropMixMode);
       el.innerHTML = `<div class="cm-box">
-        <div class="cm-hd"><b>CLASSIC DROPMIX MODE</b><span style="font:800 11px/1 inherit;letter-spacing:.12em;color:#8ceeff">${classic ? 'CLASSIC 4 MODES' : 'ALL 7 MODES'}</span></div>
-        <div class="cm-sub">Choose whether Mode Select shows all 7 OpenMix game modes or only the 4 original DropMix modes.</div>
+        <div class="cm-hd"><b>CLASSIC DROPMIX MODE</b><span style="font:800 11px/1 inherit;letter-spacing:.12em;color:#8ceeff">${classic ? 'CLASSIC 4 MODES' : '+ DOUBLE BOARD'}</span></div>
+        <div class="cm-sub">Choose whether Mode Select shows only the 4 original DropMix modes or also includes Double Board Mode.</div>
         <div class="cm-grid">
           <div class="cm-card${!classic ? ' on' : ''}" data-cm="0">
-            <div class="cm-meta"><b>ALL 7 MODES</b><span class="cm-tag">${!classic ? 'ACTIVE' : 'FULL'}</span></div>
-            <div class="cm-pills"><i>FREESTYLE</i><i>CLASH</i><i>PARTY</i><i>PUZZLE</i><i class="ex">OVERDRIVE</i><i class="ex">SHOWDOWN</i><i class="ex">MIXGRID</i></div>
-            <div class="cm-desc">Includes every classic mode plus OpenMix exclusives: Overdrive, Showdown & MixGrid.</div>
+            <div class="cm-meta"><b>OPENMIX MODES</b><span class="cm-tag">${!classic ? 'ACTIVE' : 'FULL'}</span></div>
+            <div class="cm-pills"><i>FREESTYLE</i><i>CLASH</i><i>PARTY</i><i>PUZZLE</i><i class="ex">DOUBLE BOARD</i></div>
+            <div class="cm-desc">Includes the 4 classic DropMix modes plus Double Board Mode for two physical boards.</div>
           </div>
           <div class="cm-card${classic ? ' on' : ''}" data-cm="1">
             <div class="cm-meta"><b>CLASSIC 4 ONLY</b><span class="cm-tag">${classic ? 'ACTIVE' : 'ORIGINAL'}</span></div>
             <div class="cm-pills"><i>FREESTYLE</i><i>CLASH</i><i>PARTY</i><i>PUZZLE</i></div>
-            <div class="cm-desc">Hides extra OpenMix modes everywhere so only the 4 classic DropMix modes appear.</div>
+            <div class="cm-desc">Hides Double Board Mode so only the 4 original DropMix modes appear.</div>
           </div>
         </div>
         <div class="cm-ft"><button class="cm-btn" id="cm-done">DONE</button></div>
@@ -2912,7 +3025,8 @@
           const next = card.dataset.cm === '1';
           haptic('heavy'); uiSfx('button_select');
           if (settingsCache) settingsCache.classicDropMixMode = next;
-          showToast(next ? 'CLASSIC DROPMIX: 4 MODES ONLY' : 'ALL 7 MODES ENABLED');
+          if (next) leaveDoubleBoardIfActive();
+          showToast(next ? 'CLASSIC DROPMIX: 4 MODES ONLY' : 'DOUBLE BOARD MODE ENABLED');
           renderCm();
           post('/api/settings', { classicDropMixMode: next }).then(r => r.json()).then(d => {
             settingsCache = d; window.OrigUI.render(lastState);
@@ -3221,7 +3335,6 @@
       `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt" style="color:#00E5FF">STUDIO ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt" style="color:#39FF9E">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
       !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt" style="color:#FFF100">OPEN ${arr}</div></div>` : '',
-      `<div class="st-row link" data-a="st-drophero">DROPHERO 5-LANE<div class="rt" style="color:#FFF100">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM (INTERNET)<div class="rt" style="color:#39FF9E">SHARE LINK ${arr}</div></div>` : '',
@@ -3229,18 +3342,16 @@
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
       `<div class="st-row link" data-a="st-boarddiag">BOARD DIAGNOSTICS<div class="rt" style="color:#00E5FF">${Math.round((st.boardLedDimmer ?? 1) * 100)}% LED ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-dualboard">DUAL DROPMIX BOARDS<div class="rt" style="color:${st.dualBoardMode ? '#39FF9E' : '#bbb'}">${st.dualBoardMode ? (st.board2Connected ? '2 LIVE' : 'ON') : 'OFF'}</div></div>`,
       !st.isDesktop ? `<div class="st-row link" data-a="st-hdmi">HDMI TV STAGE<div class="rt" style="color:${st.hdmiActive ? '#39FF9E' : (st.hdmiConnected ? '#00E5FF' : '#9a9aae')}">${st.hdmiActive ? 'LIVE ON TV' : (st.hdmiConnected ? 'READY' : 'USB-C HDMI')} ${arr}</div></div>` : '',
       st.hasSPen ? `<div class="st-row link" data-a="st-spen">S-PEN AIR ACTIONS<div class="rt" style="color:#00E5FF">${st.sPenAirActions ? 'ON' : 'OFF'}</div></div>` : '',
       (!st.isDesktop && st.pcConnected && st.pcUrl) ? `<div class="st-row link" data-a="st-pcremote">SIDECAR / PC REMOTE<div class="rt" style="color:#00E5FF">${esc(String(st.pcName || 'WINDOWS PC').toUpperCase())} ${arr}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-dropbeat">DROPBEAT MODE<div class="rt">${st.dropBeatMode ? 'ON' : 'OFF'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
       st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
       `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : 'ALL 7 MODES'} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : '+ DOUBLE BOARD'} ${arr}</div></div>`,
     ].filter(Boolean);
 
     // Dynamically fit as many rows per column as fit on screen without scrolling, then overflow cleanly to next page!
@@ -4382,19 +4493,17 @@
           window.OrigUI.render(lastState);
         });
       }
+      else if (a === 'db-pair') openDoubleBoardPairingPrompt();
       else if (a === 'pz-mode') {
         const id = e.target.closest('[data-mode]').dataset.mode;
         pauseOpen = false;
         post('/api/pause', { on: false });
         window.__menu = null; stage.innerHTML = ''; stage._mode = null;
         pendingCam = 'down';
-        if (id === 'dropbeat') {
-          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
-          window.OMDropBeat?.open();
-        } else if (id === 'drophero') {
-          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
-          window.OMDropHero?.open();
-        } else post('/api/mode', { mode: id });
+        if (id !== 'doubleboard') closeDoubleBoardPairingPrompt();
+        post('/api/mode', { mode: id }).then(() => {
+          if (id === 'doubleboard') openDoubleBoardPairingPrompt();
+        });
       }
       else if (a === 'tset' || a === 'kset') {
         const r = e.target.closest('.f-track').getBoundingClientRect(), mx = lastState.mix || {}, f = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
@@ -4705,9 +4814,9 @@
         post('/api/mixes/delete', { id }).then(() => window.OrigUI.render(lastState)); }
       else if (a === 'pause') { pauseOpen = true; post('/api/pause', { on: true }); window.OrigUI.render(lastState); }
       else if (a === 'pz-close') { pauseOpen = false; post('/api/pause', { on: false }); window.OrigUI.render(lastState); }
-      else if (a === 'pz-menu') confirmBox(LT('Pause_ConfirmQuit', 'Leave this game?').toUpperCase(), () => { pauseOpen = false; post('/api/pause', { on: false }); goMain(); });
+      else if (a === 'pz-menu') confirmBox(LT('Pause_ConfirmQuit', 'Leave this game?').toUpperCase(), () => { pauseOpen = false; post('/api/pause', { on: false }); leaveDoubleBoardIfActive(); goMain(); });
       else if (a === 'pz-restart') confirmBox(LT('Pause_ConfirmRestart', 'Start this game over?').toUpperCase(), () => { pauseOpen = false; post('/api/pause', { on: false }); const id = (lastState.mode || {}).id; stage.innerHTML = ''; stage._mode = null; if (id) post('/api/mode', { mode: id }); });
-      else if (a === 'to-main') goMain();
+      else if (a === 'to-main') { leaveDoubleBoardIfActive(); goMain(); }
       else if (a === 'bd-open') { bdPanel = true; window.OrigUI.render(lastState); }
       else if (a === 'bd-retry') post('/api/board/retry', {});
       else if (a === 'bd-close') { bdPanel = false; window.OrigUI.render(lastState); }
@@ -4719,7 +4828,7 @@
       else if (a === 'cc-dl') post('/api/cardcontent/download', {});
       else if (a === 'cc-cancel') post('/api/cardcontent/cancel', {});
       else if (a === 'cc-del') { locLoad(); confirmBox(clText('Menu_Settings_CardCacheDeleteConfirm', 'Remove all card art and music?'), () => post('/api/cardcontent/delete', {}).then(() => { ccAt = 0; })); }
-      else if (a === 'menu') { window.__menu = 'main'; window.OrigUI.render(lastState); triggerCam('up'); }
+      else if (a === 'menu') { leaveDoubleBoardIfActive(); window.__menu = 'main'; window.OrigUI.render(lastState); triggerCam('up'); }
       else if (a === 'mn-close') { window.__menu = null; stage.innerHTML = ''; stage._mode = null; window.OrigUI.render(lastState); triggerCam('down'); }
       else if (a === 'mn-go') {
         const prev = window.__menu, to = e.target.closest('[data-to]').dataset.to;
@@ -4730,19 +4839,17 @@
       else if (a === 'mn-mode') {
         const id = e.target.closest('[data-mode]').dataset.mode;
         window.__menu = null; stage.innerHTML = ''; stage._mode = null;
-        if (id === 'dropbeat') {
-          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
+        if (id !== 'doubleboard') closeDoubleBoardPairingPrompt();
+        if ((lastState.mode || {}).id !== id) {
+          pendingCam = 'down';
+          post('/api/mode', { mode: id }).then(() => {
+            if (id === 'doubleboard') openDoubleBoardPairingPrompt();
+          });
+        } else {
           window.OrigUI.render(lastState);
-          window.OMDropBeat?.open();
-          return;
+          triggerCam('down');
+          if (id === 'doubleboard') openDoubleBoardPairingPrompt();
         }
-        if (id === 'drophero') {
-          if ((lastState.mode || {}).id !== 'freestyle') post('/api/mode', { mode: 'freestyle' });
-          window.OrigUI.render(lastState);
-          window.OMDropHero?.open();
-          return;
-        }
-        if ((lastState.mode || {}).id !== id) { pendingCam = 'down'; post('/api/mode', { mode: id }); } else { window.OrigUI.render(lastState); triggerCam('down'); }
       }
       else if (a === 'mn-deck') { const tile = e.target.closest('[data-icon]'); openDeckModal(tile.dataset.icon, tile.dataset.cpid || ''); }
       else if (a === 'mn-decks-all') post('/api/decks', { preset: 'all' }).then(async r => { decksCache = await r.json(); decksAt = Date.now(); window.OrigUI.render(lastState); });
@@ -7184,14 +7291,14 @@
         else if (act === 'slot') {
           const k = +b.dataset.k, c = (lastState.pads || [])[k]?.top;
           const mid = (lastState.mode || {}).id;
-          if (c && (mid === 'freestyle' || mid === 'mixplay') && !window.__menu) { fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); }
+          if (c && (mid === 'freestyle' || mid === 'doubleboard' || mid === 'mixplay') && !window.__menu) { fInfo = { card: c, slot: k }; uiSfx('card_inspect'); window.OrigUI.render(lastState); }
         }
       };
     }
     if (ttFaderDrag) return;
     const m = (lastState && lastState.mode) || {}, mx = (lastState && lastState.mix) || {};
     const bpm = Math.round(mx.tempo || 0), keyName = mx.key ? mx.key.replace('♭', 'b') : '—', modeLbl = mx.key ? (mx.minor ? 'MIN' : 'MAJ') : '—';
-    const isFree = m.id === 'freestyle';
+    const isFree = m.id === 'freestyle' || m.id === 'doubleboard';
     const pads = (lastState && lastState.pads) || [], vols = mx.volumes || [], pVols = mx.partVolumes || [];
     const anyMuted = vols.some(v => v != null && v < 0.04);
     const TT_WILD = { 0: [['LEAD', '#FFF100'], ['LOOP', '#EB0C6D']], 2: [['LOOP', '#EB0C6D'], ['BEAT', '#00BFF3']], 4: [['BEAT', '#00BFF3'], ['BASS', '#50B048']] };
@@ -7804,9 +7911,9 @@
       // ownership gate: no card registered yet -> stay on Add to Collection (after the boot splash)
       if (state.gate && state.gate.needCards && !document.getElementById('boot') && window.__menu !== 'claim') { window.__menu = 'claim'; }
       if (m.icons) { TEAM_ICON.Red = m.icons.red || TEAM_ICON.Red; TEAM_ICON.Blue = m.icons.blue || TEAM_ICON.Blue; }
-      const on = m.id === 'party' || m.id === 'freestyle' || m.id === 'clash' || m.id === 'lanes' || m.id === 'mixgrid' || m.id === 'mixplay' || m.id === 'overdrive' || m.id === 'showdown';
+      const on = m.id === 'party' || m.id === 'freestyle' || m.id === 'doubleboard' || m.id === 'clash' || m.id === 'lanes' || m.id === 'mixplay';
       document.body.classList.toggle('orig', on);
-      document.getElementById('ostage-wrap').classList.toggle('crowd', on && m.phase !== 'lobby' && m.id !== 'freestyle' && m.id !== 'mixplay');
+      document.getElementById('ostage-wrap').classList.toggle('crowd', on && m.phase !== 'lobby' && m.id !== 'freestyle' && m.id !== 'doubleboard' && m.id !== 'mixplay');
       if (!on) { document.body.classList.remove('menu-open'); if (stage._mode) { stage.innerHTML = ''; stage._mode = null; } return false; }
       lastState = state;
       const curTops = (state.pads || []).map(p => p.top?.cid || null);
@@ -7860,8 +7967,8 @@
         if (stage._mode !== 'mixplay') { stage.innerHTML = ''; stage._mode = 'mixplay'; mxConfirm = false; fInfo = null; fSoloSlot = -1; }
         mixView(state, m); return true;
       }
-      if (m.id === 'freestyle') {
-        if (stage._mode !== 'freestyle') { stage.innerHTML = ''; stage._mode = 'freestyle'; lastTops = null; tickerCard = null; }
+      if (m.id === 'freestyle' || m.id === 'doubleboard') {
+        if (stage._mode !== m.id) { stage.innerHTML = ''; stage._mode = m.id; lastTops = null; tickerCard = null; }
         freestyle(state, m); return true;
       }
       const sub = m.phase === 'lobby' ? 'lobby' : 'game';
