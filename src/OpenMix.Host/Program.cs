@@ -1875,11 +1875,12 @@ app.MapPost("/api/profile/sync", async (MixSyncRequest? req) => Results.Ok(await
 // Periodic automatic Wi-Fi profile sync across PC <-> Pixel Fold <-> Note 10
 _ = Task.Run(async () =>
 {
-    while (!life.IsCancellationRequested)
+    var stopCt = app.Lifetime.ApplicationStopping;
+    while (!stopCt.IsCancellationRequested)
     {
         try
         {
-            await Task.Delay(28000, life);
+            await Task.Delay(28000, stopCt);
             if (!autoSyncProfile) continue;
             var now = DateTime.UtcNow;
             if (pcPeers.Values.Any(p => (now - p.LastSeenUtc).TotalSeconds < 24))
