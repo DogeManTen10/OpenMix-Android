@@ -42,7 +42,6 @@ public interface IAutoDjMediaHost
 [Service(
     Name = "com.DogeManTen.OpenMixAndroid.AutoDjMediaService",
     Exported = false,
-    StopWithTask = true,
     ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 public sealed class AutoDjMediaService : Service
 {
