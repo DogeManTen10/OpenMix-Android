@@ -1458,14 +1458,14 @@ body {
   overflow: hidden;
   z-index: 3;
 }
-.cards-scroll-grid {
+.cards-scroll-wrap {
   flex: 1 1 0;
   min-height: 0;
+  display: block;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
-  align-content: start;
   padding: 10px 14px max(24px, env(safe-area-inset-bottom));
 }
 

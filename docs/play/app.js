@@ -1316,7 +1316,7 @@ function renderCardsDrawer() {
     b.className = 'lib-pill' + (cardFilter.type === k ? ' on' : '');
     b.style.setProperty('--pc', col);
     b.textContent = label;
-    b.onclick = () => { cardFilter.type = k; renderCardsDrawer(); const g = $('cardGrid'); if (g) g.scrollTop = 0; };
+    b.onclick = () => { cardFilter.type = k; renderCardsDrawer(); const sw = $('cardsScrollWrap'); if (sw) sw.scrollTop = 0; };
     filterBar.appendChild(b);
   }
 

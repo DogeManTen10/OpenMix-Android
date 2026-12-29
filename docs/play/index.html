@@ -12,7 +12,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" href="./pwa-icon-192.png" />
   <link rel="apple-touch-icon" href="./pwa-icon-512.png" />
-  <link rel="stylesheet" href="./app.css?v=22" />
+  <link rel="stylesheet" href="./app.css?v=23" />
 </head>
 <body>
   <header class="topbar">
@@ -121,7 +121,9 @@
           <span id="cardCountLbl" class="lib-count"></span>
         </div>
       </div>
-      <div id="cardGrid" class="card-grid cards-scroll-grid"></div>
+      <div id="cardsScrollWrap" class="cards-scroll-wrap">
+        <div id="cardGrid" class="card-grid"></div>
+      </div>
     </div>
   </div>
 
@@ -224,13 +226,13 @@
   <div id="modalSettings" class="overlay">
     <div class="sheet">
       <div class="sheet-hd">
-        <h2>SETTINGS · <span style="color:var(--accent)">v22</span></h2>
+        <h2>SETTINGS · <span style="color:var(--accent)">v23</span></h2>
         <button class="pill" data-close="modalSettings">DONE</button>
       </div>
       <div class="sheet-body">
         <div class="mix-row">
           <div>
-            <div style="font-weight:800;font-size:13px">OPENMIX WEB UPDATE (v22)</div>
+            <div style="font-weight:800;font-size:13px">OPENMIX WEB UPDATE (v23)</div>
             <div style="font-size:11px;color:var(--dim)">Force refresh to latest code (keeps your imported ZIP &amp; mixes!)</div>
           </div>
           <button id="btnForceUpdateApp" class="pill on">↻ UPDATE</button>
@@ -307,6 +309,6 @@
 
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./app.js?v=22"></script>
+  <script type="module" src="./app.js?v=23"></script>
 </body>
 </html>
