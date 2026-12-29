@@ -576,10 +576,8 @@
                 slotEls.forEach((s, idx) => {
                   if (idx === k) return;
                   if (canSwapSlots(k, idx)) {
-                    s.style.outline = '4px dashed #00E5FF';
-                    s.style.boxShadow = '0 0 36px rgba(0,229,255,.55)';
                     const hasCard = !!state.pads[idx]?.top;
-                    s.insertAdjacentHTML('beforeend', `<div class="sl-droptag" style="position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,229,255,.16);color:#fff;font:900 28px/1 var(--o-avenir,sans-serif);letter-spacing:.14em;text-shadow:0 2px 10px #000;pointer-events:none;z-index:8">${hasCard ? '⇄ SWAP' : '↓ MOVE'}</div>`);
+                    s.insertAdjacentHTML('beforeend', `<div class="sl-droptag">${hasCard ? '⇄ SWAP' : '↓ MOVE'}</div>`);
                   }
                 });
               }
@@ -592,8 +590,8 @@
                   const r = s.getBoundingClientRect();
                   const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
                   if (inside) hit = idx;
-                  s.style.outline = inside ? '5px solid #39FF9E' : '4px dashed #00E5FF';
-                  s.style.boxShadow = inside ? '0 0 46px rgba(57,255,158,.75)' : '0 0 36px rgba(0,229,255,.55)';
+                  const tag = s.querySelector('.sl-droptag');
+                  if (tag) tag.classList.toggle('hit', inside);
                 });
                 if (hit !== overSlot && hit >= 0) haptic('tap');
                 overSlot = hit;

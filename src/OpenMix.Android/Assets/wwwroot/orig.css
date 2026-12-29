@@ -70,10 +70,36 @@ html body.scr-collection #neo-fx-canvas { display: none !important; }
 #f-slots .o-slot[data-pad] .vol,
 #mv-slots .o-slot[data-pad] .vol,
 #f-slots .o-slot[data-pad] .sl-mtag,
-#mv-slots .o-slot[data-pad] .sl-mtag {
+#mv-slots .o-slot[data-pad] .sl-mtag,
+#f-slots .o-slot[data-pad] .sl-droptag,
+#mv-slots .o-slot[data-pad] .sl-droptag {
   transform: translate3d(0, var(--hop, 0px), 0);
   will-change: transform;
 }
+.o-slot .sl-droptag {
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  outline: 4px dashed #00E5FF;
+  box-shadow: 0 0 36px rgba(0, 229, 255, .55);
+  background: rgba(0, 229, 255, .16);
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font: 900 28px/1 var(--o-avenir, sans-serif);
+  letter-spacing: .14em;
+  text-shadow: 0 2px 10px #000;
+  pointer-events: none;
+  z-index: 8;
+  box-sizing: border-box;
+}
+.o-slot .sl-droptag.hit {
+  outline: 5px solid #39FF9E;
+  box-shadow: 0 0 46px rgba(57, 255, 158, .75);
+  background: rgba(57, 255, 158, .22);
+}
+body.ui-m3 .o-slot .sl-droptag { border-radius: 46px; }
+body.db10-active.ui-m3 .o-slot .sl-droptag { border-radius: 34px; }
 #f-slots .o-slot.dragv .art,
 #f-slots .o-slot.dragv .vol {
   transform: none !important;
