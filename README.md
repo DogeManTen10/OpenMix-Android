@@ -1,10 +1,11 @@
 <div align="center">
   <img src="docs/assets/icon-default.png" alt="OpenMix" width="100" />
   <h1>OpenMix</h1>
-  <p><strong>An unofficial, 100% local fan suite bringing DropMix boards, cards, and live mixing to Windows PC, Android, Foldables, Wear OS, and Google TV.</strong></p>
+  <p><strong>An unofficial, 100% local fan suite bringing DropMix boards, cards, and live mixing to Windows PC, Android, Foldables, Wear OS, Google TV, and Web (PWA).</strong></p>
 
   <p>
-    <img src="https://img.shields.io/badge/Platform-Windows%20PC%20%7C%20Android%20%7C%20Wear%20OS%20%7C%20Google%20TV-00BFF3?style=for-the-badge" alt="Platforms" />
+    <a href="https://dogemanten10.github.io/OpenMix-Android/play/"><img src="https://img.shields.io/badge/▶_Launch-OpenMix_Web_(PWA)-EB0C6D?style=for-the-badge" alt="Launch OpenMix Web PWA" /></a>
+    <a href="https://dogemanten10.github.io/OpenMix-Android/"><img src="https://img.shields.io/badge/Website-OpenMix_Docs-00BFF3?style=for-the-badge" alt="OpenMix Website" /></a>
     <img src="https://img.shields.io/badge/.NET-9.0-A855F7?style=for-the-badge" alt=".NET 9" />
     <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=for-the-badge" alt="GPL-3.0" />
   </p>
@@ -118,6 +119,13 @@ Hybrid **Standalone + Seamless Phone Companion** living-room app for Google TV &
 - **Subwoofer Bass Heaviness DSP (`0` to `+12 dB`):** Real-time 78 Hz low-shelf boost with a 210 Hz anti-mud dip for living-room subwoofers.
 - **Live 30 fps VU &amp; 4-Style 4K Visualizer:** Per-stem VU meters with Wild dual-slot colors and 4 switchable visualizers (`Prism Stage`, `Radial Orb`, `Neon Waves`, `Gallery Showcase`).
 - **Living-Room D-Pad UI:** Native 7-mode (or Classic 4-mode) HUDs, DropMix shield badge popups, full-screen card art viewer, `+ SAVE MIX`, Join QR code, and TV UI Size / Overscan Safe Margin controls.
+
+### 5. OpenMix Web (`docs/play` — Zero-Install Offline PWA)
+Installable directly from Chrome/Edge on Android, Desktop, or locked-down phones (**no APK sideloading required**):
+- **Live URL:** **[https://dogemanten10.github.io/OpenMix-Android/play/](https://dogemanten10.github.io/OpenMix-Android/play/)** (also linked from the main **[OpenMix Website](https://dogemanten10.github.io/OpenMix-Android/)**).
+- **Web Bluetooth Board Pairing &amp; All 4 Classic Modes:** Pairs directly with physical Bluetooth LE mixing boards over HTTPS, with Freestyle, Clash (1v1/2v2), Party (Co-op), Puzzle (Lanes), pre-start lobbies, and direct **Web Remote** connection to OpenMix PC/Android hosts.
+- **Beat-Locked WSOLA Web Audio Engine:** Off-thread Web Worker time-stretching &amp; pitch transposition (`70–150 BPM` + Circle-of-Fifths keys `C, G, D, A, E, B, Gb, Db, Ab, Eb, Bb, F` in Minor/Major), independent dual-stem volume sliders on Wild cards, and harmonized Wild transitions.
+- **100% Local Asset Pack &amp; Custom Card Importer:** Ships with 20 original built-in synth starter cards (zero copyrighted assets on GitHub) and supports importing your own personal `.zip` packs (audio loops, HD art, metadata) or custom audio files strictly into local browser IndexedDB.
 
 ---
 

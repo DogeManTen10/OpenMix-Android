@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <meta name="theme-color" content="#000000" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>OpenMix Web</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./pwa-icon-192.png" />
+  <link rel="apple-touch-icon" href="./pwa-icon-512.png" />
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="tb-left">
+      <button id="btnModes" class="pill" title="Switch Game Mode">MODES</button>
+      <button id="btnAutoDj" class="pill" title="Endless Auto-DJ">🎧 AUTO-DJ</button>
+    </div>
+
+    <button id="modeTitleBtn" class="mode-title-btn" title="Switch Mode">FREESTYLE <span>▾</span></button>
+
+    <div class="tb-right">
+      <button id="btnClearTop" class="pill" title="Clear All 5 Board Slots">CLEAR</button>
+      <button id="btnBle" class="ic-btn" title="Pair Bluetooth NFC Mixing Board">📡</button>
+      <button id="btnMixes" class="ic-btn" title="Saved Mixes">💾</button>
+      <button id="btnImport" class="ic-btn" title="Import Your Own Audio Card">＋</button>
+      <button id="btnInstall" class="pill install" style="display:none">⬇ INSTALL</button>
+      <button id="btnSettings" class="ic-btn" title="Settings & Live Host">⚙</button>
+    </div>
+  </header>
+
+  <!-- Main Stage (renders OG Freestyle, OG Clash Arena, OG Party Draining Tiles, or OG Puzzle Lanes) -->
+  <main class="stage">
+    <canvas id="pulseLines"></canvas>
+    <div id="modeStage" class="mode-stage"></div>
+  </main>
+
+  <!-- Local Pass-and-Play Hand Strip (Clash / Party / Puzzle) -->
+  <section id="handDock" class="hand-dock">
+    <div class="hand-head">
+      <span id="handLabel">YOUR HAND — TAP A CARD, THEN TAP A SLOT</span>
+      <button id="btnPassTurn" class="pill" style="display:none;padding:5px 10px">END TURN</button>
+    </div>
+    <div id="handStrip" class="hand-strip"></div>
+  </section>
+
+  <!-- Studio Tempo & Key Slider Bar (exact Circle-of-Fifths keys + side-by-side sliders like the App!) -->
+  <section id="studioBar" class="studio-bar">
+    <div class="st-grid">
+      <div class="st-col">
+        <div class="st-head">
+          <span class="st-lbl" id="studioBpmLbl">120 BPM</span>
+          <span class="st-sub">70 – 150</span>
+        </div>
+        <div class="st-ctrl">
+          <button id="btnBpmDown" class="st-step" title="BPM -1">‹</button>
+          <input id="sliderBpm" type="range" min="70" max="150" step="1" value="120" />
+          <button id="btnBpmUp" class="st-step" title="BPM +1">›</button>
+        </div>
+      </div>
+
+      <div class="st-col">
+        <div class="st-head">
+          <button id="btnScaleMode" class="st-key-toggle" title="Toggle Minor / Major">
+            <span id="studioKeyLbl">C MINOR</span>
+            <span class="st-rot">↻</span>
+          </button>
+        </div>
+        <div class="st-ctrl">
+          <button id="btnKeyDown" class="st-step" title="Previous Key">‹</button>
+          <input id="sliderKey" type="range" min="0" max="11" step="1" value="0" />
+          <button id="btnKeyUp" class="st-step" title="Next Key">›</button>
+        </div>
+        <div id="keyTicks" class="st-key-ticks"></div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="dock">
+    <div class="dock-l">
+      <button id="btnBpmToggle" class="dock-readout" title="Open Tempo & Key Sliders">120 BPM</button>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px">
+      <button id="btnStudioToggle" class="ic-btn" title="Tempo & Key Sliders">⌃</button>
+      <button id="btnDrop" class="dm-btn" title="Trigger Mix Drop / Equalizer">DROP</button>
+    </div>
+
+    <div class="dock-r">
+      <button id="btnKey" class="dock-readout" title="Open Key & Scale Slider">C MIN</button>
+      <button id="btnPause" class="ic-btn" title="Pause / Resume">⏸</button>
+      <button id="btnCards" class="pill" title="Open Card Library">🃏 CARDS</button>
+    </div>
+  </footer>
+
+  <!-- OG Clash Equalizer Wheel Popup -->
+  <div id="clashWheelOv" class="c-wheel-ov">
+    <div id="clashWheel" class="c-wheel">
+      <div class="ptr"></div>
+      <div id="clashWheelRes" class="res">SPIN</div>
+    </div>
+  </div>
+
+  <!-- Classic Game Modes & OpenMix Web Remote Picker -->
+  <div id="modalModes" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2>CLASSIC GAME MODES</h2>
+        <button class="pill" data-close="modalModes">CLOSE</button>
+      </div>
+      <div class="sheet-body">
+        <div class="mode-grid">
+          <button class="mode-card" data-mode="freestyle">
+            <div class="mt">FREESTYLE</div>
+            <div class="md">OG 5-slot pulsing board with Auto-DJ, Saved Mixes, Bluetooth board &amp; custom audio.</div>
+          </button>
+          <button class="mode-card" data-mode="clash">
+            <div class="mt" style="color:var(--team-red)">CLASH · 1v1 / 2v2</div>
+            <div class="md">OG Red vs Blue orbs, center 5-slot vertical battle tower, power bars &amp; Equalizer wheel.</div>
+          </button>
+          <button class="mode-card" data-mode="party">
+            <div class="mt" style="color:var(--yellow)">PARTY · CO-OP</div>
+            <div class="md">OG white draining request tiles with glowing waterline, round pips &amp; bonus prism tiles.</div>
+          </button>
+          <button class="mode-card" data-mode="puzzle">
+            <div class="mt" style="color:var(--blue)">PUZZLE · LANES</div>
+            <div class="md">OG 5 horizontal striped lanes, sliding request blocks &amp; vertical dual-end turn timer.</div>
+          </button>
+          <button class="mode-card remote" id="btnModeWebRemote">
+            <div class="mt" style="color:var(--green)">🌐 JOIN OPENMIX LIVE HOST (WEB REMOTE)</div>
+            <div class="md">Connect directly to your OpenMix PC or Android host on Wi-Fi or Online Room for full multiplayer &amp; library sync.</div>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Cards Library Drawer (with Search, Color, Level, Pack, Sort & Fits-Slot Filters) -->
+  <div id="modalCards" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2 id="cardsHeadTitle">CARD LIBRARY</h2>
+        <div style="display:flex;gap:6px">
+          <button id="btnOpenImportFromLib" class="pill on">+ IMPORT / ZIP</button>
+          <button class="pill" data-close="modalCards">DONE</button>
+        </div>
+      </div>
+      <div class="sheet-body">
+        <div id="slotTargetBar" class="filter-row"></div>
+        <div class="card-search-row">
+          <input id="cardSearchIn" type="search" placeholder="Search song, artist, pack, genre…" />
+          <button id="btnFitsSlot" class="pill" title="Show only cards matching selected slot">FITS SLOT</button>
+        </div>
+        <div id="typeFilterBar" class="filter-row"></div>
+        <div class="card-subfilters">
+          <div id="levelFilterBar" class="filter-row" style="padding:0"></div>
+          <select id="selPackFilter"><option value="all">ALL PACKS</option></select>
+          <select id="selSortCards">
+            <option value="default">SORT: DEFAULT</option>
+            <option value="name">TITLE A–Z</option>
+            <option value="artist">ARTIST A–Z</option>
+            <option value="bpm">BPM LOW→HIGH</option>
+            <option value="power">POWER HIGH→LOW</option>
+          </select>
+          <span id="cardCountLbl" style="margin-left:auto;font-size:11px;font-weight:800;color:var(--dim)"></span>
+        </div>
+        <div id="cardGrid" class="card-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slot Control Popover -->
+  <div id="modalSlot" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2 id="slotSheetTitle">SLOT 1</h2>
+        <button class="pill" data-close="modalSlot">CLOSE</button>
+      </div>
+      <div class="sheet-body" id="slotSheetBody"></div>
+    </div>
+  </div>
+
+  <!-- Import Custom Card OR Full Asset/HD Art ZIP Sheet (100% Local IndexedDB) -->
+  <div id="modalImport" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2>IMPORT ASSETS &amp; CUSTOM CARDS</h2>
+        <button class="pill" data-close="modalImport">CLOSE</button>
+      </div>
+      <div class="sheet-body">
+        <div class="zip-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <div>
+              <div style="font-weight:900;font-size:13px;letter-spacing:.08em">📦 IMPORT FULL ASSET / CARD ART / HD ART .ZIP</div>
+              <div id="zipStatsText" style="font-size:11px;color:var(--dim);margin-top:2px">100% local in your browser — supports full asset ZIPs, card art, HD art &amp; audio packs.</div>
+            </div>
+            <label class="pill install" style="cursor:pointer">
+              CHOOSE .ZIP
+              <input id="impZipFile" type="file" accept=".zip,application/zip" style="display:none" />
+            </label>
+          </div>
+          <div id="zipProgWrap" class="zip-prog"><i id="zipProgFill"></i></div>
+          <div id="zipProgText" style="font-size:11px;font-weight:700;color:var(--accent);display:none"></div>
+        </div>
+
+        <div style="font-size:11px;font-weight:900;letter-spacing:.12em;color:var(--dim);margin-top:4px">OR ADD A SINGLE CUSTOM AUDIO CARD</div>
+        <div class="field">
+          <label>Audio Loop File (.mp3, .wav, .ogg, .m4a)</label>
+          <input id="impAudio" type="file" accept="audio/*" />
+        </div>
+        <div class="field">
+          <label>Cover Artwork (Optional Image)</label>
+          <input id="impArt" type="file" accept="image/*" />
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Song / Stem Title</label>
+            <input id="impName" type="text" placeholder="My Custom Loop" />
+          </div>
+          <div class="field">
+            <label>Artist</label>
+            <input id="impArtist" type="text" placeholder="Custom" />
+          </div>
+        </div>
+        <div class="row2">
+          <div class="field">
+            <label>Instrument Color</label>
+            <select id="impType">
+              <option value="lead">Yellow · Lead / Vocals</option>
+              <option value="loop" selected>Red · Loop / Chords</option>
+              <option value="beat">Blue · Beat / Drums</option>
+              <option value="bass">Green · Bass</option>
+              <option value="fx">White · FX</option>
+              <option value="wild">Prism · Wild</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Original BPM (70–150)</label>
+            <input id="impBpm" type="number" min="70" max="150" value="120" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Optional Physical NFC Card ID (CTI)</label>
+          <input id="impCti" type="number" placeholder="Auto-fills when you place an unmapped NFC card" />
+        </div>
+        <button id="btnSaveImport" class="pill install" style="justify-content:center;padding:12px 16px;font-size:12px">
+          SAVE CARD LOCALLY
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved Mixes Sheet -->
+  <div id="modalMixes" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2>SAVED MIXES</h2>
+        <button class="pill" data-close="modalMixes">DONE</button>
+      </div>
+      <div class="sheet-body">
+        <div style="display:flex;gap:8px">
+          <input id="mixNameIn" type="text" placeholder="Mix Name" style="flex:1;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:10px 12px;font:600 13px system-ui,sans-serif" />
+          <button id="btnSaveMix" class="pill install">SAVE CURRENT</button>
+        </div>
+        <div id="mixList" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Live Web Remote Sheet -->
+  <div id="modalSettings" class="overlay">
+    <div class="sheet">
+      <div class="sheet-hd">
+        <h2>SETTINGS &amp; LIVE WEB REMOTE</h2>
+        <button class="pill" data-close="modalSettings">DONE</button>
+      </div>
+      <div class="sheet-body">
+        <div class="mix-row" style="flex-direction:column;align-items:stretch;gap:8px">
+          <div>
+            <div style="font-weight:800;font-size:13px">OPENMIX LIVE HOST (WEB REMOTE)</div>
+            <div style="font-size:11px;color:var(--dim)">Connect to your OpenMix PC or Android host on Wi-Fi or Online Room URL.</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <input id="liveHostUrl" type="url" placeholder="http://192.168.1.24:5080" style="flex:1;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:10px;padding:9px 12px;font:600 13px system-ui,sans-serif" />
+            <button id="btnOpenLiveHost" class="pill on">JOIN</button>
+          </div>
+        </div>
+
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">BLUETOOTH BOARD</div>
+            <div id="bleDiagText" style="font-size:11px;color:var(--dim)">Not connected — tap 📡 in top bar</div>
+          </div>
+          <button id="btnBleAction" class="pill">PAIR</button>
+        </div>
+
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">BOARD LED DIMMER</div>
+            <div style="font-size:11px;color:var(--dim)">Save 4×AA batteries on physical Bluetooth board</div>
+          </div>
+          <select id="selDimmer" style="background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-weight:700">
+            <option value="1">100% MAX</option>
+            <option value="0.5">50% ECO</option>
+            <option value="0.25">25% DIM</option>
+            <option value="0">OFF</option>
+          </select>
+        </div>
+
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">IMPORTED ZIP ASSET PACK</div>
+            <div id="settingsZipStats" style="font-size:11px;color:var(--dim)">No ZIP pack imported yet</div>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button id="btnSettingsImportZip" class="pill on">IMPORT .ZIP</button>
+            <button id="btnClearZipPack" class="pill">CLEAR</button>
+          </div>
+        </div>
+
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">OPENMIX INTRO ANIMATION</div>
+            <div style="font-size:11px;color:var(--dim)">Replay the OPENMIX → OM boot splash</div>
+          </div>
+          <button id="btnReplayIntro" class="pill">REPLAY</button>
+        </div>
+
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">CLEAR BOARD</div>
+            <div style="font-size:11px;color:var(--dim)">Remove all 5 active cards from the deck</div>
+          </div>
+          <button id="btnClearBoard" class="pill">CLEAR</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
