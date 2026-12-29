@@ -118,6 +118,7 @@ let packCards = [];
 let ctiBindings = {};
 let savedMixes = [];
 let selectedSlot = 0;
+let tickerSlot = -1; // Tracks most recently played slot for the centered Freestyle ticker below the board
 let drawerAutoSlot = true; // true when opened via bottom CARDS button -> auto-places Yellow/Red/Blue/Green into matching color slot!
 let autoDjTimer = null;
 let autoDjOn = false;
@@ -877,6 +878,9 @@ function cardImgTag(card, preferHd = true, cls = 'slot-art') {
 }
 
 function renderOgFreestyle(stage) {
+  const wrap = document.createElement('div');
+  wrap.className = 'freestyle-wrap';
+
   const board = document.createElement('div');
   board.className = 'board';
   engine.slots.forEach((sl, idx) => {
@@ -911,23 +915,42 @@ function renderOgFreestyle(stage) {
             <div><i style="width:${Math.round((sl.partVolumes?.[1] ?? 0.85) * 100)}%;background:${vis.c2}"></i></div>
           </div>`
         : `<div class="slot-vol-bar"><div class="slot-vol-fill" style="width:${Math.round(sl.volume * 100)}%;background:${vis.grad}"></div></div>`;
+      // Clean full-bleed card art with NO text covering the artwork!
       cardEl.innerHTML = `
         <div class="slot-inner">
           ${cardImgTag(card, true, 'slot-art')}
           <div class="slot-badges">${badges}</div>
-          <div class="slot-overlay-meta">
-            <div class="slot-title">${escapeHtml(card.name)}</div>
-            <div class="slot-artist">${escapeHtml(card.artist)}</div>
-          </div>
           ${volBarHtml}
         </div>`;
     }
-    cardEl.onclick = () => { selectedSlot = idx; renderStage(); if (!card) openCardsDrawer(idx, false); else openSlotSheet(idx); };
+    cardEl.onclick = () => { selectedSlot = idx; if (card) tickerSlot = idx; renderStage(); if (!card) openCardsDrawer(idx, false); else openSlotSheet(idx); };
     col.appendChild(cardEl);
     board.appendChild(col);
   });
+
+  // Centered Song Ticker directly beneath the 5 slots (matches native OpenMix: ARTIST — SONG + instrument icon!)
+  let tCard = (tickerSlot >= 0 && engine.slots[tickerSlot]?.card) ? engine.slots[tickerSlot].card : null;
+  if (!tCard && engine.slots[selectedSlot]?.card) tCard = engine.slots[selectedSlot].card;
+  if (!tCard) tCard = engine.slots.map((s) => s.card).filter(Boolean).pop() || null;
+
+  const ticker = document.createElement('div');
+  if (tCard) {
+    const im = getCardInstrumentMeta(tCard);
+    const col = TYPE_COLORS[tCard.type] || '#fff';
+    const icoHtml = tCard.type === 'wild'
+      ? im.html
+      : `<span style="color:${col};display:inline-flex">${instrumentSvg(im.label)}</span>`;
+    ticker.className = 'board-ticker';
+    ticker.innerHTML = `<span class="tk-artist">${escapeHtml(tCard.artist || tCard.name)}</span><span class="tk-sep">—</span><span class="tk-title">${escapeHtml(tCard.name)}</span><span class="tk-inst">${icoHtml}</span>`;
+  } else {
+    ticker.className = 'board-ticker empty';
+    ticker.textContent = 'TAP ANY SLOT OR CARDS TO START MIXING';
+  }
+
+  wrap.appendChild(board);
+  wrap.appendChild(ticker);
   stage.innerHTML = '';
-  stage.appendChild(board);
+  stage.appendChild(wrap);
 }
 
 function renderOgClash(stage) {
@@ -1395,6 +1418,7 @@ function renderCardsDrawer() {
         selectedSlot = targetSlot;
       }
       await engine.playCard(targetSlot, card);
+      tickerSlot = targetSlot;
       renderStage();
       renderCardsDrawer();
       toast(`SLOT ${targetSlot + 1} · ${card.name}`);
@@ -1419,7 +1443,7 @@ $('btnLibClear').onclick = () => { engine.clearAll(); renderStage(); renderCards
 $('selPackFilter').onchange = (e) => { cardFilter.pack = e.target.value; renderCardsDrawer(); };
 $('selSortCards').onchange = (e) => { cardFilter.sort = e.target.value; renderCardsDrawer(); };
 
-// ---- Slot Control Sheet (shows 100% accurate native BPM, Key/Mode, Power, Instruments, Pack, Genre, Year, Illustrator & HD Art!) ----
+// ---- Centered Native-Style Card Inspector & Extended Mixer Modal ----
 function openSlotSheet(idx) {
   const sl = engine.slots[idx];
   if (!sl.card) { openCardsDrawer(idx, false); return; }
@@ -1428,16 +1452,23 @@ function openSlotSheet(idx) {
   const col = vis.glow;
   const nativeBpm = c.nativeBpm || c.bpm || 120;
   const keyText = formatCardKey(c);
-  const im = getCardInstrumentMeta(c);
   const wildParts = c.type === 'wild' ? (WILD_SLOT_PARTS[idx] || ['lead']) : [];
   const isDualWild = c.type === 'wild' && wildParts.length === 2;
-  const wildPartsTxt = c.type === 'wild' ? `PLAYING: ${wildParts.join(' + ').toUpperCase()}` : '';
-  const metaBits = [
-    c.pack ? `${c.pack}` : '',
-    c.genre ? c.genre.toUpperCase() : '',
-    c.year ? c.year : '',
-    c.illustrator ? `Art by ${c.illustrator}` : '',
-  ].filter(Boolean).join(' · ');
+
+  // Format official-style CID & Illustrator line (e.g. "S01 C241 · ART: TODD SLATER")
+  const cidMatch = String(c.cid || '').match(/^(s\d+)[_\-](c\d+)/i);
+  const cidLabel = cidMatch ? `${cidMatch[1].toUpperCase()} ${cidMatch[2].toUpperCase()}` : '';
+  const creditsLine = [cidLabel, c.illustrator ? `ART: ${c.illustrator}` : ''].filter(Boolean).join(' · ');
+  const genreYear = [c.genre ? c.genre.toUpperCase() : '', c.year || ''].filter(Boolean).join(' · ');
+
+  // Instrument icon row (all 4 for Wild, or card's instruments in crisp white just like the app!)
+  const instList = (c.instruments && c.instruments.length)
+    ? c.instruments
+    : (c.type === 'wild' ? ['guitar', 'drums', 'horns', 'vocals'] : [getCardInstrumentMeta(c).label]);
+  const instRowHtml = instList
+    .filter((x, i, a) => a.indexOf(x) === i)
+    .map((x) => `<span title="${escapeHtml(x)}">${instrumentSvg(x)}</span>`)
+    .join('');
 
   const volSectionHtml = isDualWild
     ? `<div class="wild-vol-grid">
@@ -1450,38 +1481,45 @@ function openSlotSheet(idx) {
           <input id="svSlider1" type="range" min="0" max="100" value="${Math.round((sl.partVolumes?.[1] ?? 0.85) * 100)}" style="width:100%;accent-color:${vis.c2}" />
         </div>
       </div>`
-    : `<div class="field">
-        <label>VOLUME (<span id="svPct">${Math.round(sl.volume * 100)}%</span>)</label>
+    : `<div class="field" style="gap:6px">
+        <label style="display:flex;justify-content:space-between"><span>SLOT ${idx + 1} VOLUME</span><span id="svPct" style="color:#fff">${Math.round(sl.volume * 100)}%</span></label>
         <input id="svSlider" type="range" min="0" max="100" value="${Math.round(sl.volume * 100)}" style="width:100%;accent-color:${col}" />
       </div>`;
 
-  $('slotSheetTitle').textContent = `SLOT ${idx + 1} · ${c.name}`;
+  const cardWrap = $('modalSlot').querySelector('.slot-modal-card');
+  if (cardWrap) cardWrap.style.setProperty('--modal-glow', col);
+
   const body = $('slotSheetBody');
   body.innerHTML = `
-    <div style="display:flex;gap:14px;align-items:center">
-      ${cardImgTag(c, true, '')}
-      <div style="min-width:0;flex:1">
-        <div style="font-weight:900;font-size:17px;line-height:1.15">${escapeHtml(c.name)}</div>
-        <div style="font-size:13.5px;color:#d6dced;margin-top:2px">${escapeHtml(c.artist)}</div>
-        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px;font-size:11.5px;font-weight:800">
-          <span class="ptag" style="background:${vis.grad};color:#000;padding:2px 7px;border-radius:99px">${c.type.toUpperCase()} · LVL ${c.power || 2}</span>
-          <span style="color:#fff">${nativeBpm} BPM</span>
-          <span style="color:var(--accent)">${escapeHtml(keyText)}</span>
-          <span class="pinst" style="display:inline-flex;align-items:center;gap:4px">${im.html}</span>
+    <div class="sm-top" style="--sm-grad:${vis.grad}">
+      ${cardImgTag(c, true, 'sm-art')}
+      <div class="sm-info">
+        <div class="sm-title">${escapeHtml(c.name)}</div>
+        <div class="sm-artist">${escapeHtml(c.artist)}</div>
+        <div class="sm-row"><span class="sm-type-chip"></span><span>${c.type.toUpperCase()} · LEVEL ${c.power || 2}</span></div>
+        ${c.pack ? `<div class="sm-row"><span>◆ ${escapeHtml(c.pack)}</span></div>` : ''}
+        <div class="sm-row"><span>${escapeHtml(keyText)} · ${nativeBpm} BPM</span></div>
+        <div class="sm-inst-row">${instRowHtml}</div>
+        ${genreYear ? `<div class="sm-row dim">${escapeHtml(genreYear)}</div>` : ''}
+        ${creditsLine ? `<div class="sm-row dim">${escapeHtml(creditsLine)}</div>` : ''}
+        <div class="sm-pills">
+          <button id="ssSolo" class="sm-btn${sl.solo ? ' on' : ''}">${sl.solo ? 'UNSOLO' : 'SOLO'}</button>
+          <button id="ssMute" class="sm-btn${sl.muted ? ' muted' : ''}">${sl.muted ? 'UNMUTE' : 'MUTE'}</button>
         </div>
-        ${wildPartsTxt ? `<div style="font-size:11px;font-weight:800;color:${col};margin-top:4px">${wildPartsTxt}</div>` : ''}
-        ${metaBits ? `<div style="font-size:11px;color:var(--dim);margin-top:4px">${escapeHtml(metaBits)}</div>` : ''}
       </div>
     </div>
-    ${volSectionHtml}
-    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px">
-      <button id="ssMute" class="pill" style="justify-content:center;padding:11px">${sl.muted ? '🔊 UNMUTE' : '🔇 MUTE'}</button>
-      <button id="ssSolo" class="pill ${sl.solo ? 'on' : ''}" style="justify-content:center;padding:11px">${sl.solo ? '★ UN-SOLO' : '★ SOLO'}</button>
-      <button id="ssSwap" class="pill" style="justify-content:center;padding:11px">🃏 SWAP CARD</button>
-      <button id="ssRemove" class="pill" style="justify-content:center;padding:11px;border-color:#ff3b5c88;color:#ff7b93">✕ REMOVE</button>
+    <div class="sm-extra">
+      ${volSectionHtml}
+      <div class="sm-pills" style="justify-content:space-between;margin-top:0">
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <button id="ssMatchMaster" class="sm-btn" title="Set mix BPM & Key to this card">⚡ MATCH BPM &amp; KEY</button>
+          <button id="ssResetVol" class="sm-btn" title="Reset volume to default">0 dB</button>
+          <button id="ssSwap" class="sm-btn">🃏 SWAP</button>
+        </div>
+        <button id="ssRemove" class="sm-btn danger">✕ REMOVE</button>
+      </div>
     </div>`;
-  const img = body.querySelector('img');
-  if (img) img.style.cssText = `width:92px;height:92px;border-radius:10px;object-fit:cover;padding:2.5px;background:${vis.grad}`;
+
   if (isDualWild) {
     $('svSlider0').oninput = (e) => { const v = Number(e.target.value) / 100; $('svPct0').textContent = `${e.target.value}%`; engine.setSlotPartVolume(idx, 0, v); renderStage(); };
     $('svSlider1').oninput = (e) => { const v = Number(e.target.value) / 100; $('svPct1').textContent = `${e.target.value}%`; engine.setSlotPartVolume(idx, 1, v); renderStage(); };
@@ -1490,6 +1528,22 @@ function openSlotSheet(idx) {
   }
   $('ssMute').onclick = () => { engine.toggleMute(idx); renderStage(); openSlotSheet(idx); };
   $('ssSolo').onclick = () => { engine.toggleSolo(idx); renderStage(); openSlotSheet(idx); };
+  $('ssMatchMaster').onclick = () => {
+    engine.setBpm(nativeBpm, true);
+    const ki = OpenMixEngine.parseKeyIndex(c.key);
+    if (ki >= 0) engine.setKeyIndex(ki, true);
+    const md = String(c.mode || '').toLowerCase();
+    if (md === 'major') engine.setMinor(false);
+    else if (md === 'minor') engine.setMinor(true);
+    syncTempoKeyUi();
+    toast(`MASTER → ${nativeBpm} BPM · ${keyText}`);
+  };
+  $('ssResetVol').onclick = () => {
+    if (isDualWild) { engine.setSlotPartVolume(idx, 0, 0.85); engine.setSlotPartVolume(idx, 1, 0.85); }
+    else engine.setSlotVolume(idx, 0.85);
+    renderStage();
+    openSlotSheet(idx);
+  };
   $('ssSwap').onclick = () => { closeModal('modalSlot'); openCardsDrawer(idx, false); };
   $('ssRemove').onclick = () => { engine.stopSlot(idx, true); renderStage(); closeModal('modalSlot'); };
   openModal('modalSlot');
@@ -1617,7 +1671,7 @@ function toggleAutoDj() {
       const allowed = SLOT_RULES[idx].accepts;
       const pool = allCards().filter((c) => allowed.includes(c.type) && c.type !== 'fx' && c.id !== engine.slots[idx].card?.id);
       const next = pool[Math.floor(Math.random() * pool.length)];
-      if (next) { await engine.playCard(idx, next); renderStage(); toast(`AUTO-DJ · ${next.name}`); }
+      if (next) { await engine.playCard(idx, next); tickerSlot = idx; renderStage(); toast(`AUTO-DJ · ${next.name}`); }
     }, Math.round((60 / engine.bpm) * 16 * 1000));
   } else toast('AUTO-DJ STOPPED');
 }
@@ -1735,7 +1789,7 @@ bleBoard.addEventListener('slot', async (e) => {
   if (currentMode === 'clash') await handleClashPlay(slot, card);
   else if (currentMode === 'party') await handlePartyPlay(slot, card);
   else if (currentMode === 'puzzle') await handlePuzzlePlay(slot, card);
-  else { await engine.playCard(slot, card); renderStage(); }
+  else { await engine.playCard(slot, card); tickerSlot = slot; renderStage(); }
 });
 
 // ---- 60 fps Pulsing Neon Wave Lines + Per-Slot Slanted VU Bars ----
