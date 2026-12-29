@@ -394,7 +394,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     {
         if (_table.Mode.Id != "mixplay" && _mixVolumesBefore != null && _director != null)
         {
-            for (int i = 0; i < 5; i++) _director.SetSlotVolume(i, _mixVolumesBefore[i]);
+            for (int i = 0; i < _mixVolumesBefore.Length; i++) _director.SetSlotVolume(i, _mixVolumesBefore[i]);
             _mixVolumesBefore = null;
         }
     }
@@ -3353,31 +3353,36 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private object MixSummary(string id, Snapshot m, bool isDefault) => new
+    private object MixSummary(string id, Snapshot m, bool isDefault)
     {
-        id,
-        name = m.Name,
-        isDefault,
-        source = m.Source,
-        origin = m.OriginDevice,
-        fromTag = string.Equals(m.OriginDevice, "PC", StringComparison.OrdinalIgnoreCase) ? "FROM PC"
-                : string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) && IsTvDevice() ? "FROM PHONE"
-                : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) && !IsTvDevice() ? "FROM TV" : "",
-        time = isDefault ? null : (DateTime?)m.Time,
-        key = MixUtil.KeyLabel(m),
-        tempo = m.Tempo,
-        slots = Enumerable.Range(0, 5).Select(i =>
+        int slotCount = m.Slots.Any(x => x.Slot >= 5) ? Rules.MaxSlots : 5;
+        return new
         {
-            var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
-            var c = sl == null ? null : MixUtil.ResolveSlotCard(sl, _db, _customAudioDir);
-            return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist, custom = sl!.HasCustomData };
-        }).ToArray(),
-    };
+            id,
+            name = m.Name,
+            isDefault,
+            source = m.Source,
+            doubleBoard = slotCount > 5,
+            origin = m.OriginDevice,
+            fromTag = string.Equals(m.OriginDevice, "PC", StringComparison.OrdinalIgnoreCase) ? "FROM PC"
+                    : string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) && IsTvDevice() ? "FROM PHONE"
+                    : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) && !IsTvDevice() ? "FROM TV" : "",
+            time = isDefault ? null : (DateTime?)m.Time,
+            key = MixUtil.KeyLabel(m),
+            tempo = m.Tempo,
+            slots = Enumerable.Range(0, slotCount).Select(i =>
+            {
+                var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
+                var c = sl == null ? null : MixUtil.ResolveSlotCard(sl, _db, _customAudioDir);
+                return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist, custom = sl!.HasCustomData };
+            }).ToArray(),
+        };
+    }
 
     private async Task HandleSaveMixAsync(HttpListenerContext ctx)
     {
         if (_table.Mode.Id == "mixplay") { await WriteJsonAsync(ctx, new { error = "This mix is already saved." }, 400); return; }
-        var cards = Enumerable.Range(0, 5).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
+        var cards = Enumerable.Range(0, _table.ActivePadCount).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
         int minCards = GameTables.Snapshots?.MinRequiredCards ?? 2;
         if (cards.Count < minCards)
         {
@@ -3389,6 +3394,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var (name, source) = _table.Mode.Id switch
         {
             "freestyle" => (Loc.Get("Snapshot_StudioSnapshotName") ?? "My Freestyle", "kStudio"),
+            "doubleboard" => ("My Double Board", "kDoubleBoard"),
             "party" => (Loc.Get("Snapshot_PartySnapshotName") ?? "My Party", "kParty"),
             "clash" => (Loc.Get("Snapshot_H2HSnapshotName") ?? "My Clash", "kHeadToHead"),
             _ => (Loc.Get("Snapshot_LanesSnapshotName") ?? "My Puzzle", "kLanes"),
@@ -3428,12 +3434,12 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         if (entries.Count == 0) { await WriteJsonAsync(ctx, new { error = "None of this mix's cards are known." }, 400); return; }
         if (_director != null)
         {
-            _mixVolumesBefore ??= Enumerable.Range(0, 5).Select(_director.Volume).ToArray();
+            _mixVolumesBefore ??= Enumerable.Range(0, Rules.MaxSlots).Select(_director.Volume).ToArray();
             _director.PinMaster = true;
             if (Enum.TryParse<MusicKey>(m.Key, true, out var k) && k != MusicKey.None)
                 _director.SetKey((int)k, m.Mode == "Minor");
             _director.SetTempo(m.Tempo);
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < Rules.MaxSlots; i++)
             {
                 var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
                 _director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
@@ -3833,7 +3839,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var dir = new MixDirector(mix, _audioDir) { PinMaster = true };
         if (Enum.TryParse<MusicKey>(m.Key, true, out var k) && k != MusicKey.None) dir.SetKey((int)k, m.Mode == "Minor");
         dir.SetTempo(m.Tempo);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < Rules.MaxSlots; i++)
         {
             var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
             dir.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));

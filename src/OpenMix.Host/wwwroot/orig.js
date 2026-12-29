@@ -2342,9 +2342,25 @@
       }
     }
     const mvSlots = layer('mv-slots');
-    setHtml(mvSlots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+    const isTenMix = (state.pads || []).length > 5;
+    document.body.classList.toggle('db10-active', isTenMix);
+    if (isTenMix) {
+      setHtml(mvSlots, `<div class="db10-wrap">
+        <div class="db10-sec b1">
+          <div class="db10-hdr"><span>BOARD 1 · SLOTS 1–5</span><span class="st ok">SAVED MIX</span></div>
+          <div class="o-slots db10-row">${slotsHtml(state, { pads: state.pads.slice(0, 5) })}</div>
+        </div>
+        <div class="db10-sec b2">
+          <div class="db10-hdr"><span>BOARD 2 · SLOTS 6–10</span><span class="st ok">DOUBLE BOARD</span></div>
+          <div class="o-slots db10-row">${slotsHtml(state, { pads: state.pads.slice(5, 10) })}</div>
+        </div>
+      </div>`);
+    } else {
+      setHtml(mvSlots, `<div class="o-slots" style="top:387px">${slotsHtml(state)}</div>`);
+    }
     const mvVols = (state.mix && state.mix.volumes) || [];
-    mvSlots.querySelectorAll('.o-slot').forEach((el, k) => {
+    mvSlots.querySelectorAll('.o-slot').forEach((el, idxPos) => {
+      const k = el.dataset.pad != null ? +el.dataset.pad : idxPos;
       const c = state.pads[k]?.top;
       const isMuted = c && (mvVols[k] ?? 0.683) < 0.04;
       el.classList.toggle('sl-muted', !!isMuted);
@@ -3424,7 +3440,7 @@
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_MusicVolume', 'Music')}<div class="rt">${slider('music', st.music, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>`,
-      b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : (b.state === 'disconnected' ? 'DISCONNECTED · TAP TO CONNECT' : 'NOT CONNECTED')}</div></div>` : '',
+      b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : (b.state === 'disconnected' ? 'TAP TO CONNECT' : 'NOT CONNECTED')}</div></div>` : '',
       b.enabled ? `<div class="st-row${b.state === 'connected' ? ' link' : ' off'}" ${b.state === 'connected' ? 'data-a="bd-disconnect"' : ''}>DISCONNECT BOARD<div class="rt" style="color:${b.state === 'connected' ? '#FF5E7E' : '#808090'}">${b.state === 'connected' ? 'DISCONNECT' : (b.state === 'disconnected' ? 'DISCONNECTED' : 'NOT CONNECTED')}</div></div>` : '',
       `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E;font-size:26px;white-space:nowrap">CHECK FOR UPDATES ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} ${arr}</div></div>`,
@@ -3608,11 +3624,12 @@
       const fmtDate = t => { const d = new Date(t); return `${d.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}<br>${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`; };
       html += `<div class="mx-list">${mixesCache && !list.length ? '<div class="mx-none">NO SAVED MIXES</div>' : ''}${list.map(x => {
         const hasCustom = (x.slots || []).some(c => c && c.custom);
+        const isTen = !!x.doubleBoard || (x.slots && x.slots.length > 5);
         const origTag = x.fromTag ? ` · ${esc(x.fromTag).toUpperCase()}` : '';
         return `<div class="mx-row" data-id="${x.id}">
           <div class="mx-slide" data-a="mn-mix" data-id="${x.id}">
-            <div class="mx-th">${x.slots.map((c, k) => !c ? `<i style="--c:${GLOW[k][0]}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${GLOW[k][0]};background:${GLOW[k][0]}33;display:grid;place-items:center;font-size:32px;font-weight:900;color:#fff;font-style:normal">✦</i>`).join('')}</div>
-            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${hasCustom ? ' <span style="font-size:22px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}${origTag}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}${origTag}</span>`}</div>
+            <div class="mx-th${isTen ? ' mx-10' : ''}">${x.slots.map((c, k) => { const gc = GLOW[k % 5][0]; return !c ? `<i style="--c:${gc}"></i>` : c.image ? `<img src="/art/${encodeURIComponent(c.image)}" alt="" draggable="false">` : `<i style="--c:${gc};background:${gc}33;display:grid;place-items:center;font-size:${isTen ? 18 : 32}px;font-weight:900;color:#fff;font-style:normal">✦</i>`; }).join('')}</div>
+            <div class="mx-tx"><b>${esc(x.name).toUpperCase()}${isTen ? ' <span style="font-size:20px;padding:3px 10px;border-radius:99px;background:rgba(57,255,158,.18);border:1px solid rgba(57,255,158,.55);color:#8FFFC8;vertical-align:middle;letter-spacing:.08em">10 SLOTS</span>' : ''}${hasCustom ? ' <span style="font-size:20px;padding:3px 10px;border-radius:99px;background:rgba(0,224,255,.18);border:1px solid rgba(0,224,255,.55);color:#7ff0ff;vertical-align:middle;letter-spacing:.08em">CUSTOM</span>' : ''}</b>${x.time ? `<span>${fmtDate(x.time).toUpperCase()}${origTag}</span>` : `<span>${esc(x.tempo)} BPM • ${esc(x.key)}${origTag}</span>`}</div>
             <button data-a="mx-poster" data-id="${x.id}" style="margin-left:auto;margin-right:16px;padding:16px 26px;border-radius:999px;border:2px solid rgba(0,229,255,.55);background:rgba(0,229,255,.14);color:#8beeff;font:900 24px/1 inherit;letter-spacing:.1em;cursor:pointer;flex:none;white-space:nowrap">🖼️ POSTER</button></div>
           ${x.isDefault ? '' : `<div class="mx-del" data-a="mx-del" data-id="${x.id}">DELETE</div>`}</div>`;
       }).join('')}</div>`;
@@ -7578,7 +7595,7 @@
       cl.toggle('scr-mixes', scrNow === 'mixes');
       cl.toggle('scr-settings', scrNow === 'settings');
       cl.toggle('scr-free', !scrNow && (midNow === 'freestyle' || midNow === 'doubleboard'));
-      cl.toggle('db10-active', !scrNow && midNow === 'doubleboard');
+      cl.toggle('db10-active', !scrNow && (midNow === 'doubleboard' || (midNow === 'mixplay' && (state.pads || []).length > 5)));
       cl.toggle('studio-open', !scrNow && (midNow === 'freestyle' || midNow === 'doubleboard') && !!(state.mix && state.mix.studioOpen));
       if (pendingCam && !window.__menu && stage._mode) { const dir = pendingCam; pendingCam = null; triggerCam(dir); }
       return r;

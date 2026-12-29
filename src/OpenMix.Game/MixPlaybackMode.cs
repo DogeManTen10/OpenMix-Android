@@ -20,6 +20,7 @@ public sealed class MixPlaybackMode : GameMode
     public string MixId { get; }
     public string Name { get; set; }
     public bool IsDefault { get; }
+    public bool IsDoubleBoard => _entries.Any(e => e.Pad >= Rules.Slots);
     readonly List<(int Pad, Card Card)> _entries;
     readonly double _tempo; readonly string _keyLabel;
     readonly TimeSpan _interval;
@@ -29,7 +30,7 @@ public sealed class MixPlaybackMode : GameMode
     public MixPlaybackMode(string mixId, string name, bool isDefault, IEnumerable<(int Pad, Card Card)> entries, double tempo, string keyLabel)
     {
         MixId = mixId; Name = name; IsDefault = isDefault;
-        _entries = entries.Where(e => e.Pad >= 0 && e.Pad < Rules.Slots).ToList();
+        _entries = entries.Where(e => e.Pad >= 0 && e.Pad < Rules.MaxSlots).ToList();
         _tempo = tempo; _keyLabel = keyLabel;
         _interval = TimeSpan.FromSeconds(BeatsBetweenCards * 60.0 / Math.Max(40, tempo));
     }
@@ -60,7 +61,7 @@ public sealed class MixPlaybackMode : GameMode
         canPlay = false, allowDraw = false, allowClear = false, allowUndo = false,
         mix = new
         {
-            id = MixId, name = Name, isDefault = IsDefault,
+            id = MixId, name = Name, isDefault = IsDefault, isDoubleBoard = IsDoubleBoard,
             entered = _entered, total = _entries.Count,
             // credits: each card as it enters, then "<tempo> • <key>" once all are in
             credit = _entered >= _entries.Count ? $"{_tempo:0} BPM • {_keyLabel}" : _credit,

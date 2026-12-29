@@ -137,6 +137,7 @@ public sealed class MixStore
     static bool IsGenericName(string? n) =>
         string.IsNullOrWhiteSpace(n)
         || n.Equals("My Freestyle", StringComparison.OrdinalIgnoreCase)
+        || n.Equals("My Double Board", StringComparison.OrdinalIgnoreCase)
         || n.Equals("My Party", StringComparison.OrdinalIgnoreCase)
         || n.Equals("My Clash", StringComparison.OrdinalIgnoreCase)
         || n.Equals("My Puzzle", StringComparison.OrdinalIgnoreCase);

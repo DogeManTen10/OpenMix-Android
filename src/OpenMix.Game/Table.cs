@@ -59,7 +59,7 @@ public sealed class Table
 {
     public const int PadCount = Rules.Slots;
     public const int MaxPadCount = Rules.MaxSlots;
-    public int ActivePadCount => Mode?.Id == "doubleboard" ? MaxPadCount : PadCount;
+    public int ActivePadCount => (Mode?.Id == "doubleboard" || (Mode is MixPlaybackMode mp && mp.IsDoubleBoard)) ? MaxPadCount : PadCount;
     /// <summary>The music clock (master beat, BPM), set by the host when audio runs; modes use it to time
     /// beat-locked things like the wheel. Null without audio.</summary>
     public Func<(double Beat, double Bpm)>? BeatClock { get; set; }
@@ -532,7 +532,7 @@ public sealed class Table
         Run(() =>
         {
             if (added) { if (Mode.AcceptsBoardCards) Mode.BoardPlaced(card, pad); }
-            else { Mode.BoardLifted(card, pad); if (Mode.Id is not ("freestyle" or "mixplay")) EmitMusic("card_removed"); }   // SFXCard/card_removed
+            else { Mode.BoardLifted(card, pad); if (Mode.Id is not ("freestyle" or "doubleboard" or "mixplay")) EmitMusic("card_removed"); }   // SFXCard/card_removed
         });
     }
 

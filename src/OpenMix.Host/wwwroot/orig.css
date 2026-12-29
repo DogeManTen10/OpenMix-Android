@@ -233,13 +233,13 @@ body.fold-tall .mn-cards-wrap {
 /* 7-Mode Grid (Folded 16:9 & Unfolded) */
 .mn-modes-grid {
   position: absolute;
-  left: 90px;
-  right: 90px;
-  top: 162px;
+  left: 60px;
+  right: 60px;
+  top: 280px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 36px 76px;
+  gap: 28px 34px;
 }
 .mn-modes-grid.classic {
   top: 295px;
@@ -253,19 +253,19 @@ body.fold-tall .mn-modes-grid.classic {
   position: relative !important;
   left: auto !important;
   top: auto !important;
-  width: 340px;
-  height: 365px;
+  width: 316px;
+  height: 356px;
 }
 .mn-modes-grid .mn-mbtn .ic {
-  width: 220px;
-  height: 220px;
+  width: 210px;
+  height: 210px;
 }
 .mn-modes-grid .mn-mbtn .lb {
-  top: 238px;
-  font-size: 44px;
+  top: 230px;
+  font-size: 38px;
 }
 .mn-modes-grid .mn-mbtn .pc {
-  top: 298px;
+  top: 290px;
 }
 body.fold-tall .mn-modes-grid {
   left: 70px;
@@ -1244,9 +1244,11 @@ body.db10-active .o-topbar .r > .o-icon { margin: 0 4px; }
   border: 1px solid #39FF9E66;
 }
 
-/* Beat both #f-slots .o-slots and body.fold-tall #f-slots .o-slots specificity */
+/* Beat both #f-slots/#mv-slots .o-slots and body.fold-tall #f-slots/#mv-slots .o-slots specificity */
 body.db10-active #f-slots .db10-row.o-slots,
-body.db10-active.fold-tall #f-slots .db10-row.o-slots {
+body.db10-active.fold-tall #f-slots .db10-row.o-slots,
+body.db10-active #mv-slots .db10-row.o-slots,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots {
   position: relative !important;
   top: auto !important;
   left: auto !important;
@@ -1263,25 +1265,33 @@ body.db10-active.fold-tall #f-slots .db10-row.o-slots {
   box-sizing: border-box;
 }
 body.db10-active #f-slots .db10-row.o-slots .o-slot,
-body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot {
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot,
+body.db10-active #mv-slots .db10-row.o-slots .o-slot,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots .o-slot {
   width: 262px !important;
   height: 262px !important;
   margin: 0 !important;
 }
-body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot {
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot,
+body.db10-active.ui-m3 #mv-slots .db10-row.o-slots .o-slot {
   transform: none !important;
   border-radius: 34px;
 }
-body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .art {
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .art,
+body.db10-active.ui-m3 #mv-slots .db10-row.o-slots .o-slot .art {
   border-radius: 34px !important;
 }
-body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot[data-pad]::after {
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot[data-pad]::after,
+body.db10-active.ui-m3 #mv-slots .db10-row.o-slots .o-slot[data-pad]::after {
   bottom: -14px;
   height: 7px;
 }
 body.db10-active #f-slots .db10-row.o-slots .o-slot .vu,
 body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot .vu,
-body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu {
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active #mv-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.ui-m3 #mv-slots .db10-row.o-slots .o-slot .vu {
   height: 60px !important;
   margin-bottom: 6px !important;
   left: 10px;
@@ -1350,16 +1360,20 @@ body.db10-active.fold-tall .db10-hdr .st {
   font-size: 16px;
   padding: 5px 14px;
 }
-body.db10-active.fold-tall #f-slots .db10-row.o-slots {
+body.db10-active.fold-tall #f-slots .db10-row.o-slots,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots {
   padding-top: 124px;
   gap: 22px;
 }
-body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot {
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots .o-slot {
   width: 314px !important;
   height: 314px !important;
 }
 body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot .vu,
-body.db10-active.fold-tall.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu {
+body.db10-active.fold-tall.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.fold-tall #mv-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.fold-tall.ui-m3 #mv-slots .db10-row.o-slots .o-slot .vu {
   height: 112px !important;
   margin-bottom: 8px !important;
   left: 12px;
@@ -1398,4 +1412,94 @@ body.db10-active.fold-tall.studio-open #f-slots .db10-row.o-slots .o-slot {
 body.db10-active.fold-tall.studio-open #f-slots .db10-row.o-slots .o-slot .vu {
   height: 86px !important;
   margin-bottom: 6px !important;
+}
+
+/* ---- 10-Slot Saved Mix Thumbnail Grid in Mixes List ---- */
+.mx-th.mx-10 {
+  display: grid !important;
+  grid-template-columns: repeat(5, 84px);
+  gap: 5px;
+  align-content: center;
+}
+.mx-th.mx-10 img,
+.mx-th.mx-10 i {
+  width: 84px !important;
+  height: 84px !important;
+  border-width: 3px !important;
+}
+body.fold-tall .mx-th.mx-10 {
+  grid-template-columns: repeat(5, 96px);
+  gap: 6px;
+}
+body.fold-tall .mx-th.mx-10 img,
+body.fold-tall .mx-th.mx-10 i {
+  width: 96px !important;
+  height: 96px !important;
+}
+
+/* ---- Standard Phone Universal Fit (Landscape 16:9 / 20:9 / 21:9 Slab & Cover Screen, max-height <= 540px) ---- */
+@media (max-height: 540px) {
+  #dbp-layer,
+  #om-bdiag-modal,
+  #asp-layer,
+  #om-cpack-modal,
+  #om-ho-layer,
+  #om-adj-layer,
+  #om-ps-layer,
+  #om-cp-layer,
+  #cn-layer {
+    padding: 8px !important;
+    box-sizing: border-box !important;
+  }
+
+  #dbp-layer .dbp-box,
+  #om-bdiag-modal > div,
+  #asp-layer > div,
+  #om-cpack-modal > div,
+  #om-ho-layer > div,
+  #om-adj-layer > div,
+  #om-ps-layer > div,
+  #om-cp-layer > div,
+  #cn-layer .cn-pop {
+    max-height: 94vh !important;
+    max-width: 96vw !important;
+    overflow-y: auto !important;
+    padding: 12px 16px !important;
+    gap: 8px !important;
+    border-radius: 16px !important;
+    box-sizing: border-box !important;
+  }
+
+  /* Double Board Pairing Prompt compact fit */
+  #dbp-layer .dbp-box { width: min(620px, 95vw) !important; }
+  #dbp-layer h2 { font-size: 18px !important; }
+  #dbp-layer .dbp-sub { font-size: 12px !important; line-height: 1.3 !important; }
+  #dbp-layer .dbp-boards { gap: 10px !important; margin: 2px 0 !important; }
+  #dbp-layer .dbp-card { padding: 8px 10px !important; gap: 4px !important; }
+  #dbp-layer .dbp-dot { width: 34px !important; height: 34px !important; font-size: 16px !important; }
+  #dbp-layer .dbp-btn { padding: 8px 14px !important; font-size: 11px !important; }
+
+  /* Connect a Phone side-by-side compact layout */
+  #cn-layer .cn-pop { width: min(640px, 94vw) !important; }
+  #cn-layer .cn-body { flex-direction: row !important; align-items: center !important; justify-content: center !important; gap: 18px !important; text-align: left !important; }
+  #cn-layer #cn-qr img,
+  #cn-layer #cn-qr canvas { width: 136px !important; height: 136px !important; }
+  #cn-layer h2, #cn-layer #cn-h { font-size: 17px !important; margin: 0 0 4px !important; }
+  #cn-layer #cn-url { font-size: 16px !important; }
+
+  /* Digital Cards Drawer & Collection Grid compact fit */
+  #dc-layer .dc-box { max-height: 94vh !important; height: 94vh !important; border-radius: 16px 16px 0 0 !important; }
+  #dc-layer .dc-hd { padding: 8px 12px !important; gap: 8px !important; }
+  #dc-layer .dc-hd input { padding: 7px 12px !important; font-size: 13px !important; }
+  #dc-layer .dc-slots { padding: 4px 12px !important; gap: 6px !important; }
+  #dc-layer .dc-slot { padding: 6px 4px !important; font-size: 10px !important; }
+  #dc-layer .dc-tabs { padding: 4px 12px !important; gap: 6px !important; }
+  #dc-layer .dc-pill { padding: 5px 10px !important; font-size: 10px !important; }
+  #dc-layer .dc-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)) !important; gap: 8px !important; padding: 6px 12px 12px !important; }
+  #dk-layer .dk-hd { padding: 8px 12px !important; }
+  #dk-layer .dk-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)) !important; gap: 8px !important; padding: 8px 12px 16px !important; }
+
+  /* Stand Display Mode compact fit */
+  #om-tent-layer { padding: 8px 12px !important; gap: 8px !important; }
+  #om-tent-layer .tent-art { width: min(56vh, 210px) !important; height: min(56vh, 210px) !important; }
 }

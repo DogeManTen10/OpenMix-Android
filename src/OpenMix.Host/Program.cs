@@ -215,7 +215,7 @@ else if (!opt.NoAudio)
                 director.SlotFxEnabled = table.Mode.Id is not ("freestyle" or "doubleboard");       // studio mode has no per-slot FX DSP
                 if (!playing && mixVolumesBefore != null)
                 {   // leaving mix playback: the studio levels come back (the original's audio reads the viewer's only in state 9)
-                    for (int i = 0; i < 5; i++) director.SetSlotVolume(i, mixVolumesBefore[i]);
+                    for (int i = 0; i < mixVolumesBefore.Length; i++) director.SetSlotVolume(i, mixVolumesBefore[i]);
                     mixVolumesBefore = null;
                 }
                 if (table.Mode.Id != "lanes") director.Finale = false;
@@ -1468,21 +1468,25 @@ var mixes = new MixStore(Path.Combine(root, "data"));
 var padOrder = new long[MixEngine.MaxSlots]; long padSeq = 0;                 // play order per slot, so playback re-adds cards in order
 table.PadChanged += (pad, c) => { if (c != null && pad is >= 0 and < MixEngine.MaxSlots) { padOrder[pad] = Interlocked.Increment(ref padSeq); lastPlayedCard = c; } };
 
-object MixSummary(string id, Snapshot m, bool isDefault) => new
+object MixSummary(string id, Snapshot m, bool isDefault)
 {
-    id, name = m.Name, isDefault, source = m.Source,
-    origin = m.OriginDevice,
-    fromTag = string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) ? "FROM PHONE"
-            : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) ? "FROM TV" : "",
-    time = isDefault ? null : (DateTime?)m.Time,              // shipped defaults show no date (loaded with the epoch)
-    key = MixUtil.KeyLabel(m), tempo = m.Tempo,
-    slots = Enumerable.Range(0, 5).Select(i =>
+    int slotCount = m.Slots.Any(x => x.Slot >= 5) ? Rules.MaxSlots : 5;
+    return new
     {
-        var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
-        var c = sl == null ? null : MixUtil.ResolveSlotCard(sl, db, customAudioDir);
-        return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist, custom = sl!.HasCustomData };
-    }).ToArray(),
-};
+        id, name = m.Name, isDefault, source = m.Source, doubleBoard = slotCount > 5,
+        origin = m.OriginDevice,
+        fromTag = string.Equals(m.OriginDevice, "Phone", StringComparison.OrdinalIgnoreCase) ? "FROM PHONE"
+                : string.Equals(m.OriginDevice, "TV", StringComparison.OrdinalIgnoreCase) ? "FROM TV" : "",
+        time = isDefault ? null : (DateTime?)m.Time,              // shipped defaults show no date (loaded with the epoch)
+        key = MixUtil.KeyLabel(m), tempo = m.Tempo,
+        slots = Enumerable.Range(0, slotCount).Select(i =>
+        {
+            var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
+            var c = sl == null ? null : MixUtil.ResolveSlotCard(sl, db, customAudioDir);
+            return c == null ? null : new { image = c.ImageName, type = c.Type.ToString(), name = c.Name, artist = c.Artist, custom = sl!.HasCustomData };
+        }).ToArray(),
+    };
+}
 
 var mixSyncGate = new SemaphoreSlim(1, 1);
 async Task<(bool Ok, string? PeerName, string? PeerUrl, int Pulled, int Pushed, int FilesDownloaded, int FilesUploaded, string? Error)> SyncMixesWithPeerAsync(string? explicitPeerUrl, int discoverMs = 2000)
@@ -1915,13 +1919,14 @@ _ = Task.Run(async () =>
 app.MapPost("/api/mixes/save", () =>
 {
     if (table.Mode.Id == "mixplay") return Results.BadRequest(new { error = "This mix is already saved." });
-    var cards = Enumerable.Range(0, 5).Select(i => (Slot: i, Card: table.Top(i))).Where(x => x.Card != null).ToList();
+    var cards = Enumerable.Range(0, table.ActivePadCount).Select(i => (Slot: i, Card: table.Top(i))).Where(x => x.Card != null).ToList();
     if (GameTables.Snapshots is not { } mixRules) return Results.BadRequest(new { error = "Saved-mix settings aren't imported. Run setup again." });
     if (cards.Count < mixRules.MinRequiredCards) { director?.PlayClip("snapshot_fail"); return Results.BadRequest(new { error = Loc.Get("Snapshot_NotEnoughCards") ?? "Add more cards first" }); }
     var (tempo, key, minor) = director?.Master ?? (mix?.PlayBpm ?? 120, null, null);
     var (name, source) = table.Mode.Id switch
     {
         "freestyle" => (Loc.Get("Snapshot_StudioSnapshotName") ?? "My Freestyle", "kStudio"),
+        "doubleboard" => ("My Double Board", "kDoubleBoard"),
         "party" => (Loc.Get("Snapshot_PartySnapshotName") ?? "My Party", "kParty"),
         "clash" => (Loc.Get("Snapshot_H2HSnapshotName") ?? "My Clash", "kHeadToHead"),
         _ => (Loc.Get("Snapshot_LanesSnapshotName") ?? "My Puzzle", "kLanes"),
@@ -1956,11 +1961,11 @@ app.MapPost("/api/mixes/play", (MixRequest req) =>
     if (GameTables.Snapshots == null) return Results.BadRequest(new { error = "Saved-mix settings aren't imported. Run setup again." });
     if (director != null)
     {
-        mixVolumesBefore ??= Enumerable.Range(0, 5).Select(director.Volume).ToArray();
+        mixVolumesBefore ??= Enumerable.Range(0, Rules.MaxSlots).Select(director.Volume).ToArray();
         director.PinMaster = true;
         if (Enum.TryParse<OpenMix.Cards.MusicKey>(m.Key, true, out var k) && k != OpenMix.Cards.MusicKey.None) director.SetKey((int)k, m.Mode == "Minor");
         director.SetTempo(m.Tempo);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < Rules.MaxSlots; i++)
         {
             var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
             director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
@@ -4541,11 +4546,11 @@ app.MapPost("/api/wear/action", (WearActionRequest req) =>
                     {
                         if (director != null)
                         {
-                            mixVolumesBefore ??= Enumerable.Range(0, 5).Select(director.Volume).ToArray();
+                            mixVolumesBefore ??= Enumerable.Range(0, Rules.MaxSlots).Select(director.Volume).ToArray();
                             director.PinMaster = true;
                             if (Enum.TryParse<MusicKey>(me.S.Key, true, out var k) && k != MusicKey.None) director.SetKey((int)k, me.S.Mode == "Minor");
                             director.SetTempo(me.S.Tempo);
-                            for (int i = 0; i < 5; i++) { var sl = me.S.Slots.FirstOrDefault(x => x.Slot == i); director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl)); }
+                            for (int i = 0; i < Rules.MaxSlots; i++) { var sl = me.S.Slots.FirstOrDefault(x => x.Slot == i); director.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl)); }
                         }
                         table.SetMode(new MixPlaybackMode(me.Id, me.S.Name, me.Default, entries, me.S.Tempo, MixUtil.KeyLabel(me.S)));
                         msg = me.S.Name;

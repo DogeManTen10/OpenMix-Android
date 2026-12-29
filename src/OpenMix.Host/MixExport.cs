@@ -55,7 +55,7 @@ public static class MixExport
         var dir = new MixDirector(mix, audioDir) { PinMaster = true };
         if (Enum.TryParse<MusicKey>(m.Key, true, out var k) && k != MusicKey.None) dir.SetKey((int)k, m.Mode == "Minor");
         dir.SetTempo(m.Tempo);
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < Rules.MaxSlots; i++)
         {
             var sl = m.Slots.FirstOrDefault(x => x.Slot == i);
             dir.SetSlotVolume(i, sl == null ? 0.683 : MixUtil.SnapshotVolume(sl));
