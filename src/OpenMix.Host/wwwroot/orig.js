@@ -2302,7 +2302,7 @@
     .mx-pop span:first-child { background: #fff; color: #000; }
   </style>`);
   window.__menu = null;
-  let decksCache = null, decksAt = 0, mixesCache = null, mixesAt = 0, mixesSyncing = false, mixesAutoSyncAt = 0;
+  let decksCache = null, decksAt = 0, decksSyncing = false, decksAutoSyncAt = 0, mixesCache = null, mixesAt = 0, mixesSyncing = false, mixesAutoSyncAt = 0;
   // slide a row left to show its DELETE button (SnapshotListElement); a short tap still opens the mix
   function bindMixRows(root) {
     root.querySelectorAll('.mx-row').forEach(row => {
@@ -3646,8 +3646,20 @@
     } else if (scr === 'decks') {
       // Collection, used as the deck manager: lit decks are the ones virtual hands draw from
       if (!decksCache || Date.now() - decksAt > 2500) { decksAt = Date.now(); fetch('/api/decks').then(r => r.json()).then(d => { decksCache = d; window.OrigUI.render(lastState); }).catch(() => {}); }
+      if (!decksSyncing && Date.now() - decksAutoSyncAt > 15000) {
+        decksAutoSyncAt = Date.now();
+        post('/api/profile/sync', {}).then(async r => {
+          if (!r.ok) return;
+          const j = await r.json().catch(() => null);
+          if (j && (j.packsMerged > 0 || j.remapsMerged > 0)) {
+            decksCache = await fetch('/api/decks').then(x => x.json()).catch(() => decksCache);
+            decksAt = Date.now();
+            window.OrigUI.render(lastState);
+          }
+        }).catch(() => {});
+      }
       const d = decksCache;
-      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
+      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill${decksSyncing ? ' busy' : ''}" data-a="col-syncpacks" style="margin-right:8px">${decksSyncing ? '⏳ SYNCING…' : '🔄 SYNC PACKS'}</span><span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
         const s1 = LT('Season_1', 'Season 1').toUpperCase(), s2 = LT('Season_2', 'Season 2').toUpperCase();
@@ -4585,6 +4597,27 @@
       }
       else if (a === 'col-search') openCollectionSearchModal();
       else if (a === 'col-newpack') openCustomPackModal(null);
+      else if (a === 'col-syncpacks') {
+        if (decksSyncing) return;
+        decksSyncing = true; decksAutoSyncAt = Date.now(); window.OrigUI.render(lastState);
+        post('/api/profile/sync', {}).then(async r => {
+          const j = await r.json().catch(() => ({}));
+          decksSyncing = false;
+          if (r.ok && j.ok) {
+            decksCache = await fetch('/api/decks').then(x => x.json()).catch(() => null);
+            decksAt = Date.now();
+            window.OrigUI.render(lastState);
+            const peers = (Array.isArray(j.peerNames) && j.peerNames.length ? j.peerNames.join(', ') : 'PEER').toUpperCase();
+            if ((j.packsMerged || 0) > 0 || (j.remapsMerged || 0) > 0)
+              showToast(`SYNCED WITH ${peers}: +${j.packsMerged || 0} PACKS · +${j.remapsMerged || 0} CARDS`);
+            else
+              showToast(`CUSTOM PACKS SYNCED WITH ${peers} ✓`);
+          } else {
+            window.OrigUI.render(lastState);
+            showToast(j.error || 'No other OpenMix phone or PC found on Wi-Fi');
+          }
+        }).catch(() => { decksSyncing = false; window.OrigUI.render(lastState); showToast('Custom pack sync failed'); });
+      }
       else if (a === 'st-boarddiag') openBoardDiagnosticsModal();
       else if (a === 'st-dualboard') {
         const next = !(settingsCache && settingsCache.dualBoardMode);
@@ -5032,13 +5065,15 @@
   ];
   const customPackIconUrl = id => {
     const hit = OM_CUSTOM_PACK_ICONS.find(x => x.id === id);
-    return hit ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(hit.svg) : '';
+    return hit
+      ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(hit.svg).replace(/'/g, '%27').replace(/\(/g, '%28').replace(/\)/g, '%29')
+      : '';
   };
   window.OMCustomPackIcons = { list: OM_CUSTOM_PACK_ICONS, url: customPackIconUrl };
   const packMaskCss = icon => {
     if (String(icon || '').startsWith('custom:')) {
       const u = customPackIconUrl(icon);
-      if (u) return `url("${u}")`;
+      if (u) return `url('${u}')`;
     }
     return `url('/ui/${esc(icon)}?v=2k2')`;
   };
@@ -7208,19 +7243,19 @@
         </div>
         <div style="display:flex;gap:16px;align-items:center">
           <div style="position:relative;width:88px;height:128px;flex:none;border-radius:6px;background:linear-gradient(135deg,#EB0C6D 0%,#FFF100 34%,#50B048 67%,#00BFF3 100%);box-shadow:inset 0 0 0 3px rgba(255,255,255,.28)">
-            <i style="position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;background:#0a0a0e;-webkit-mask:${mk} center/contain no-repeat;mask:${mk} center/contain no-repeat"></i>
+            <i style="display:block;position:absolute;left:50%;top:50%;width:72px;height:72px;margin:-36px 0 0 -36px;background:#0a0a0e;-webkit-mask-image:${mk};mask-image:${mk};-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat"></i>
           </div>
           <div style="flex:1;display:flex;flex-direction:column;gap:8px">
             <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PACK NAME</label>
             <input id="cp-name" type="text" maxlength="36" placeholder="e.g. Favorite Bangers, Anime, Synthwave" value="${esc(name)}" style="padding:11px 14px;border-radius:10px;border:1.5px solid #ffffff30;background:#07080e;color:#fff;font:800 15px/1.2 inherit;outline:none">
-            <div style="font:600 11.5px/1.4 inherit;color:#98a0b8">Assign remapped cards to this pack in <b>Settings → Card Remapper</b>.</div>
+            <div style="font:600 11.5px/1.4 inherit;color:#98a0b8">Assign remapped cards to this pack in <b>Settings → Card Remapper</b>. Packs sync automatically across your PC and phones on Wi-Fi.</div>
           </div>
         </div>
         <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PICK PACK LOGO (${customIcons.length} CUSTOM LOGOS + ${officialIcons.length} PACKS)</label>
         <div id="cp-icons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:7px;overflow-y:auto;max-height:250px;padding:4px">${allIconItems.map(item => {
           const ic = item.id, imk = packMaskCss(ic), sel = ic === icon;
           return `<div data-cpic="${esc(ic)}" title="${esc(item.label)}" style="padding:6px 4px;border-radius:10px;border:2px solid ${sel ? '#00E5FF' : (item.custom ? 'rgba(0,229,255,.26)' : '#ffffff20')};background:${sel ? 'linear-gradient(135deg,#EB0C6D,#FFF100,#50B048,#00BFF3)' : '#171926'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer">
-            <i style="width:32px;height:32px;background:${sel ? '#09090d' : '#fff'};-webkit-mask:${imk} center/contain no-repeat;mask:${imk} center/contain no-repeat"></i>
+            <i style="display:block;width:32px;height:32px;background:${sel ? '#09090d' : '#fff'};-webkit-mask-image:${imk};mask-image:${imk};-webkit-mask-size:contain;mask-size:contain;-webkit-mask-position:center;mask-position:center;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat"></i>
             <span style="font:800 8.5px/1 inherit;color:${sel ? '#09090d' : '#b8c2da'};max-width:56px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase">${esc(item.label)}</span></div>`;
         }).join('')}</div>
         <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">

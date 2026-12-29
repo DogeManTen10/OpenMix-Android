@@ -1785,8 +1785,42 @@ async Task<object> SyncProfileWithPeersAsync(string? explicitPeerUrl)
         else
         {
             var now = DateTime.UtcNow;
+            var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in pcPeers.Values.Where(x => (now - x.LastSeenUtc).TotalSeconds < 24))
-                targets.Add((p.Url.TrimEnd('/'), p.Name));
+            {
+                var u = p.Url.TrimEnd('/');
+                if (seenUrls.Add(u)) targets.Add((u, p.Name));
+            }
+            // Active UDP LAN probe so manual Sync Packs / instant save finds any phone or PC on Wi-Fi immediately
+            var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+            try
+            {
+                using var udp = new UdpClient { EnableBroadcast = true };
+                var probe = System.Text.Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                foreach (var bcast in BroadcastEndpoints(5051))
+                    try { await udp.SendAsync(probe, probe.Length, bcast); } catch { }
+                var deadline = DateTime.UtcNow.AddMilliseconds(targets.Count > 0 ? 450 : 1400);
+                while (DateTime.UtcNow < deadline)
+                {
+                    using var cts = new CancellationTokenSource(Math.Max(60, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                    try
+                    {
+                        var res = await udp.ReceiveAsync(cts.Token);
+                        var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                        string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                        int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5050;
+                        string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Device") : "OpenMix Device";
+                        bool isDesk = doc.TryGetProperty("isDesktop", out var idEl) && idEl.ValueKind == JsonValueKind.True;
+                        string pMode = doc.TryGetProperty("mode", out var pmEl) ? (pmEl.GetString() ?? "") : "";
+                        if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                        string u = $"http://{res.RemoteEndPoint.Address}:{port}";
+                        pcPeers[u] = new PcDiscoveredPeer(u, hName, isDesk, pMode, DateTime.UtcNow);
+                        if (seenUrls.Add(u)) targets.Add((u, hName));
+                    }
+                    catch { break; }
+                }
+            }
+            catch { }
         }
 
         if (targets.Count == 0)
@@ -3125,6 +3159,7 @@ app.MapPost("/api/custompacks/save", (CustomPackSaveRequest req) =>
 {
     var p = customPacks.Upsert(req.Id, req.Name ?? "My Pack", req.Icon ?? "om_custom", req.Color);
     table.Touch();
+    _ = Task.Run(() => SyncProfileWithPeersAsync(null));
     return Results.Ok(new { ok = true, pack = p, packs = customPacks.All() });
 });
 app.MapPost("/api/custompacks/delete", (CustomPackDeleteRequest req) =>

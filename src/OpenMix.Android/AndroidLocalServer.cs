@@ -1448,6 +1448,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             var req = await ReadJsonAsync<CustomPackSaveRequest>(ctx);
             var p = _customPacks.Upsert(req?.Id, req?.Name ?? "My Pack", req?.Icon ?? "om_custom", req?.Color);
             _table.Touch();
+            _ = Task.Run(() => SyncProfileWithPeersAsync(null, _cts?.Token ?? CancellationToken.None));
             await WriteJsonAsync(ctx, new { ok = true, pack = p, packs = _customPacks.All() });
             return;
         }
@@ -5592,10 +5593,49 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             else
             {
                 var now = DateTime.UtcNow;
+                var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var p in _peers.Values.Where(x => (now - x.LastSeenUtc).TotalSeconds < 24))
-                    targets.Add((p.Url.TrimEnd('/'), p.Name));
-                if (PcConnected && !string.IsNullOrEmpty(_pcPeerUrl) && !targets.Any(t => string.Equals(t.Url, _pcPeerUrl.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)))
-                    targets.Add((_pcPeerUrl.TrimEnd('/'), _pcPeerName));
+                {
+                    var u = p.Url.TrimEnd('/');
+                    if (seenUrls.Add(u)) targets.Add((u, p.Name));
+                }
+                if (!string.IsNullOrWhiteSpace(_pcPeerUrl))
+                {
+                    var u = _pcPeerUrl.TrimEnd('/');
+                    if (seenUrls.Add(u)) targets.Add((u, _pcPeerName));
+                }
+                // Active UDP LAN probe so Sync Packs & instant pack saves discover every PC and phone immediately
+                var myIps = new HashSet<string>(LanAddresses(), StringComparer.OrdinalIgnoreCase) { "127.0.0.1", "localhost" };
+                try
+                {
+                    using var udp = new UdpClient { EnableBroadcast = true };
+                    var probe = Encoding.UTF8.GetBytes("OPENMIX_DISCOVER");
+                    foreach (var ep in BroadcastEndpoints(DiscoveryPort))
+                        try { await udp.SendAsync(probe, probe.Length, ep); } catch { }
+                    var deadline = DateTime.UtcNow.AddMilliseconds(targets.Count > 0 ? 450 : 1400);
+                    while (DateTime.UtcNow < deadline)
+                    {
+                        using var sub = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                        sub.CancelAfter(Math.Max(60, (int)(deadline - DateTime.UtcNow).TotalMilliseconds));
+                        try
+                        {
+                            var res = await udp.ReceiveAsync(sub.Token);
+                            var doc = JsonDocument.Parse(res.Buffer).RootElement;
+                            string ip = doc.TryGetProperty("ip", out var ipEl) ? (ipEl.GetString() ?? res.RemoteEndPoint.Address.ToString()) : res.RemoteEndPoint.Address.ToString();
+                            int port = doc.TryGetProperty("port", out var pEl) ? pEl.GetInt32() : 5080;
+                            string hName = doc.TryGetProperty("hostName", out var hnEl) ? (hnEl.GetString() ?? "OpenMix Device") : "OpenMix Device";
+                            bool isDesk = doc.TryGetProperty("isDesktop", out var idEl) && idEl.ValueKind == JsonValueKind.True;
+                            string pMode = doc.TryGetProperty("mode", out var pmEl) ? (pmEl.GetString() ?? "") : "";
+                            if (myIps.Contains(ip) || myIps.Contains(res.RemoteEndPoint.Address.ToString())) continue;
+                            string u = $"http://{res.RemoteEndPoint.Address}:{port}";
+                            _peers[u] = new DiscoveredPeer(u, hName, isDesk, pMode, DateTime.UtcNow);
+                            if (isDesk) { _pcPeerUrl = u; _pcPeerName = hName; _pcLastSeenUtc = DateTime.UtcNow; }
+                            if (seenUrls.Add(u)) targets.Add((u, hName));
+                        }
+                        catch { break; }
+                    }
+                }
+                catch { }
             }
 
             if (targets.Count == 0)

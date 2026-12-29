@@ -109,7 +109,9 @@ internal sealed class CustomPackStore
             {
                 if (string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Name)) continue;
                 var cid = p.Id.Trim();
-                _byId[cid] = p with { Id = cid, Name = p.Name.Trim(), Icon = string.IsNullOrWhiteSpace(p.Icon) ? "om_custom" : p.Icon.Trim() };
+                var norm = p with { Id = cid, Name = p.Name.Trim(), Icon = string.IsNullOrWhiteSpace(p.Icon) ? "om_custom" : p.Icon.Trim() };
+                if (_byId.TryGetValue(cid, out var cur) && cur == norm) continue;
+                _byId[cid] = norm;
                 n++;
             }
             if (n > 0) SaveUnlocked();
