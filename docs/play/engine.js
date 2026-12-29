@@ -349,47 +349,30 @@ function renderLoopRaw(synthKind, partName = '') {
   return { L, R, sampleRate: sr, bars, baseBpm: 120, isLoop: true };
 }
 
-// Preserve full 44.1 kHz studio fidelity (never downsample 44.1/48 kHz audio down to muffled 24 kHz!)
+// Keep bit-exact AudioContext native sample rate (ZERO aliasing resampling!)
 // and snap beat-locked loops to exact bar frame counts so AAC trailing padding NEVER drifts!
 function extractNormalizedPcm(audioBuf, baseBpm, snapBars, isLoop) {
-  const srcSr = audioBuf.sampleRate;
-  const targetSr = srcSr > 44100 ? 44100 : srcSr;
+  const sr = audioBuf.sampleRate;
   const ch0 = audioBuf.getChannelData(0);
   const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : ch0;
 
   let bars = 4;
-  let wantFrames = Math.max(64, Math.round(audioBuf.duration * targetSr));
+  let wantFrames = Math.max(64, Math.round(audioBuf.duration * sr));
   if (isLoop) {
     const barSec = (60 / (baseBpm || 120)) * 4;
     bars = Math.max(1, Math.round(audioBuf.duration / barSec));
     if (snapBars) {
-      wantFrames = Math.max(64, Math.round(bars * barSec * targetSr));
+      wantFrames = Math.max(64, Math.round(bars * barSec * sr));
     }
   }
 
   const L = new Float32Array(wantFrames);
   const R = new Float32Array(wantFrames);
-  const srcLen = ch0.length;
-  const ratio = srcSr / targetSr;
+  const copy = Math.min(wantFrames, ch0.length);
+  L.set(ch0.subarray(0, copy));
+  R.set(ch1.subarray(0, copy));
 
-  if (Math.abs(ratio - 1) < 1e-6) {
-    const copy = Math.min(wantFrames, srcLen);
-    L.set(ch0.subarray(0, copy));
-    R.set(ch1.subarray(0, copy));
-  } else {
-    const maxSrc = srcLen - 1;
-    for (let i = 0; i < wantFrames; i++) {
-      const pos = i * ratio;
-      const i0 = pos | 0;
-      if (i0 >= maxSrc) break;
-      const f = pos - i0;
-      const i1 = i0 + 1;
-      L[i] = ch0[i0] + (ch0[i1] - ch0[i0]) * f;
-      R[i] = ch1[i0] + (ch1[i1] - ch1[i0]) * f;
-    }
-  }
-
-  return { L, R, sampleRate: targetSr, bars, baseBpm: baseBpm || 120, isLoop };
+  return { L, R, sampleRate: sr, bars, baseBpm: baseBpm || 120, isLoop };
 }
 
 // Small 2-Worker pool for parallel off-thread WSOLA stretching
@@ -416,7 +399,7 @@ class StretchPool {
     }
   }
 
-  stretch(L, R, factor, sampleRate, wrapSeamless = true) {
+  stretch(L, R, factor, sampleRate, wrapSeamless = true, isPercussive = false) {
     if (Math.abs(factor - 1) < 0.002 || this._workers.length === 0) {
       return Promise.resolve({ outL: L, outR: R, sampleRate });
     }
@@ -428,7 +411,7 @@ class StretchPool {
       const cL = new Float32Array(L);
       const cR = new Float32Array(R);
       w.postMessage(
-        { id, srcL: cL, srcR: cR, factor, sampleRate, wrapSeamless },
+        { id, srcL: cL, srcR: cR, factor, sampleRate, wrapSeamless, isPercussive },
         [cL.buffer, cR.buffer]
       );
     });
@@ -498,7 +481,7 @@ export class OpenMixEngine {
 
   ensureContext() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended' && !this._focusSuspended && !document.hidden) {
+      if (this.ctx.state === 'suspended' && !this._focusSuspended && !this.paused && document.visibilityState === 'visible') {
         this.ctx.resume().catch(() => {});
       }
       return this.ctx;
@@ -675,10 +658,10 @@ export class OpenMixEngine {
     return stems;
   }
 
-  async _getStretchedBuffer(rawKey, raw, stretchFactor, wrapSeamless = true) {
+  async _getStretchedBuffer(rawKey, raw, stretchFactor, wrapSeamless = true, isPercussive = false) {
     const ctx = this.ensureContext();
     const f = Math.max(0.45, Math.min(2.2, stretchFactor));
-    const ck = `${rawKey}|f=${f.toFixed(4)}|w=${wrapSeamless ? 1 : 0}`;
+    const ck = `${rawKey}|f=${f.toFixed(4)}|w=${wrapSeamless ? 1 : 0}|p=${isPercussive ? 1 : 0}`;
     if (this._stretchedCache.has(ck)) {
       const hit = this._stretchedCache.get(ck);
       // Touch LRU order
@@ -687,7 +670,7 @@ export class OpenMixEngine {
       return hit;
     }
 
-    const { outL, outR, sampleRate } = await this._stretchPool.stretch(raw.L, raw.R, f, raw.sampleRate, wrapSeamless);
+    const { outL, outR, sampleRate } = await this._stretchPool.stretch(raw.L, raw.R, f, raw.sampleRate, wrapSeamless, isPercussive);
     const buf = ctx.createBuffer(2, outL.length, sampleRate);
     buf.getChannelData(0).set(outL);
     buf.getChannelData(1).set(outR);
@@ -710,7 +693,8 @@ export class OpenMixEngine {
       const pitchRate = Math.pow(2, semis / 12);
       const tempoRatio = targetBpm / (st.raw.baseBpm || 120);
       const stretchFactor = pitchRate / tempoRatio;
-      const buf = await this._getStretchedBuffer(st.rawKey, st.raw, stretchFactor, true);
+      const isPercussive = card.type === 'beat' || st.part === 'beat';
+      const buf = await this._getStretchedBuffer(st.rawKey, st.raw, stretchFactor, true, isPercussive);
       return {
         part: st.part,
         pitched,
@@ -784,7 +768,7 @@ export class OpenMixEngine {
       const beatInLoop = forceBeatZero ? 0 : (((curBeats % loopBeats) + loopBeats) % loopBeats);
       const bufOffset = (beatInLoop / loopBeats) * p.buf.duration;
 
-      if (!this.paused) {
+      if (!this.paused && !this._focusSuspended && document.visibilityState === 'visible') {
         src.start(when, Math.max(0, Math.min(p.buf.duration - 0.002, bufOffset)));
       }
       newSources.push(src);
@@ -1019,18 +1003,54 @@ export class OpenMixEngine {
     }
   }
 
-  setFocusActive(focused) {
-    this._focusSuspended = !focused;
-    if (!this.ctx) return;
+  setFocusActive(focused, hardClose = false) {
+    clearTimeout(this._focusResumeTimer);
     if (!focused) {
-      if (this.ctx.state === 'running') {
-        this.ctx.suspend().catch(() => {});
+      this._focusSuspended = true;
+      if (hardClose) this.paused = true;
+      if (!this.ctx) return;
+      this._anchorClock();
+      const now = this.ctx.currentTime;
+      if (this.masterGain) {
+        try {
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(0, now);
+        } catch { }
       }
-    } else if (!this.paused) {
-      if (this.ctx.state === 'suspended') {
-        this.ctx.resume().catch(() => {});
+      if (this._activeStinger) {
+        try { this._activeStinger.stop(); this._activeStinger.disconnect(); } catch { }
+        this._activeStinger = null;
       }
+      for (const sl of this.slots) this._stopSlotSources(sl);
+      this.ctx.suspend().catch(() => {});
+      return;
     }
+
+    // Debounce focus regain by 140ms & re-verify visibility so transient Chrome tab-restore spikes never leak audio!
+    this._focusResumeTimer = setTimeout(async () => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+        this._focusSuspended = true;
+        return;
+      }
+      this._focusSuspended = false;
+      if (!this.ctx || this.paused) return;
+      try {
+        if (this.ctx.state === 'suspended') await this.ctx.resume();
+        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+          this.setFocusActive(false);
+          return;
+        }
+        if (this.masterGain) {
+          const now = this.ctx.currentTime;
+          this.masterGain.gain.cancelScheduledValues(now);
+          this.masterGain.gain.setValueAtTime(0.94, now);
+        }
+        this._beatAnchorTime = this.ctx.currentTime + 0.03;
+        if (this.slots.some((s) => s.card)) {
+          this._retimeActiveSlots(false);
+        }
+      } catch { }
+    }, 140);
   }
 
   setPaused(p) {
@@ -1085,7 +1105,7 @@ export class OpenMixEngine {
   }
 
   async _retimeActiveSlots(keyOnly = false) {
-    if (!this.ctx || this.paused) return;
+    if (!this.ctx || this.paused || this._focusSuspended || document.visibilityState !== 'visible') return;
     const gen = ++this._retimeGen;
     const targetBpm = this.bpm;
     const targetKey = this.keyIndex;

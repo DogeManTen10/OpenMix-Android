@@ -1612,7 +1612,7 @@ function toggleAutoDj() {
     toast('AUTO-DJ STARTED');
     if (engine.slots.filter((s) => s.card).length < 3) seedStarterMix();
     autoDjTimer = setInterval(async () => {
-      if (!autoDjOn || engine.paused || currentMode !== 'freestyle') return;
+      if (!autoDjOn || engine.paused || currentMode !== 'freestyle' || document.visibilityState !== 'visible' || !document.hasFocus()) return;
       const idx = Math.floor(Math.random() * 5);
       const allowed = SLOT_RULES[idx].accepts;
       const pool = allCards().filter((c) => allowed.includes(c.type) && c.type !== 'fx' && c.id !== engine.slots[idx].card?.id);
@@ -1893,7 +1893,15 @@ $('btnOpenLiveHost').onclick = () => {
 };
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+  let swRefreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (swRefreshing) return;
+    swRefreshing = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('./sw.js').then((reg) => {
+    reg.update().catch(() => {});
+  }).catch(() => {});
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $('btnInstall').style.display = 'inline-flex'; });
 $('btnInstall').onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch { } deferredInstall = null; $('btnInstall').style.display = 'none'; };
@@ -1905,16 +1913,25 @@ window.addEventListener('appinstalled', async () => {
 });
 
 // ---- Strict Tab-Focus-Only Audio Playback ----
-// Immediately suspends Web Audio when the tab loses focus, is hidden, or Chrome opens on another tab!
+// Hard-stops & silences all audio sources the instant the tab is hidden, unfocused, or closed,
+// and never plays in the background when Chrome opens on another tab!
 function syncAudioFocus() {
-  const inFocus = !document.hidden && document.hasFocus();
-  engine.setFocusActive(inFocus);
+  const inFocus = document.visibilityState === 'visible' && document.hasFocus();
+  engine.setFocusActive(inFocus, false);
 }
-document.addEventListener('visibilitychange', syncAudioFocus);
-window.addEventListener('blur', () => engine.setFocusActive(false));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') engine.setFocusActive(false, false);
+  else syncAudioFocus();
+});
+window.addEventListener('blur', () => engine.setFocusActive(false, false));
 window.addEventListener('focus', syncAudioFocus);
-window.addEventListener('pagehide', () => engine.setFocusActive(false));
-window.addEventListener('pageshow', syncAudioFocus);
+window.addEventListener('pagehide', () => engine.setFocusActive(false, true));
+window.addEventListener('beforeunload', () => engine.setFocusActive(false, true));
+document.addEventListener('freeze', () => engine.setFocusActive(false, true));
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) engine.setFocusActive(false, true);
+  else syncAudioFocus();
+});
 
 async function boot() {
   bootSplash(false);

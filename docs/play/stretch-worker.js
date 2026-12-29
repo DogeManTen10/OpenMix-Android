@@ -14,7 +14,7 @@ function nccStrided(mono, cand, natural, cmp, step) {
   return dot / Math.sqrt(eCand * eNat);
 }
 
-function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
+function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless, isPercussive) {
   const frames = srcL.length;
   if (frames < 64 || Math.abs(factor - 1) < 1e-3) {
     return {
@@ -23,12 +23,12 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
     };
   }
 
-  // ~30ms Hann window (vocal-optimal: avoids echo/flanging while keeping bass pitch clean)
-  let win = Math.max(256, Math.floor(sampleRate * 0.030));
+  // 22ms window for drums (prevents flamming), 36ms window for vocals/melodic stems (silky smooth pitch lock!)
+  let win = Math.max(256, Math.floor(sampleRate * (isPercussive ? 0.022 : 0.036)));
   win -= win % 2;
   const hopOut = win >> 1; // 50% overlap (exact COLA for Hann window)
   const hopIn = hopOut / factor;
-  const tol = Math.max(64, Math.floor(sampleRate * 0.014)); // +/-14ms covers lowest bass period (~70 Hz)
+  const tol = Math.max(64, Math.floor(sampleRate * (isPercussive ? 0.009 : 0.016)));
 
   const want = Math.max(64, Math.round(frames * factor));
   const outFrames = want + win;
@@ -133,9 +133,9 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
 }
 
 self.onmessage = (e) => {
-  const { id, srcL, srcR, factor, sampleRate, wrapSeamless } = e.data;
+  const { id, srcL, srcR, factor, sampleRate, wrapSeamless, isPercussive } = e.data;
   try {
-    const { outL, outR } = wsolaStereo(srcL, srcR, factor, sampleRate, !!wrapSeamless);
+    const { outL, outR } = wsolaStereo(srcL, srcR, factor, sampleRate, !!wrapSeamless, !!isPercussive);
     self.postMessage(
       { id, outL, outR, sampleRate },
       [outL.buffer, outR.buffer]

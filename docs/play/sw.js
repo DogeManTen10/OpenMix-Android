@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openmix-web-pwa-v15';
+const CACHE_NAME = 'openmix-web-pwa-v16';
 const ASSETS = [
   './',
   './index.html',
@@ -29,20 +29,18 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Network-first with offline cache fallback so code updates apply immediately on first reload!
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
   if (url.origin !== location.origin) return;
   e.respondWith(
-    caches.match(e.request).then((cached) => {
-      const fresh = fetch(e.request).then((resp) => {
-        if (resp && resp.ok) {
-          const copy = resp.clone();
-          caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
-        }
-        return resp;
-      }).catch(() => cached);
-      return cached || fresh;
-    })
+    fetch(e.request).then((resp) => {
+      if (resp && resp.ok) {
+        const copy = resp.clone();
+        caches.open(CACHE_NAME).then((c) => c.put(e.request, copy));
+      }
+      return resp;
+    }).catch(() => caches.match(e.request))
   );
 });
