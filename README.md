@@ -67,6 +67,15 @@
   <img src="docs/assets/tv-settings.jpg" alt="Google TV Settings" width="48%" />
 </p>
 
+### OpenMix Web (Zero-Install Offline PWA)
+<p align="center">
+  <img src="docs/assets/web-freestyle.jpg" alt="OpenMix Web Freestyle Stage and Studio Bar" width="97%" />
+</p>
+<p align="center">
+  <img src="docs/assets/web-library.jpg" alt="OpenMix Web Pinned Card Library" width="48%" />
+  <img src="docs/assets/web-card-modal.jpg" alt="OpenMix Web Centered Card Inspector Modal" width="48%" />
+</p>
+
 ---
 
 ## Core Features (PC &amp; Android)
@@ -118,11 +127,11 @@ Hybrid **Standalone + Seamless Phone Companion** living-room app for Google TV &
 - **Living-Room D-Pad UI:** Native 7-mode (or Classic 4-mode) HUDs, DropMix shield badge popups, full-screen card art viewer, `+ SAVE MIX`, Join QR code, and TV UI Size / Overscan Safe Margin controls.
 
 ### 5. OpenMix Web (`docs/play` — Zero-Install Offline PWA)
-Installable directly from Chrome/Edge on Android, Desktop, or locked-down phones (**no APK sideloading required**):
+Installable directly from Chrome/Edge on Android, Desktop, or locked-down phones as **OpenMix Web** (**no APK sideloading required**):
 - **Live URL:** **[https://dogemanten10.github.io/OpenMix-Android/play/](https://dogemanten10.github.io/OpenMix-Android/play/)** (also linked from the main **[OpenMix Website](https://dogemanten10.github.io/OpenMix-Android/)**).
-- **Web Bluetooth Board Pairing &amp; All 4 Classic Modes:** Pairs directly with physical Bluetooth LE mixing boards over HTTPS, with Freestyle, Clash (1v1/2v2), Party (Co-op), Puzzle (Lanes), pre-start lobbies, and direct **Web Remote** connection to OpenMix PC/Android hosts.
-- **Beat-Locked WSOLA Web Audio Engine:** Off-thread Web Worker time-stretching &amp; pitch transposition (`70–150 BPM` + Circle-of-Fifths keys `C, G, D, A, E, B, Gb, Db, Ab, Eb, Bb, F` in Minor/Major), independent dual-stem volume sliders on Wild cards, and harmonized Wild transitions.
-- **100% Local Asset Pack &amp; Custom Card Importer:** Ships with 20 original built-in synth starter cards (zero copyrighted assets on GitHub) and supports importing your own personal `.zip` packs (audio loops, HD art, metadata) or custom audio files strictly into local browser IndexedDB.
+- **Web Bluetooth Board Pairing &amp; Freestyle Studio:** Pairs directly with physical Bluetooth LE mixing boards over HTTPS with live LED sync &amp; battery dimmer, centered song ticker, pinned-header Card Library, centered Card Inspector popup, Auto-DJ, Saved Mixes, and **Web Remote** connection to OpenMix PC/Android hosts.
+- **44.1 kHz Beat-Locked WSOLA Web Audio Engine:** Off-thread Web Worker stretching &amp; pitch transposition (`70–150 BPM` + Circle-of-Fifths keys `C, G, D, A, E, B, Gb, Db, Ab, Eb, Bb, F` in Minor/Major, official `KeyShifts`), independent dual-stem volume sliders on Wild cards, and exact `transition_end` harmonized Wild stingers.
+- **OPFS Turbo ZIP Importer &amp; Persistent Storage:** Ships with 20 original built-in synth starter cards (zero copyrighted assets on GitHub) and streams personal `.zip` packs directly into Chrome OPFS in seconds, locked via `navigator.storage.persist()`.
 
 ---
 

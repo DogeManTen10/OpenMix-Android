@@ -52,6 +52,61 @@
   // Sync initial active state on top navbar
   activateTab("pc");
 
+  // Interactive OpenMix Web (PWA) preview gallery
+  const webScreens = [
+    {
+      label: "Freestyle + Studio",
+      img: "assets/web-freestyle.jpg",
+      title: "Freestyle Stage & Studio Bar",
+      desc: "5 neon slots with slanted VU bars, pulsing wave ribbons, centered song ticker, and side-by-side BPM & Circle-of-Fifths Key sliders."
+    },
+    {
+      label: "Card Library",
+      img: "assets/web-library.jpg",
+      title: "Pinned-Header Card Library",
+      desc: "5 neon slot boxes, search & pack selector, color-outlined category/level pills locked at the top, and card tiles with power bars & instrument icons."
+    },
+    {
+      label: "Card Inspector",
+      img: "assets/web-card-modal.jpg",
+      title: "Centered Card Inspector & Stem Mixer",
+      desc: "Tap any card on the board for full art, metadata, SOLO/MUTE, single or dual Wild stem volume sliders, Match BPM & Key, Swap, and Remove."
+    }
+  ];
+
+  const webImg = document.getElementById("web-preview-img");
+  const webTitle = document.getElementById("web-preview-title");
+  const webDesc = document.getElementById("web-preview-desc");
+  const webPillsWrap = document.getElementById("web-pills");
+
+  function selectWebScreen(idx) {
+    const item = webScreens[idx] || webScreens[0];
+    if (webImg) {
+      webImg.style.opacity = "0.25";
+      setTimeout(() => {
+        webImg.src = item.img;
+        webImg.alt = item.title;
+        webImg.style.opacity = "1";
+      }, 90);
+    }
+    if (webTitle) webTitle.textContent = item.title;
+    if (webDesc) webDesc.textContent = item.desc;
+    webPillsWrap?.querySelectorAll(".watch-pill").forEach((el, i) => {
+      el.classList.toggle("active", i === idx);
+    });
+  }
+
+  if (webPillsWrap) {
+    webScreens.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "watch-pill" + (idx === 0 ? " active" : "");
+      b.textContent = s.label;
+      b.addEventListener("click", () => selectWebScreen(idx));
+      webPillsWrap.appendChild(b);
+    });
+  }
+
   // Interactive Windows PC (OpenMix.Host) preview gallery
   const pcScreens = [
     {
