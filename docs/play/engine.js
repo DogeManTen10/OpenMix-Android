@@ -816,7 +816,17 @@ export class OpenMixEngine {
   }
 
   async playCard(slotIndex, card) {
+    // If tab is visible when a physical Bluetooth card or tap plays, clear any stale blur-suspend (e.g. from Chrome's BLE picker!)
+    if (document.visibilityState === 'visible' && this._focusSuspended) {
+      this._focusSuspended = false;
+    }
     const ctx = this.ensureContext();
+    if (this.masterGain && !this._focusSuspended && !this.paused && document.visibilityState === 'visible') {
+      try {
+        this.masterGain.gain.cancelScheduledValues(ctx.currentTime);
+        this.masterGain.gain.setValueAtTime(0.94, ctx.currentTime);
+      } catch { }
+    }
     const sl = this.slots[slotIndex];
     if (!sl) return;
 
@@ -1067,9 +1077,9 @@ export class OpenMixEngine {
       return;
     }
 
-    // Debounce focus regain by 140ms & re-verify visibility so transient Chrome tab-restore spikes never leak audio!
+    // Debounce focus regain by 120ms & re-verify visibility so transient Chrome tab-restore spikes never leak audio!
     this._focusResumeTimer = setTimeout(async () => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+      if (document.visibilityState !== 'visible') {
         this._focusSuspended = true;
         return;
       }
@@ -1077,7 +1087,7 @@ export class OpenMixEngine {
       if (!this.ctx || this.paused) return;
       try {
         if (this.ctx.state === 'suspended') await this.ctx.resume();
-        if (document.visibilityState !== 'visible' || !document.hasFocus()) {
+        if (document.visibilityState !== 'visible') {
           this.setFocusActive(false);
           return;
         }
@@ -1091,7 +1101,7 @@ export class OpenMixEngine {
           this._retimeActiveSlots(false);
         }
       } catch { }
-    }, 140);
+    }, 120);
   }
 
   setPaused(p) {

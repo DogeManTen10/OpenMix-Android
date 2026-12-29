@@ -460,12 +460,13 @@ function reqIconSvg(req, darkMode = false) {
 function syncBoardLeds() {
   if (!bleBoard.connected) return;
   const cols = engine.slots.map((sl, idx) => {
-    if (currentMode === 'puzzle' && puzzle.lanes[idx]?.[0]) return TYPE_COLORS[puzzle.lanes[idx][0].type] || '#fff';
     if (!sl.card || sl.muted) return null;
-    return visualColorsForCardInSlot(sl.card, idx).glow;
+    const vis = visualColorsForCardInSlot(sl.card, idx);
+    return { c1: vis.c1, c2: vis.c2, glow: vis.glow };
   });
   bleBoard.setSlotLeds(cols);
 }
+bleBoard.vuProvider = () => engine.slots.map((_, i) => engine.getSlotLevel(i));
 
 // ---- Mode Switcher ----
 function stopGameTimers() {
@@ -1736,6 +1737,9 @@ $('btnSaveMix').onclick = async () => {
 
 // ---- Web Bluetooth ----
 async function connectOrToggleBle() {
+  // CRITICAL: Unlock Web Audio synchronously inside this user gesture so physical cards dropped on the board play immediately!
+  engine.ensureContext();
+  engine.setFocusActive(true, false);
   if (bleBoard.connected) { bleBoard.disconnect(); toast('BOARD DISCONNECTED'); return; }
   if (!WebNfcBoard.isSupported()) {
     const isHttpLan = location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1';
@@ -1744,8 +1748,15 @@ async function connectOrToggleBle() {
       : 'Open in Chrome on Android or Desktop for Bluetooth board pairing');
     return;
   }
-  try { toast('SELECT YOUR BLUETOOTH BOARD…'); await bleBoard.connect(); syncBoardLeds(); }
-  catch (err) { if (err?.name !== 'NotFoundError') toast('Bluetooth: ' + (err?.message || err)); }
+  try {
+    toast('SELECT YOUR BLUETOOTH BOARD…');
+    await bleBoard.connect();
+    engine.ensureContext();
+    engine.setFocusActive(true, false);
+    syncBoardLeds();
+  } catch (err) {
+    if (err?.name !== 'NotFoundError') toast('Bluetooth: ' + (err?.message || err));
+  }
 }
 
 bleBoard.addEventListener('status', (e) => {
@@ -1762,18 +1773,24 @@ bleBoard.addEventListener('button', () => {
 bleBoard.addEventListener('slot', async (e) => {
   const { slot, topCti } = e.detail;
   if (!topCti) { engine.stopSlot(slot, true); renderStage(); return; }
-  const mappedId = ctiBindings[topCti];
+  const ctiNum = Number(topCti);
+  const mappedId = ctiBindings[ctiNum] || ctiBindings[String(ctiNum)];
   let card = mappedId ? cardById(mappedId) : null;
   if (!card) {
-    lastUnmappedCti = topCti;
-    const allowed = SLOT_RULES[slot].accepts;
-    const pool = BUILTIN_CARDS.filter((c) => allowed.includes(c.type) && c.type !== 'fx');
-    card = pool[topCti % pool.length] || BUILTIN_CARDS[topCti % BUILTIN_CARDS.length];
-    $('impCti').value = String(topCti);
+    card = allCards().find((c) => Number(c.cti) === ctiNum) || null;
   }
-  await engine.playCard(slot, card);
-  tickerSlot = slot;
-  renderStage();
+  if (!card) {
+    lastUnmappedCti = ctiNum;
+    const pool = allCards().filter((c) => SLOT_RULES[slot].accepts.includes(c.type) && c.type !== 'fx');
+    card = pool[ctiNum % pool.length] || allCards()[ctiNum % allCards().length];
+    $('impCti').value = String(ctiNum);
+  }
+  if (card) {
+    await engine.playCard(slot, card);
+    tickerSlot = slot;
+    renderStage();
+    toast(`BOARD SLOT ${slot + 1} · ${card.name}`);
+  }
 });
 
 // ---- 60 fps Pulsing Neon Wave Lines + Per-Slot Slanted VU Bars ----
@@ -1954,19 +1971,24 @@ window.addEventListener('appinstalled', async () => {
   toast(locked ? 'OPENMIX INSTALLED · STORAGE LOCKED FOREVER!' : 'OPENMIX INSTALLED!');
 });
 
-// ---- Strict Tab-Focus-Only Audio Playback ----
-// Hard-stops & silences all audio sources the instant the tab is hidden, unfocused, or closed,
-// and never plays in the background when Chrome opens on another tab!
+// ---- Strict Tab-Visibility Audio Playback (Never Plays in Background or Closed!) ----
+// Uses visibilitychange / pagehide / beforeunload / freeze (NOT window.blur, which falsely fires on
+// Chrome's Bluetooth device picker & file picker dialogs while the user is still inside OpenMix Web!).
 function syncAudioFocus() {
-  const inFocus = document.visibilityState === 'visible' && document.hasFocus();
-  engine.setFocusActive(inFocus, false);
+  const visible = document.visibilityState === 'visible';
+  engine.setFocusActive(visible, false);
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') engine.setFocusActive(false, false);
   else syncAudioFocus();
 });
-window.addEventListener('blur', () => engine.setFocusActive(false, false));
 window.addEventListener('focus', syncAudioFocus);
+window.addEventListener('pointerdown', () => {
+  if (document.visibilityState === 'visible') {
+    engine.ensureContext();
+    if (engine._focusSuspended) engine.setFocusActive(true, false);
+  }
+}, { passive: true });
 window.addEventListener('pagehide', () => engine.setFocusActive(false, true));
 window.addEventListener('beforeunload', () => engine.setFocusActive(false, true));
 document.addEventListener('freeze', () => engine.setFocusActive(false, true));
