@@ -684,12 +684,24 @@ export class OpenMixEngine {
     return buf;
   }
 
+  getSemisShiftForCard(card, targetKeyIndex) {
+    const refKey = this.getCardRefKeyIndex(card);
+    const nativeKey = OpenMixEngine.parseKeyIndex(card?.key);
+    // If card has OpenMix's official 12-key transposition table AND was rendered in its native key,
+    // use the exact official shift (preserves optimal vocal register & harmonies!)
+    if (Array.isArray(card?.keyShifts) && card.keyShifts.length === 12 && nativeKey >= 0 && refKey === nativeKey) {
+      const k = ((targetKeyIndex % 12) + 12) % 12;
+      const official = card.keyShifts[k];
+      if (typeof official === 'number' && Number.isFinite(official)) return official;
+    }
+    return OpenMixEngine.semisDelta(refKey, targetKeyIndex);
+  }
+
   async _prepareSlotStems(card, slotIndex, targetBpm, targetKeyIndex) {
     const rawStems = await this._loadRawStemsForCard(card, slotIndex);
-    const refKey = this.getCardRefKeyIndex(card);
     const prepared = await Promise.all(rawStems.map(async (st) => {
       const pitched = this.isPartPitched(card, st.part);
-      const semis = pitched ? OpenMixEngine.semisDelta(refKey, targetKeyIndex) : 0;
+      const semis = pitched ? this.getSemisShiftForCard(card, targetKeyIndex) : 0;
       const pitchRate = Math.pow(2, semis / 12);
       const tempoRatio = targetBpm / (st.raw.baseBpm || 120);
       const stretchFactor = pitchRate / tempoRatio;
@@ -724,8 +736,7 @@ export class OpenMixEngine {
     if (!raw) return null;
 
     // If ZIP rendered stinger in native key (refKey === card.key), semis === 0 -> ZERO WSOLA, 100% pure studio audio!
-    const refKey = this.getCardRefKeyIndex(card);
-    const semis = OpenMixEngine.parseKeyIndex(card.key) >= 0 ? OpenMixEngine.semisDelta(refKey, targetKeyIndex) : 0;
+    const semis = OpenMixEngine.parseKeyIndex(card.key) >= 0 ? this.getSemisShiftForCard(card, targetKeyIndex) : 0;
     const pitchRate = Math.pow(2, semis / 12);
     const buf = await this._getStretchedBuffer(rk, raw, pitchRate, false);
     return { buf, pitchRate, wallDur: buf.duration / pitchRate };

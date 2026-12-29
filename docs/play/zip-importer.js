@@ -87,6 +87,7 @@ function parseCardsCsv(text) {
   const iTempo = idxOf('tempo', 'bpm');
   const iRefKey = idxOf('refkey');
   const iRefBpm = idxOf('refbpm');
+  const iKeyShifts = idxOf('keyshifts');
   const iPower = idxOf('power', 'level');
   const iImage = idxOf('image', 'imagename');
   const iPack = idxOf('pack', 'playlist', 'set');
@@ -111,6 +112,10 @@ function parseCardsCsv(text) {
     const rawMode = get(iMode).toLowerCase();
     const rawRefKey = get(iRefKey);
     const rawRefBpm = parseFloat(get(iRefBpm)) || 120;
+    const rawShifts = get(iKeyShifts);
+    const keyShifts = rawShifts
+      ? rawShifts.split(/\s+/).map((x) => (x === '' || x === '-' ? null : parseInt(x, 10))).filter((_, idx) => idx < 12)
+      : null;
     const rawInstr = get(iInstr);
     const instruments = rawInstr ? rawInstr.split('|').map((x) => x.trim()).filter(Boolean) : [];
     cards.push({
@@ -124,6 +129,8 @@ function parseCardsCsv(text) {
       bpm: rawRefBpm,      // rendered audio loop reference BPM (nativeBpm for 44.1kHz studio packs, 120 for legacy packs)
       refBpm: rawRefBpm,
       refKey: rawRefKey || 'C',
+      hasExplicitRef: Boolean(rawRefKey || get(iRefBpm)),
+      keyShifts: keyShifts && keyShifts.length === 12 ? keyShifts : null,
       nativeBpm,           // card's true native BPM (used when first card / Wild sets mix tempo!)
       key: rawKey || 'None',
       mode: rawMode || 'minor',
@@ -228,6 +235,20 @@ function mimeForPath(p) {
   if (low.endsWith('.ogg')) return 'audio/ogg';
   if (low.endsWith('.m4a')) return 'audio/mp4';
   return 'application/octet-stream';
+}
+
+// Fast metadata re-read from an already-stored OPFS ZIP (10ms self-heal if imported under an older SW version!)
+export async function readCardsCatalogFromZip(file) {
+  if (!file) return null;
+  try {
+    const entries = await listZipEntries(file);
+    const csvEntry = entries.find((e) => /(^|\/)cards\.csv$/i.test(e.name));
+    if (!csvEntry) return null;
+    const bytes = await extractEntryBytes(file, csvEntry);
+    return parseCardsCsv(new TextDecoder('utf-8').decode(bytes));
+  } catch {
+    return null;
+  }
 }
 
 // ---- Main Local Asset ZIP Importer ----

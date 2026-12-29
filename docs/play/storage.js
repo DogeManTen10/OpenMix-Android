@@ -234,6 +234,11 @@ export const OpenMixStorage = {
     _opfsLoaded = true;
   },
 
+  async getOpfsZipFile() {
+    await ensureOpfsLoaded();
+    return _opfsFile || null;
+  },
+
   async getArtBlob(key) {
     await ensureOpfsLoaded();
     if (_opfsIndex?.artMap?.[key]) {

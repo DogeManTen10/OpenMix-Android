@@ -1,7 +1,7 @@
 import { BUILTIN_CARDS, CIRCLE_KEYS, KEY_NAMES, OpenMixEngine, SLOT_RULES, TYPE_COLORS } from './engine.js';
 import { WebNfcBoard } from './ble-board.js';
 import { OpenMixStorage } from './storage.js';
-import { importAssetZip } from './zip-importer.js';
+import { importAssetZip, readCardsCatalogFromZip } from './zip-importer.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1884,6 +1884,20 @@ $('btnClearTop').onclick = () => { engine.clearAll(); renderStage(); toast('BOAR
 $('btnClearBoard').onclick = () => { engine.clearAll(); renderStage(); closeModal('modalSettings'); toast('BOARD CLEARED'); };
 
 $('selDimmer').onchange = (e) => { bleBoard.dimmer = Number(e.target.value); OpenMixStorage.setPrefs({ dimmer: bleBoard.dimmer }); syncBoardLeds(); };
+$('btnForceUpdateApp').onclick = async () => {
+  toast('UPDATING OPENMIX WEB…');
+  try {
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    }
+  } catch { }
+  location.reload();
+};
 $('btnOpenLiveHost').onclick = () => {
   let u = ($('liveHostUrl').value || '').trim();
   if (!u) { toast('Enter your PC or Android OpenMix IP / Online Room URL'); return; }
@@ -1943,8 +1957,35 @@ async function boot() {
   if (typeof prefs.puzzleBest === 'number') puzzle.bestScore = prefs.puzzleBest;
   customCards = await OpenMixStorage.listCustomCards();
   packCards = await OpenMixStorage.listPackCards();
-  // Auto-repair any previously imported cards misclassified by filename substring (e.g. 18 FX cards + lossleader_bass)
-  let typesRepaired = false;
+
+  // Auto-heal RefKey / RefBpm / KeyShifts / Types directly from already-stored OPFS ZIP (~10ms, zero re-import needed!)
+  // Fixes any 44.1kHz native-key ZIP that was imported while Chrome was still on older cached v14 code!
+  let catalogRepaired = false;
+  if (packCards.length > 0 && !packCards.some((c) => c.hasExplicitRef)) {
+    const opfsZip = await OpenMixStorage.getOpfsZipFile();
+    if (opfsZip) {
+      const freshCatalog = await readCardsCatalogFromZip(opfsZip);
+      if (freshCatalog && freshCatalog.length > 0 && freshCatalog.some((c) => c.hasExplicitRef)) {
+        const byId = new Map(freshCatalog.map((c) => [c.id, c]));
+        for (const c of packCards) {
+          const f = byId.get(c.id);
+          if (!f) continue;
+          c.type = f.type;
+          c.key = f.key;
+          c.mode = f.mode;
+          c.nativeBpm = f.nativeBpm;
+          c.refKey = f.refKey;
+          c.refBpm = f.refBpm;
+          c.bpm = f.refBpm;
+          c.hasExplicitRef = true;
+          c.keyShifts = f.keyShifts || null;
+        }
+        catalogRepaired = true;
+      }
+    }
+  }
+
+  // Also auto-repair any previously imported cards misclassified by filename substring (18 FX cards + lossleader_bass)
   for (const c of packCards) {
     const cidLow = String(c.cid || '').toLowerCase();
     const imgLow = String(c.imageKey || '').toLowerCase();
@@ -1957,11 +1998,12 @@ async function boot() {
     else if (cidLow.endsWith('_bass')) expected = 'bass';
     if (expected && c.type !== expected) {
       c.type = expected;
-      typesRepaired = true;
+      catalogRepaired = true;
     }
   }
-  if (typesRepaired) {
+  if (catalogRepaired) {
     await OpenMixStorage.savePackCards(packCards);
+    engine.clearBufferCache();
   }
   ctiBindings = await OpenMixStorage.getAllCtiBindings();
   savedMixes = await OpenMixStorage.listMixes();
