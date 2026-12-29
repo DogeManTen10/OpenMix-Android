@@ -2832,18 +2832,18 @@
     const el = document.createElement('div');
     el.id = 'upd-layer';
     el.style.cssText = 'position:fixed;inset:0;z-index:9625;background:rgba(4,6,14,.88);display:grid;place-items:center;padding:18px;font-family:var(--o-avenir,system-ui,sans-serif);color:#fff';
-    el.innerHTML = `<div style="width:min(620px,95vw);max-height:92vh;overflow-y:auto;background:#101322;border:1.5px solid rgba(57,255,158,.45);border-radius:20px;padding:22px 26px;box-shadow:0 24px 70px rgba(0,0,0,.88);display:flex;flex-direction:column;gap:14px">
+    el.innerHTML = `<div style="width:min(620px,95vw);max-height:92vh;overflow-y:auto;background:#0b0b0f;border:2px solid rgba(255,255,255,.22);border-radius:16px;padding:22px 24px;box-shadow:0 24px 70px rgba(0,0,0,.9);display:flex;flex-direction:column;gap:14px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-        <b style="font-size:18px;letter-spacing:.14em;color:#39FF9E">🔄 OPENMIX UPDATES</b>
+        <b style="font-size:17px;letter-spacing:.16em;color:#fff">OPENMIX UPDATES</b>
         <div style="display:flex;gap:8px">
-          <button id="upd-recheck" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(0,229,255,.45);background:#102230;color:#7ff0ff;font:900 11px/1 inherit;letter-spacing:.08em;cursor:pointer">RECHECK</button>
-          <button id="upd-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
+          <button id="upd-recheck" style="padding:8px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#17171e;color:#fff;font:800 11px/1 inherit;letter-spacing:.1em;cursor:pointer">RECHECK</button>
+          <button id="upd-x" style="padding:8px 16px;border-radius:999px;border:0;background:#fff;color:#08080c;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">CLOSE</button>
         </div>
       </div>
-      <div id="upd-body" style="padding:14px 16px;border-radius:14px;background:#080a14;border:1px solid rgba(255,255,255,.14);font:700 13px/1.5 inherit;color:#cfd6f0">Checking PC on Wi-Fi &amp; GitHub for updates…</div>
-      <div id="upd-prog-wrap" style="display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#0a141d;border:1px solid rgba(0,229,255,.4)">
-        <div style="display:flex;justify-content:space-between;font:800 12px/1 inherit;letter-spacing:.08em;color:#7ff0ff"><span id="upd-prog-msg">Downloading…</span><span id="upd-prog-pct">0%</span></div>
-        <div style="height:10px;border-radius:99px;background:#162332;overflow:hidden"><div id="upd-prog-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#00e5ff,#39ff9e);transition:width .25s"></div></div>
+      <div id="upd-body" style="padding:14px 16px;border-radius:12px;background:#121218;border:1px solid rgba(255,255,255,.14);font:700 13px/1.5 inherit;color:#d6d6e0">Checking PC on Wi-Fi &amp; GitHub for updates…</div>
+      <div id="upd-prog-wrap" style="display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#121218;border:1px solid rgba(255,255,255,.22)">
+        <div style="display:flex;justify-content:space-between;font:800 12px/1 inherit;letter-spacing:.08em;color:#fff"><span id="upd-prog-msg">Downloading…</span><span id="upd-prog-pct">0%</span></div>
+        <div style="height:8px;border-radius:99px;background:#22222c;overflow:hidden"><div id="upd-prog-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#EB0C6D,#FFF100,#50B048,#00BFF3);transition:width .25s"></div></div>
       </div>
       <div id="upd-actions" style="display:flex;flex-wrap:wrap;gap:10px"></div>
     </div>`;
@@ -2968,41 +2968,41 @@
     const defHttpRedir = 'http://127.0.0.1:5050/api/discord/oauth/callback';
     const defDeepRedir = `discord-${curCid}://authorize/callback`;
     const curRedir = st.discordRedirectUri || defHttpRedir;
-    el.innerHTML = `<div style="width:min(600px,95vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;background:#101322;border:1.5px solid rgba(255,255,255,.22);border-radius:20px;padding:18px 22px;box-shadow:0 24px 70px rgba(0,0,0,.85);display:flex;flex-direction:column;gap:11px">
+    el.innerHTML = `<div style="width:min(600px,95vw);max-height:92vh;overflow-y:auto;box-sizing:border-box;background:#0b0b0f;border:2px solid rgba(255,255,255,.22);border-radius:16px;padding:18px 22px;box-shadow:0 24px 70px rgba(0,0,0,.9);display:flex;flex-direction:column;gap:11px">
       <div style="display:flex;align-items:center;justify-content:space-between">
-        <b style="font-size:17px;letter-spacing:.14em;color:#7289DA">DISCORD RICH PRESENCE &amp; WEBHOOK</b>
-        <button id="drpc-x" style="padding:7px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#181c30;color:#fff;font:900 11px/1 inherit;cursor:pointer">CLOSE</button>
+        <b style="font-size:17px;letter-spacing:.16em;color:#fff">DISCORD RICH PRESENCE</b>
+        <button id="drpc-x" style="padding:8px 16px;border-radius:999px;border:0;background:#fff;color:#08080c;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">CLOSE</button>
       </div>
-      <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#080a14;border:1px solid rgba(114,137,218,.4);font:700 12px/1.4 inherit;color:#cfd6f0">Checking Discord status…</div>
-      ${isPc ? `<div style="font-size:12px;color:#9ea8c8;line-height:1.45">Connects natively to your desktop <b>Discord</b> app to show live OpenMix mode, BPM, key, and active songs on your profile!</div>` : `
-      <div id="drpc-cloud-box" style="display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:13px;background:#0b1024;border:1px solid rgba(88,101,242,.55)">
+      <div id="drpc-stat" style="padding:10px 14px;border-radius:12px;background:#121218;border:1px solid rgba(255,255,255,.14);font:700 12px/1.4 inherit;color:#d6d6e0">Checking Discord status…</div>
+      ${isPc ? `<div style="font-size:12px;color:#9a9aa8;line-height:1.45">Connects natively to your desktop <b>Discord</b> app to show live OpenMix mode, BPM, key, and active songs on your profile.</div>` : `
+      <div id="drpc-cloud-box" style="display:flex;flex-direction:column;gap:8px;padding:11px 13px;border-radius:12px;background:#121218;border:1px solid rgba(255,255,255,.16)">
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button id="drpc-login" style="flex:1;min-width:190px;padding:11px 14px;border-radius:11px;border:0;background:linear-gradient(120deg,#5865F2,#7289DA);color:#fff;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">☁️ SIGN IN WITH DISCORD (NO PC NEEDED)</button>
-          <button id="drpc-logout" style="display:none;padding:11px 14px;border-radius:11px;border:1.5px solid rgba(255,110,130,.5);background:#261018;color:#ff9aa8;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">SIGN OUT</button>
+          <button id="drpc-login" style="flex:1;min-width:190px;padding:11px 14px;border-radius:999px;border:0;background:#fff;color:#08080c;font:900 12px/1 inherit;letter-spacing:.1em;cursor:pointer">SIGN IN WITH DISCORD</button>
+          <button id="drpc-logout" style="display:none;padding:11px 14px;border-radius:999px;border:1.5px solid rgba(255,110,130,.5);background:#201015;color:#ff9aa8;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">SIGN OUT</button>
         </div>
-        <div style="font-size:11px;color:#cfd8f5;line-height:1.45;background:rgba(255,209,102,.09);border:1px solid rgba(255,209,102,.35);border-radius:9px;padding:8px 10px">
-          <b style="color:#FFD166">Getting "Invalid OAuth2 redirect_uri"?</b> Discord requires you to whitelist the exact Redirect URI below once:<br>
-          1) Tap <b>COPY URI</b> → 2) Tap <b>OPEN DEV PORTAL</b> → paste under <b>OAuth2 → Redirects</b> → toggle <b>Public Client ON</b> → click <b>Save Changes</b>!
+        <div style="font-size:11px;color:#b8b8c8;line-height:1.45;background:#0b0b0f;border:1px solid rgba(255,255,255,.14);border-radius:9px;padding:8px 10px">
+          <b style="color:#FFF100">Getting "Invalid OAuth2 redirect_uri"?</b> Whitelist the exact Redirect URI below once:<br>
+          1) Tap <b>COPY URI</b> → 2) Tap <b>DEV PORTAL</b> → paste under <b>OAuth2 → Redirects</b> → toggle <b>Public Client ON</b> → click <b>Save Changes</b>.
         </div>
         <div style="display:flex;gap:6px;align-items:center">
-          <input id="drpc-redir" type="text" value="${esc(curRedir)}" style="flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1.5px solid rgba(57,255,158,.4);background:#070912;color:#39FF9E;font:700 11.5px/1.2 monospace">
-          <button id="drpc-copy-redir" style="padding:8px 11px;border-radius:9px;border:1.5px solid rgba(57,255,158,.5);background:#0d2218;color:#39FF9E;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">📋 COPY</button>
-          <button id="drpc-portal" style="padding:8px 11px;border-radius:9px;border:1.5px solid rgba(0,229,255,.5);background:#0c1e2a;color:#7ff0ff;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">🔗 DEV PORTAL</button>
+          <input id="drpc-redir" type="text" value="${esc(curRedir)}" style="flex:1;min-width:0;padding:8px 10px;border-radius:9px;border:1.5px solid rgba(255,255,255,.22);background:#08080c;color:#fff;font:700 11.5px/1.2 monospace">
+          <button id="drpc-copy-redir" style="padding:8px 11px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#17171e;color:#fff;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">COPY</button>
+          <button id="drpc-portal" style="padding:8px 11px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#17171e;color:#fff;font:900 10.5px/1 inherit;cursor:pointer;white-space:nowrap">DEV PORTAL</button>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button id="drpc-pre-http" style="padding:5px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#12172c;color:#c8d4f0;font:800 9.5px/1 inherit;cursor:pointer">USE LOOPBACK HTTP</button>
-          <button id="drpc-pre-deep" style="padding:5px 9px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#12172c;color:#c8d4f0;font:800 9.5px/1 inherit;cursor:pointer">USE ANDROID DEEP LINK</button>
+          <button id="drpc-pre-http" style="padding:5px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#17171e;color:#d6d6e0;font:800 9.5px/1 inherit;cursor:pointer">LOOPBACK HTTP</button>
+          <button id="drpc-pre-deep" style="padding:5px 10px;border-radius:99px;border:1px solid rgba(255,255,255,.22);background:#17171e;color:#d6d6e0;font:800 9.5px/1 inherit;cursor:pointer">ANDROID DEEP LINK</button>
         </div>
       </div>`}
-      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD APPLICATION ID (CLIENT ID)
-        <input id="drpc-id" type="text" value="${esc(curCid)}" placeholder="1585841639275102230" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 13px/1.2 inherit">
+      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9a9aa8">DISCORD APPLICATION ID (CLIENT ID)
+        <input id="drpc-id" type="text" value="${esc(curCid)}" placeholder="1585841639275102230" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#08080c;color:#fff;font:700 13px/1.2 inherit">
       </label>
-      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9aa5c4">DISCORD WEBHOOK URL (FOR 1-CLICK MIX POSTER DROPS)
-        <input id="drpc-hook" type="text" value="${esc(st.discordWebhookUrl || '')}" placeholder="https://discord.com/api/webhooks/…" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#070912;color:#fff;font:700 12px/1.2 inherit">
+      <label style="display:flex;flex-direction:column;gap:5px;font:800 10.5px/1 inherit;letter-spacing:.12em;color:#9a9aa8">DISCORD WEBHOOK URL (MIX POSTER DROPS)
+        <input id="drpc-hook" type="text" value="${esc(st.discordWebhookUrl || '')}" placeholder="https://discord.com/api/webhooks/…" style="padding:9px 11px;border-radius:10px;border:1.5px solid rgba(255,255,255,.2);background:#08080c;color:#fff;font:700 12px/1.2 inherit">
       </label>
       <div style="display:flex;gap:10px">
-        <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:12px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#39FF9E'};background:${st.discordRpc === false ? '#171b2c' : 'rgba(57,255,158,.15)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED ✓'}</button>
-        <button id="drpc-save" style="flex:1;padding:11px 14px;border-radius:12px;border:0;background:#5865F2;color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE &amp; CONNECT</button>
+        <button id="drpc-tog" style="flex:1;padding:11px 14px;border-radius:999px;border:1.5px solid ${st.discordRpc === false ? 'rgba(255,255,255,.28)' : '#fff'};background:${st.discordRpc === false ? '#17171e' : 'rgba(255,255,255,.12)'};color:#fff;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">${st.discordRpc === false ? 'ENABLE RPC' : 'RPC ENABLED'}</button>
+        <button id="drpc-save" style="flex:1;padding:11px 14px;border-radius:999px;border:0;background:#fff;color:#08080c;font:900 12px/1 inherit;letter-spacing:.12em;cursor:pointer">SAVE &amp; CONNECT</button>
       </div>
     </div>`;
     document.body.appendChild(el);
@@ -3435,42 +3435,42 @@
     const bgLbl = st.bgUseM3 ? 'M3' : ((st.bgColor || '#000000').toLowerCase() === '#000000' ? 'DEFAULT' : st.bgColor.toUpperCase());
     const arr = `<img src="/ui/sys_back" style="height:40px;transform:scaleX(-1)">`;
 
-    // Build flat ordered list of settings rows, then split cleanly into non-scrolling pages!
+    // Build flat ordered list of settings rows in authentic DropMix monochrome + crisp white contrast
     const allRows = [
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_MusicVolume', 'Music')}<div class="rt">${slider('music', st.music, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>`,
       b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : (b.state === 'disconnected' ? 'TAP TO CONNECT' : 'NOT CONNECTED')}</div></div>` : '',
-      b.enabled ? `<div class="st-row${b.state === 'connected' ? ' link' : ' off'}" ${b.state === 'connected' ? 'data-a="bd-disconnect"' : ''}>DISCONNECT BOARD<div class="rt" style="color:${b.state === 'connected' ? '#FF5E7E' : '#808090'}">${b.state === 'connected' ? 'DISCONNECT' : (b.state === 'disconnected' ? 'DISCONNECTED' : 'NOT CONNECTED')}</div></div>` : '',
-      `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E;font-size:26px;white-space:nowrap">CHECK FOR UPDATES ${arr}</div></div>`,
+      b.enabled ? `<div class="st-row${b.state === 'connected' ? ' link' : ' off'}" ${b.state === 'connected' ? 'data-a="bd-disconnect"' : ''}>DISCONNECT BOARD<div class="rt"${b.state === 'connected' ? ' style="color:#ff8097"' : ' style="color:#6d6d7a"'}>${b.state === 'connected' ? 'DISCONNECT' : (b.state === 'disconnected' ? 'DISCONNECTED' : 'NOT CONNECTED')}</div></div>` : '',
+      `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="font-size:26px;white-space:nowrap">CHECK FOR UPDATES ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:42px;height:42px;border-radius:50%;border:3px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>`,
-      `<div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:48px;height:48px;border-radius:12px;border:2px solid #fff6;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>`,
-      `<div class="st-row link" data-a="st-dc">DIGITAL CARDS<div class="rt">${st.digitalCards ? 'ON' : 'OFF'}</div></div>`,
-      `<div class="st-row link" data-a="st-rem">${LU('Menu_Settings_GameplayReminders', 'Hints')}<div class="rt">${st.reminders === false ? 'OFF' : 'ON'}</div></div>`,
+      `<div class="st-row link" data-a="st-bg">BACKGROUND<div class="rt"><span style="width:38px;height:38px;border-radius:50%;border:2px solid #fff8;background:${esc(bgSw)};display:inline-block"></span>${esc(bgLbl)}</div></div>`,
+      `<div class="st-row link" data-a="st-icon">APP ICON<div class="rt"><img src="/icons/${esc(st.appIcon || 'default')}.png" style="width:44px;height:44px;border-radius:11px;border:2px solid #fff5;object-fit:cover">${esc(((st.appIcons || []).find(x => x.id === (st.appIcon || 'default')) || { name: 'CLASSIC DARK' }).name).toUpperCase()}</div></div>`,
+      `<div class="st-row link" data-a="st-dc">DIGITAL CARDS<div class="rt${st.digitalCards ? ' st-val-on' : ' st-val-off'}">${st.digitalCards ? 'ON' : 'OFF'}</div></div>`,
+      `<div class="st-row link" data-a="st-rem">${LU('Menu_Settings_GameplayReminders', 'Hints')}<div class="rt${st.reminders === false ? ' st-val-off' : ' st-val-on'}">${st.reminders === false ? 'OFF' : 'ON'}</div></div>`,
       `<div class="st-row link" data-a="st-lang">LANGUAGE<div class="rt">${esc(langName)}</div></div>`,
       // Page 2+ — Modes, Tools, Hardware & Companion
-      `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt" style="color:${window.OMAutoDj?.isEnabled?.() ? '#39FF9E' : '#00E5FF'}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'MIX'} ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt" style="color:#00E5FF">STUDIO ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt" style="color:#39FF9E">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-autosync">AUTO-SYNC PROFILE<div class="rt" style="color:${st.autoSyncProfile !== false ? '#39FF9E' : '#9a9aae'}">${st.autoSyncProfile !== false ? ((st.syncPeers && st.syncPeers.length) ? `AUTO · ${st.syncPeers.length} LIVE` : 'AUTO ON') : 'OFF'} ${arr}</div></div>`,
-      !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt" style="color:#FFF100">OPEN ${arr}</div></div>` : '',
-      `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt" style="color:#FF6C88">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? '⏹ STOP & SAVE' : '🎬 RECORD'}</div></div>`,
-      st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt" style="color:#00E5FF">CREATE ${arr}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM (INTERNET)<div class="rt" style="color:#39FF9E">SHARE LINK ${arr}</div></div>` : '',
-      `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
-      `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt" style="color:#00E5FF">63×88mm ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-autodj">ENDLESS AUTO-DJ<div class="rt${window.OMAutoDj?.isEnabled?.() ? ' st-val-on' : ''}">${window.OMAutoDj?.isEnabled?.() ? 'LIVE ON' : 'OPEN'} ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-poster">MIX POSTER &amp; WALLPAPER<div class="rt">STUDIO ${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-handoff">DEVICE HANDOFF<div class="rt">${st.handoffPeerCount ? `${st.handoffPeerCount} ONLINE ` : 'WI-FI '}${arr}</div></div>`,
+      `<div class="st-row link" data-a="st-autosync">AUTO-SYNC PROFILE<div class="rt${st.autoSyncProfile !== false ? ' st-val-on' : ' st-val-off'}">${st.autoSyncProfile !== false ? ((st.syncPeers && st.syncPeers.length) ? `ON · ${st.syncPeers.length} LIVE` : 'ON') : 'OFF'} ${arr}</div></div>`,
+      !st.isDesktop ? `<div class="st-row link" data-a="st-tent">STAND DISPLAY MODE<div class="rt">OPEN ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-videorec">VIDEO MIX RECORDER<div class="rt${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? ' st-val-rec' : ''}">${(window.OMVideoRec && window.OMVideoRec.isRecording()) ? 'STOP &amp; SAVE' : 'RECORD'}</div></div>`,
+      st.isDesktop ? `<div class="st-row link" data-a="st-cardstudio">SONG-TO-CARD STUDIO<div class="rt">CREATE ${arr}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM<div class="rt">SHARE LINK ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt${st.liveLyrics === false ? ' st-val-off' : ' st-val-on'}">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
+      `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt">63×88MM ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-boarddiag">BOARD DIAGNOSTICS<div class="rt" style="color:#00E5FF">${Math.round((st.boardLedDimmer ?? 1) * 100)}% LED ${arr}</div></div>`,
-      !st.isDesktop ? `<div class="st-row link" data-a="st-hdmi">HDMI TV STAGE<div class="rt" style="color:${st.hdmiActive ? '#39FF9E' : (st.hdmiConnected ? '#00E5FF' : '#9a9aae')}">${st.hdmiActive ? 'LIVE ON TV' : (st.hdmiConnected ? 'READY' : 'USB-C HDMI')} ${arr}</div></div>` : '',
-      st.hasSPen ? `<div class="st-row link" data-a="st-spen">S-PEN AIR ACTIONS<div class="rt" style="color:#00E5FF">${st.sPenAirActions ? 'ON' : 'OFF'}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE (PSVR2 / PCVR)<div class="rt">LAUNCH ${arr}</div></div>` : '',
+      `<div class="st-row link" data-a="st-boarddiag">BOARD DIAGNOSTICS<div class="rt">${Math.round((st.boardLedDimmer ?? 1) * 100)}% LED ${arr}</div></div>`,
+      !st.isDesktop ? `<div class="st-row link" data-a="st-hdmi">HDMI TV STAGE<div class="rt${st.hdmiActive ? ' st-val-on' : ''}">${st.hdmiActive ? 'LIVE ON TV' : (st.hdmiConnected ? 'READY' : 'USB-C HDMI')} ${arr}</div></div>` : '',
+      st.hasSPen ? `<div class="st-row link" data-a="st-spen">S-PEN AIR ACTIONS<div class="rt${st.sPenAirActions ? ' st-val-on' : ' st-val-off'}">${st.sPenAirActions ? 'ON' : 'OFF'}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-vrlaunch">VR MODE<div class="rt">LAUNCH ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-rumble">CONTROLLER RUMBLE<div class="rt">${esc(String(st.controllerRumble || 'strong').toUpperCase())}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-lightbar">DUALSENSE LIGHTBAR<div class="rt">${esc(String(st.controllerLightbar || 'sync').toUpperCase())}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
-      st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
-      `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
+      st.isDesktop ? `<div class="st-row link" data-a="st-triggers">ADAPTIVE TRIGGERS<div class="rt${st.adaptiveTriggers === false ? ' st-val-off' : ' st-val-on'}">${st.adaptiveTriggers === false ? 'OFF' : 'ON'}</div></div>` : '',
+      st.isDesktop ? `<div class="st-row link" data-a="st-padspeaker">PAD SPEAKER SFX<div class="rt${st.padSpeakerSfx === false ? ' st-val-off' : ' st-val-on'}">${st.padSpeakerSfx === false ? 'OFF' : 'ON'}</div></div>` : '',
+      `<div class="st-row link" data-a="st-discord">DISCORD RPC<div class="rt${st.discordRpc === false ? ' st-val-off' : ' st-val-on'}">${st.discordRpc === false ? 'OFF' : (st.discordConnected ? 'CONNECTED' : 'ON')} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-classicmode">CLASSIC DROPMIX<div class="rt">${st.classicDropMixMode ? 'CLASSIC 4' : '+ DOUBLE BOARD'} ${arr}</div></div>`,
     ].filter(Boolean);
 
@@ -3506,15 +3506,15 @@
         ${pagerHtml}
         <div class="st-foot">
           <div class="st-links">
-            ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">📺 AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
+            ${st.tvCompanionConnected ? `<span class="${st.tvAudioOutput ? 'st-on' : ''}" data-a="st-tvaudio">AUDIO: ${st.tvAudioOutput ? 'GOOGLE TV' : 'PHONE'}</span>` : ''}
             <span class="${(st.vocalBoostDb ?? 2) > 0 ? 'st-on' : ''}" data-a="st-vocal">VOCALS: ${(st.vocalBoostDb ?? 2) > 0 ? '+' + Math.round(st.vocalBoostDb ?? 2) + 'dB' : 'STD'}</span>
-            ${st.isDesktop ? `<span data-a="st-fullscreen">⛶ FULLSCREEN (F11)</span>` : `
+            ${st.isDesktop ? `<span data-a="st-fullscreen">FULLSCREEN (F11)</span>` : `
             <span class="${st.haptics === false ? '' : 'st-on'}" data-a="st-hap">HAPTICS: ${st.haptics === false ? 'OFF' : 'ON'}</span>
             <span class="${st.keepAwake === false ? '' : 'st-on'}" data-a="st-awake">AWAKE: ${st.keepAwake === false ? 'OFF' : 'ON'}</span>
             <span class="${st.batteryNotif === false ? '' : 'st-on'}" data-a="st-bnotif">BATT NOTIF: ${st.batteryNotif === false ? 'OFF' : 'ON'}</span>`}
             ${(!st.isDesktop && window.OMNative && window.OMNative.canPostLiveUpdates && !window.OMNative.canPostLiveUpdates()) ? '<span data-a="st-livecfg">ENABLE LIVE CHIP</span>' : ''}
             ${canUseVisualizer() ? `<span class="${window.OMScreensaver && window.OMScreensaver.getTimeoutSec() > 0 ? 'st-on' : ''}" data-a="st-ss">SCREENSAVER: ${window.OMScreensaver ? window.OMScreensaver.label() : '5 MIN'}</span>
-            <span data-a="ss-open">✨ VISUALIZER</span>` : ''}
+            <span data-a="ss-open">VISUALIZER</span>` : ''}
             <span data-a="st-replay">REPLAY INTRO</span>
             <span data-a="st-text" data-t="openmix-about">ABOUT</span>
           </div>
@@ -5886,12 +5886,15 @@
     const isSmart = dcType === 'SMART';
     const isCustom = dcType === 'CUSTOM';
     let list = dcCatalog.filter(c => {
-      if (isSmart) {
-        if (c.type === 'Fx') return false;
-        if (!(SLOT_ACCEPTS_JS[dcPad] || []).includes(c.type)) return false;
-      } else if (isCustom) {
+      if (isCustom) {
         if (!c.isCustom) return false;
-      } else if (dcType !== 'ALL' && c.type.toUpperCase() !== dcType) return false;
+      } else {
+        if (c.isCustom) return false;
+        if (isSmart) {
+          if (c.type === 'Fx') return false;
+          if (!(SLOT_ACCEPTS_JS[dcPad] || []).includes(c.type)) return false;
+        } else if (dcType !== 'ALL' && c.type.toUpperCase() !== dcType) return false;
+      }
       if (dcPack !== 'ALL' && (c.deck || '') !== dcPack) return false;
       if (!q) return true;
       return (c.name || '').toLowerCase().includes(q) || (c.artist || '').toLowerCase().includes(q) || (c.deck || '').toLowerCase().includes(q) || (c.type || '').toLowerCase().includes(q);
@@ -6042,7 +6045,9 @@
     const fillPacks = () => {
       const sel = document.getElementById('dc-pack');
       if (!sel || !dcCatalog) return;
-      const packs = [...new Set(dcCatalog.map(c => c.deck).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      const scoped = dcCatalog.filter(c => dcType === 'CUSTOM' ? !!c.isCustom : !c.isCustom);
+      const packs = [...new Set(scoped.map(c => c.deck).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      if (dcPack !== 'ALL' && !packs.includes(dcPack)) dcPack = 'ALL';
       sel.innerHTML = `<option value="ALL">ALL PACKS (${packs.length})</option>` + packs.map(p => `<option value="${esc(p)}"${dcPack === p ? ' selected' : ''}>${esc(p)}</option>`).join('');
     };
     fetch('/api/cards').then(r => r.json()).then(d => { dcCatalog = d; fillPacks(); renderDcGrid(document.getElementById('dc-grid')); }).catch(() => {});
@@ -6089,9 +6094,11 @@
       haptic('double'); uiSfx('button_select');
       const slotTypes = [['Lead', 'Wild'], ['Loop', 'Wild'], ['Loop', 'Beat', 'Wild'], ['Beat', 'Wild'], ['Bass', 'Wild']];
       const used = new Set();
+      const mixPool = dcType === 'CUSTOM' ? dcCatalog.filter(c => c.isCustom) : dcCatalog.filter(c => !c.isCustom);
+      if (!mixPool.length) { showToast(dcType === 'CUSTOM' ? 'NO CUSTOM CARDS YET' : 'NO CARDS LOADED'); return; }
       if (dcType === 'SMART') {
-        const seedPool = dcCatalog.filter(c => c.type !== 'Fx' && c.bpm && c.key && c.key !== 'None' && (c.type === 'Lead' || c.type === 'Loop' || c.type === 'Wild'));
-        const seed = seedPool.length ? seedPool[Math.floor(Math.random() * seedPool.length)] : dcCatalog[Math.floor(Math.random() * dcCatalog.length)];
+        const seedPool = mixPool.filter(c => c.type !== 'Fx' && c.bpm && c.key && c.key !== 'None' && (c.type === 'Lead' || c.type === 'Loop' || c.type === 'Wild'));
+        const seed = seedPool.length ? seedPool[Math.floor(Math.random() * seedPool.length)] : mixPool[Math.floor(Math.random() * mixPool.length)];
         const seedCam = seed ? camelotPos(seed.key, String(seed.mode || '').toLowerCase() === 'minor') : null;
         const seedBpm = Number(seed && seed.bpm) || 120;
         const scoreAgainstSeed = c => {
@@ -6117,7 +6124,7 @@
             post('/api/digital/play', { cid: seed.cid, pad });
             continue;
           }
-          const pool = dcCatalog.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
+          const pool = mixPool.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
           if (!pool.length) continue;
           pool.sort((a, b) => scoreAgainstSeed(b) - scoreAgainstSeed(a));
           const topN = pool.slice(0, Math.min(6, pool.length));
@@ -6129,7 +6136,7 @@
         return;
       }
       for (let pad = 0; pad < 5; pad++) {
-        const pool = dcCatalog.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
+        const pool = mixPool.filter(c => slotTypes[pad].includes(c.type) && !used.has(c.cid));
         if (!pool.length) continue;
         const pick = pool[Math.floor(Math.random() * pool.length)];
         used.add(pick.cid);
@@ -6149,6 +6156,7 @@
       const t = e.target.closest('[data-dcty]'); if (!t) return;
       dcType = t.dataset.dcty; haptic('tap');
       el.querySelectorAll('.dc-ty').forEach(x => x.classList.toggle('on', x.dataset.dcty === dcType));
+      fillPacks();
       renderDcGrid(document.getElementById('dc-grid'));
     };
     el.querySelector('#dc-search').oninput = e => { dcFilter = e.target.value; renderDcGrid(document.getElementById('dc-grid')); };
@@ -7263,7 +7271,7 @@
     el.style.cssText = 'position:fixed;inset:0;z-index:9700;background:rgba(4,5,10,.88);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--o-avenir,sans-serif);color:#fff';
     const draw = () => {
       const mk = packMaskCss(icon);
-      el.innerHTML = `<div style="width:min(740px,95vw);max-height:92vh;background:#0e0f18;border:2px solid #00E5FF88;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;box-shadow:0 24px 64px #000">
+      el.innerHTML = `<div style="width:min(740px,95vw);max-height:92vh;background:#0b0b0f;border:2px solid rgba(255,255,255,.22);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;box-shadow:0 24px 64px #000">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <b style="font-size:17px;letter-spacing:.14em">${existing ? 'EDIT CUSTOM PACK' : 'CREATE CUSTOM PACK'}</b>
           <button id="cp-x" style="width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#000;font:900 18px/1 inherit;cursor:pointer">✕</button>
@@ -7334,9 +7342,9 @@
       const spark = hist.length >= 2
         ? `<svg viewBox="0 0 240 44" style="width:100%;height:44px;background:#080a12;border-radius:8px;border:1px solid #ffffff16"><polyline fill="none" stroke="#39FF9E" stroke-width="2.5" points="${hist.map((p, i) => `${(i / (hist.length - 1) * 232 + 4).toFixed(1)},${(40 - (Math.max(0, Math.min(100, p.pct)) / 100) * 34).toFixed(1)}`).join(' ')}"/></svg>`
         : `<div style="font-size:11px;color:#8892ad;padding:8px;background:#080a12;border-radius:8px">Battery telemetry graph populates as readings arrive…</div>`;
-      el.innerHTML = `<div style="width:min(760px,96vw);max-height:90vh;background:#0d0e17;border:2px solid #00E5FF66;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;box-shadow:0 24px 64px #000">
+      el.innerHTML = `<div style="width:min(760px,96vw);max-height:90vh;background:#0b0b0f;border:2px solid rgba(255,255,255,.22);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow-y:auto;box-shadow:0 24px 64px #000">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
-          <div><b style="font-size:18px;letter-spacing:.14em">DROPMIX BOARD DIAGNOSTICS</b><div style="font-size:11px;letter-spacing:.12em;color:#8cf4ff">${esc((b1.state || 'OFF').toUpperCase())}${b1.name ? ` · ${esc(b1.name)}` : ''}${b1.address ? ` · ${esc(b1.address)}` : ''}</div></div>
+          <div><b style="font-size:18px;letter-spacing:.16em">DROPMIX BOARD DIAGNOSTICS</b><div style="font-size:11px;letter-spacing:.12em;color:#b4b4c4">${esc((b1.state || 'OFF').toUpperCase())}${b1.name ? ` · ${esc(b1.name)}` : ''}${b1.address ? ` · ${esc(b1.address)}` : ''}</div></div>
           <button id="bdg-x" style="width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#000;font:900 18px/1 inherit;cursor:pointer">✕</button>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px">
@@ -7656,23 +7664,23 @@
       const peers = st.syncPeers || [];
       const lastTxt = st.lastProfileSyncSummary || (st.lastProfileSyncUtc ? 'Synced recently' : 'Waiting for another device on Wi-Fi');
       el.innerHTML = `<div class="asp-box">
-        <div class="asp-hd"><b>☁️ FULL AUTO-SYNC PROFILE</b><button class="asp-btn" id="asp-x">✕</button></div>
-        <div class="asp-sub">Automatically keeps your entire OpenMix profile identical across Windows PC, Pixel Fold, and Galaxy Note 10 over local Wi-Fi.</div>
-        <div class="asp-chips"><span>CUSTOM PACKS</span><span>REMAPPED CARDS + AUDIO/ART</span><span>SAVED MIXES</span><span>ACTIVE DECKS</span><span>SETTINGS</span></div>
+        <div class="asp-hd"><b>AUTO-SYNC PROFILE</b><button class="asp-btn" id="asp-x">CLOSE</button></div>
+        <div class="asp-sub">Keeps your OpenMix profile identical across Windows PC, Pixel Fold, and Galaxy Note 10 over Wi-Fi.</div>
+        <div class="asp-chips"><span>CUSTOM PACKS</span><span>REMAPPED CARDS</span><span>SAVED MIXES</span><span>SETTINGS</span></div>
         <div class="asp-row">
-          <div><div style="font:900 12.5px/1.2 inherit;letter-spacing:.1em">AUTO-SYNC OVER WI-FI</div><div style="font-size:11px;color:#93a0be;margin-top:3px">${esc(lastTxt)}</div></div>
-          <button class="asp-btn${on ? ' pri' : ''}" id="asp-tog">${on ? 'ON ✓' : 'OFF'}</button>
+          <div><div style="font:900 12.5px/1.2 inherit;letter-spacing:.12em">AUTO-SYNC OVER WI-FI</div><div style="font-size:11px;color:#9a9aa8;margin-top:3px">${esc(lastTxt)}</div></div>
+          <button class="asp-btn${on ? ' pri' : ''}" id="asp-tog">${on ? 'ON' : 'OFF'}</button>
         </div>
         <div class="asp-peers">
-          <div style="font:800 10.5px/1 inherit;letter-spacing:.14em;color:#8fa0c2">DEVICES ONLINE ON WI-FI (${peers.length})</div>
-          ${peers.length ? peers.map(p => `<div class="asp-peer"><span>${p.isDesktop ? '🖥️' : '📱'} ${esc(String(p.name || 'OpenMix Device').toUpperCase())}</span><span style="color:#8FFFC8;font-size:10px">READY ✓</span></div>`).join('')
-            : `<div style="font-size:11.5px;color:#8892ad;padding:8px 10px;background:#141726;border-radius:10px">Open OpenMix on another phone or PC on the same Wi-Fi, or enter its IP below.</div>`}
+          <div style="font:800 10.5px/1 inherit;letter-spacing:.14em;color:#9a9aa8">DEVICES ONLINE (${peers.length})</div>
+          ${peers.length ? peers.map(p => `<div class="asp-peer"><span>${esc(String(p.name || 'OpenMix Device').toUpperCase())}</span><span style="color:#fff;font-size:10px;opacity:.85">${p.isDesktop ? 'PC' : 'PHONE'} · READY</span></div>`).join('')
+            : `<div style="font-size:11.5px;color:#8e8e9e;padding:9px 11px;background:#14141a;border-radius:10px;border:1px solid rgba(255,255,255,.1)">Open OpenMix on another phone or PC on the same Wi-Fi, or enter its IP below.</div>`}
         </div>
         <div style="display:flex;gap:8px;align-items:center">
           <input class="asp-in" id="asp-ip" placeholder="Optional manual IP (e.g. 192.168.1.24)">
-          <button class="asp-btn pri" id="asp-now">🔄 SYNC NOW</button>
+          <button class="asp-btn pri" id="asp-now">SYNC NOW</button>
         </div>
-        ${statusMsg ? `<div style="font:800 11.5px/1.35 inherit;color:#8CF4FF;text-align:center">${esc(statusMsg)}</div>` : ''}
+        ${statusMsg ? `<div style="font:800 11.5px/1.35 inherit;color:#fff;text-align:center">${esc(statusMsg)}</div>` : ''}
       </div>`;
       el.querySelector('#asp-x').onclick = () => { haptic('tap'); el.remove(); };
       el.onclick = ev => { if (ev.target === el) el.remove(); };

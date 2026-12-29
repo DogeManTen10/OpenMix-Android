@@ -1529,3 +1529,163 @@ body.fold-tall .mx-th.mx-10 i {
   #om-tent-layer { padding: 8px 12px !important; gap: 8px !important; }
   #om-tent-layer .tent-art { width: min(56vh, 210px) !important; height: min(56vh, 210px) !important; }
 }
+
+/* ============================================================================
+   AUTHENTIC DROPMIX SETTINGS & MODAL UNIFICATION (Classic Theme)
+   Unifies Settings pages, pager, footer pills, and every settings modal into
+   one cohesive DropMix design language: pitch-black dot-grid matte cards,
+   signature 4-color Wild prism top accent bar, bold uppercase tracked Avenir
+   headings, crisp white primary pills & monochrome secondary pills.
+   Scoped so body.ui-m3 keeps its Material 3 Expressive colors.
+   ============================================================================ */
+
+body.orig:not(.ui-m3) .st-row {
+  color: #fff;
+  font-weight: 800;
+  letter-spacing: .12em;
+  border-bottom: 1.5px solid rgba(255, 255, 255, .14);
+}
+body.orig:not(.ui-m3) .st-row .rt {
+  color: #dcdce6;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+body.orig:not(.ui-m3) .st-row .rt.st-val-on { color: #fff; }
+body.orig:not(.ui-m3) .st-row .rt.st-val-off { color: #6e6e7c; }
+body.orig:not(.ui-m3) .st-row .rt.st-val-rec { color: #ff6e88; }
+body.orig:not(.ui-m3) .st-row.link:active {
+  background: rgba(255, 255, 255, .07);
+  opacity: 1;
+}
+body.orig:not(.ui-m3) .st-pager {
+  gap: 16px;
+}
+body.orig:not(.ui-m3) .st-pg-btn {
+  background: #14141a !important;
+  border: 2px solid rgba(255, 255, 255, .28) !important;
+  color: #fff !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  letter-spacing: .12em !important;
+}
+body.orig:not(.ui-m3) .st-pg-btn.dis {
+  opacity: .32 !important;
+}
+body.orig:not(.ui-m3) .st-pg-dot {
+  background: rgba(255, 255, 255, .26) !important;
+}
+body.orig:not(.ui-m3) .st-pg-dot.on {
+  background: #fff !important;
+  box-shadow: 0 0 12px rgba(255, 255, 255, .6);
+}
+body.orig:not(.ui-m3) .st-pg-lbl {
+  color: #b4b4c4 !important;
+  letter-spacing: .14em !important;
+}
+body.orig:not(.ui-m3) .st-links span {
+  background: #121218 !important;
+  border: 1.5px solid rgba(255, 255, 255, .24) !important;
+  color: #dcdce6 !important;
+  border-radius: 999px !important;
+  font-weight: 800 !important;
+  letter-spacing: .1em !important;
+}
+body.orig:not(.ui-m3) .st-links span.st-on {
+  background: #fff !important;
+  border-color: #fff !important;
+  color: #08080c !important;
+}
+
+/* Unified DropMix Modal Surfaces (dot-grid black + 4-color prism top bar) */
+body:not(.ui-m3) #upd-layer > div,
+body:not(.ui-m3) #drpc-layer > div,
+body:not(.ui-m3) #cm-layer .cm-box,
+body:not(.ui-m3) #cb-layer .cb-box,
+body:not(.ui-m3) #us-layer .us-box,
+body:not(.ui-m3) #bg-layer .bg-box,
+body:not(.ui-m3) #ic-layer .ic-box,
+body:not(.ui-m3) #asp-layer .asp-box,
+body:not(.ui-m3) #om-bdiag-modal > div,
+body:not(.ui-m3) #om-cpack-modal > div,
+body:not(.ui-m3) #dbp-layer .dbp-box {
+  background:
+    linear-gradient(90deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%) top / 100% 4px no-repeat,
+    radial-gradient(rgba(255, 255, 255, .055) 1px, transparent 1.4px) 0 0 / 12px 12px,
+    #0a0a0e !important;
+  border: 2px solid rgba(255, 255, 255, .22) !important;
+  border-radius: 16px !important;
+  box-shadow: 0 26px 72px rgba(0, 0, 0, .92) !important;
+  color: #fff !important;
+}
+
+/* Consistent DropMix Inner Cards & Chips inside Modals */
+body:not(.ui-m3) #cm-layer .cm-card,
+body:not(.ui-m3) #us-layer .us-card,
+body:not(.ui-m3) #ic-layer .ic-tile,
+body:not(.ui-m3) #bg-layer .bg-m3,
+body:not(.ui-m3) #bg-layer .bg-chip,
+body:not(.ui-m3) #cb-layer .cb-chip,
+body:not(.ui-m3) #asp-layer .asp-row,
+body:not(.ui-m3) #asp-layer .asp-peer,
+body:not(.ui-m3) #om-bdiag-modal > div > div > div {
+  background: #131319 !important;
+  border-color: rgba(255, 255, 255, .16) !important;
+}
+body:not(.ui-m3) #cm-layer .cm-card.on,
+body:not(.ui-m3) #us-layer .us-card.on,
+body:not(.ui-m3) #ic-layer .ic-tile.on,
+body:not(.ui-m3) #bg-layer .bg-m3.on,
+body:not(.ui-m3) #bg-layer .bg-chip.on,
+body:not(.ui-m3) #cb-layer .cb-chip.on {
+  background: #1b1b24 !important;
+  border-color: #fff !important;
+  box-shadow: 0 0 22px rgba(255, 255, 255, .18) !important;
+}
+body:not(.ui-m3) #cm-layer .cm-card.on .cm-tag,
+body:not(.ui-m3) #asp-layer .asp-btn.pri,
+body:not(.ui-m3) #cm-layer .cm-btn,
+body:not(.ui-m3) #bg-layer .bg-btn.pri,
+body:not(.ui-m3) #cb-layer .cb-btn.pri,
+body:not(.ui-m3) #us-layer .us-btn,
+body:not(.ui-m3) #ic-layer .ic-btn,
+body:not(.ui-m3) #om-cpack-modal #cp-save {
+  background: #fff !important;
+  color: #08080c !important;
+  border-color: #fff !important;
+}
+body:not(.ui-m3) #om-bdiag-modal #bdg-wake {
+  background: #fff !important;
+  color: #08080c !important;
+}
+body:not(.ui-m3) #om-cpack-modal #cp-icons [data-cpic] {
+  border-radius: 10px !important;
+}
+body:not(.ui-m3) #asp-layer .asp-chips span {
+  background: #17171f !important;
+  border: 1px solid rgba(255, 255, 255, .2) !important;
+  color: #d6d6e0 !important;
+}
+body:not(.ui-m3) #rm-layer {
+  background:
+    radial-gradient(rgba(255, 255, 255, .045) 1px, transparent 1.4px) 0 0 / 12px 12px,
+    #08080b !important;
+}
+body:not(.ui-m3) #rm-layer .rm-hd {
+  background:
+    linear-gradient(90deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%) bottom / 100% 3px no-repeat,
+    #0e0e13 !important;
+  border-bottom: 0 !important;
+}
+body:not(.ui-m3) #rm-layer .rm-left {
+  background: #0b0b10 !important;
+}
+body:not(.ui-m3) #rm-layer .rm-btn.pri {
+  background: #fff !important;
+  color: #08080c !important;
+  border-color: #fff !important;
+}
+body:not(.ui-m3) #rm-layer .rm-item.on {
+  border-color: #fff !important;
+  background: #1b1b24 !important;
+}
+
