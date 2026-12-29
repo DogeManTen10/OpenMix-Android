@@ -1,6 +1,6 @@
 {
-  "name": "OpenMix Controller",
-  "short_name": "OpenMix",
+  "name": "OpenMix Web",
+  "short_name": "OpenMix Web",
   "description": "Drop cards and mix live on OpenMix from your phone — no APK required.",
   "start_url": "/",
   "scope": "/",

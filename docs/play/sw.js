@@ -1,16 +1,16 @@
-const CACHE_NAME = 'openmix-web-pwa-v23';
+const CACHE_NAME = 'openmix-web-pwa-v24';
 const ASSETS = [
   './',
   './index.html',
-  './app.css?v=23',
+  './app.css?v=24',
   './ble-board.js',
   './storage.js',
   './opfs-writer-worker.js',
   './zip-importer.js',
   './stretch-worker.js',
   './engine.js',
-  './app.js?v=23',
-  './manifest.json',
+  './app.js?v=24',
+  './manifest.json?v=24',
   './pwa-icon-192.png',
   './pwa-icon-512.png'
 ];

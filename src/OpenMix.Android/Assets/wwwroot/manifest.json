@@ -1,6 +1,6 @@
 {
-  "name": "OpenMix",
-  "short_name": "OpenMix",
+  "name": "OpenMix Web",
+  "short_name": "OpenMix Web",
   "description": "Live DropMix board and stem mixer — installable web app for phones, tablets, and desktops.",
   "start_url": "/table.html",
   "scope": "/",
