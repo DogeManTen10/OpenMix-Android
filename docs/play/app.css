@@ -1435,16 +1435,30 @@ body {
   background: linear-gradient(135deg, rgba(0, 191, 243, 0.12), rgba(80, 176, 72, 0.12));
 }
 
-/* ---- Native-Style Card Library Drawer (Neon 5-Slot Header, Color Pills, Power Bars & Instruments) ---- */
+/* ---- Native-Style Card Library Drawer (Pinned Non-Scrolling Filter Header + Independent Scrollable Card Grid) ---- */
 .cards-sheet {
   width: min(940px, 100%);
+  height: 90vh;
   max-height: 90vh;
   background: #06070c;
   border-color: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
 }
 .cards-sheet-body {
-  padding: 14px 14px max(18px, env(safe-area-inset-bottom));
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  padding: 14px 14px 0;
   gap: 10px;
+}
+.cards-sheet .card-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  align-content: start;
+  padding: 2px 2px max(22px, env(safe-area-inset-bottom));
 }
 
 .lib-slots-bar {
@@ -1695,6 +1709,18 @@ body {
 .pick-pow-badge i:nth-child(2) { height: 9px; }
 .pick-pow-badge i:nth-child(3) { height: 13px; }
 .pick-pow-badge i.on { background: var(--cc, #fff); box-shadow: 0 0 6px var(--cc, #fff); }
+.pick-wild-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: rgba(8, 10, 16, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff;
+  font: 900 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  padding: 4px 7px;
+  border-radius: 6px;
+}
 .pick-color-bar {
   height: 4px;
   width: 100%;

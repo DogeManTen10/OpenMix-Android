@@ -1316,7 +1316,7 @@ function renderCardsDrawer() {
     b.className = 'lib-pill' + (cardFilter.type === k ? ' on' : '');
     b.style.setProperty('--pc', col);
     b.textContent = label;
-    b.onclick = () => { cardFilter.type = k; renderCardsDrawer(); };
+    b.onclick = () => { cardFilter.type = k; renderCardsDrawer(); const g = $('cardGrid'); if (g) g.scrollTop = 0; };
     filterBar.appendChild(b);
   }
 
@@ -1377,6 +1377,10 @@ function renderCardsDrawer() {
     const subPack = (card.pack || 'Starter').toUpperCase();
     const powBars = [1, 2, 3].map((n) => `<i class="${n <= pow ? 'on' : ''}"></i>`).join('');
 
+    const topBadge = card.type === 'wild'
+      ? `<div class="pick-wild-badge">WILD · L${pow}</div>`
+      : `<div class="pick-pow-badge" title="Level ${pow}">${powBars}</div>`;
+
     const el = document.createElement('div');
     el.className = 'pick-card';
     el.style.setProperty('--cc', col);
@@ -1384,7 +1388,7 @@ function renderCardsDrawer() {
     el.innerHTML = `
       <div class="pick-art-wrap">
         ${cardImgTag(card, false, '')}
-        <div class="pick-pow-badge" title="Level ${pow}">${powBars}</div>
+        ${topBadge}
       </div>
       <div class="pick-color-bar"></div>
       <div class="pm">
