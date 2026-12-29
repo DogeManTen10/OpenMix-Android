@@ -233,22 +233,26 @@ public void StartScan()
 
 public void StopScan()
 {
-    if (_scanning && _scanner != null && _scanCb != null)
-    {
-        try { _scanner.StopScan(_scanCb); } catch { }
-    }
+    var scanner = _scanner;
+    var cb = _scanCb;
+    bool wasScanning = _scanning;
     _scanning = false;
+    if (wasScanning && scanner != null && cb != null)
+    {
+        try { scanner.StopScan(cb); } catch { }
+    }
 }
 
 public void DisconnectManual()
 {
     _manualDisconnect = true;
-    _pollCts?.Cancel();
+    try { _pollCts?.Cancel(); } catch { }
     StopScan();
     _connecting = false;
-    try { _gatt?.Disconnect(); } catch { }
-    try { _gatt?.Close(); } catch { }
+    var g = _gatt;
     _gatt = null;
+    try { g?.Disconnect(); } catch { }
+    try { g?.Close(); } catch { }
     _reqOp = _dataTx = _opSts = _btnSts = _imdLed = _ledBrtSeq = _ledTime = _battery = null;
     StateChanged?.Invoke("disconnected");
 }
@@ -511,10 +515,13 @@ private void HandleNotify(BluetoothGattCharacteristic ch, byte[] raw)
 public void Dispose()
 {
     _disposed = true;
-    _pollCts?.Cancel();
+    _manualDisconnect = true;
+    try { _pollCts?.Cancel(); } catch { }
     StopScan();
-    try { _gatt?.Close(); } catch { }
+    var g = _gatt;
     _gatt = null;
+    try { g?.Disconnect(); } catch { }
+    try { g?.Close(); } catch { }
 }
 
 private sealed class BoardScanCallback : ScanCallback

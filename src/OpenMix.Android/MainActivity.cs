@@ -136,6 +136,12 @@ public class MainActivity : Activity, ISensorEventListener
 
     internal bool IsInForeground => _isInForeground;
 
+    internal void StopAudioForSwipeAway()
+    {
+        StopAndReleaseAudioImmediate();
+        CancelBoardBatteryNotification();
+    }
+
     internal void SetExternalAudioPaused(bool pause)
     {
         if (pause)
@@ -836,6 +842,7 @@ public class MainActivity : Activity, ISensorEventListener
             if (!_booted) return;
         }
         if (_table?.Paused != true) ResumeAudio();
+        _server?.RefreshAutoDjNotification();
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.RegisterListener(this, _hingeSensor, SensorDelay.Ui);
         EvaluateFoldPosture(forceNotify: true);
@@ -849,6 +856,8 @@ public class MainActivity : Activity, ISensorEventListener
             PauseAudioImmediate();
             AbandonExclusiveAudioFocus();
         }
+        if (IsFinishing) AutoDjMediaService.StopService(this);
+        else _server?.RefreshAutoDjNotification();
         try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
         if (_sensorManager != null && _hingeSensor != null)
             _sensorManager.UnregisterListener(this);
@@ -863,6 +872,8 @@ public class MainActivity : Activity, ISensorEventListener
             PauseAudioImmediate();
             AbandonExclusiveAudioFocus();
         }
+        if (IsFinishing) AutoDjMediaService.StopService(this);
+        else _server?.RefreshAutoDjNotification();
         try { _webView?.EvaluateJavascript("window.__stopAllPreviews && window.__stopAllPreviews();", null); } catch { }
         base.OnStop();
     }
@@ -1873,84 +1884,92 @@ public class MainActivity : Activity, ISensorEventListener
 
     private void SetDualBoardMode(bool enabled)
     {
-        if (!enabled)
+        try
         {
-            try { _lights2Cts?.Cancel(); } catch { }
-            try { _board2?.Dispose(); } catch { }
-            _board2 = null;
-            _board2Status.Enabled = false;
-            _board2Status.State = "off";
-            _board2Status.Name = null;
-            _board2Status.Battery = -1;
-            _table?.Touch();
-            return;
-        }
-
-        if (_board2 != null)
-        {
-            if (!_board2.IsConnected) _board2.StartScan();
-            return;
-        }
-
-        _board2Status.Enabled = true;
-        _board2Status.State = "searching";
-        var b2 = new AndroidDropMixBoard(this);
-        b2.ExcludeAddress = () => _board?.DeviceAddress;
-        b2.SuspendPolling = () => _table?.Lights().Scene is LightScene.Spinner or LightScene.ClashStart;
-        b2.NeedsUidCheck = cti => _remaps?.HasRemapForCti(cti) == true;
-        b2.StateChanged += st => { _board2Status.State = st; _table?.Touch(); };
-        b2.BatteryLevelChanged += p => { _board2Status.Battery = p; _table?.Touch(); };
-        b2.Connected += name =>
-        {
-            _board2Status.Name = name;
-            _board2Status.ForcedOff = false;
-            _board2Status.State = "connected";
-            TriggerHaptic("double");
-            _server?.ApplyBoardDimmer();
-            _table?.Touch();
-
-            _lights2Cts?.Cancel();
-            _lights2Cts = new CancellationTokenSource();
-            var lct = _lights2Cts.Token;
-            if (_table != null)
+            if (!enabled)
             {
-                var lights2 = new AndroidBoardLights(b2, _table, _mix, IOPath.Combine(_root, "assets_raw", "meters"), slotOffset: 5);
-                _ = Task.Run(() => lights2.RunAsync(lct), lct);
-                _ = Task.Run(async () =>
-                {
-                    try { await Task.Delay(1500, lct); await b2.ReadBatteryPercentAsync(lct); } catch { }
-                    while (!lct.IsCancellationRequested)
-                    {
-                        try { await Task.Delay(10000, lct); await b2.ReadBatteryPercentAsync(lct); }
-                        catch { break; }
-                    }
-                }, lct);
+                try { _lights2Cts?.Cancel(); } catch { }
+                var oldB2 = _board2;
+                _board2 = null;
+                try { oldB2?.Dispose(); } catch { }
+                _board2Status.Enabled = false;
+                _board2Status.State = "off";
+                _board2Status.Name = null;
+                _board2Status.Battery = -1;
+                _table?.Touch();
+                return;
             }
-        };
-        b2.Disconnected += () =>
-        {
-            _lights2Cts?.Cancel();
-            _board2Status.State = "lost";
-            TriggerHaptic("error");
+
+            if (_board2 != null)
+            {
+                if (!_board2.IsConnected) _board2.StartScan();
+                return;
+            }
+
+            _board2Status.Enabled = true;
+            _board2Status.State = "searching";
+            var b2 = new AndroidDropMixBoard(this);
+            b2.ExcludeAddress = () => _board?.DeviceAddress;
+            b2.SuspendPolling = () => _table?.Lights().Scene is LightScene.Spinner or LightScene.ClashStart;
+            b2.NeedsUidCheck = cti => _remaps?.HasRemapForCti(cti) == true;
+            b2.StateChanged += st => { _board2Status.State = st; _table?.Touch(); };
+            b2.BatteryLevelChanged += p => { _board2Status.Battery = p; _table?.Touch(); };
+            b2.Connected += name =>
+            {
+                _board2Status.Name = name;
+                _board2Status.ForcedOff = false;
+                _board2Status.State = "connected";
+                TriggerHaptic("double");
+                _server?.ApplyBoardDimmer();
+                _table?.Touch();
+
+                _lights2Cts?.Cancel();
+                _lights2Cts = new CancellationTokenSource();
+                var lct = _lights2Cts.Token;
+                if (_table != null)
+                {
+                    var lights2 = new AndroidBoardLights(b2, _table, _mix, IOPath.Combine(_root, "assets_raw", "meters"), slotOffset: 5);
+                    _ = Task.Run(() => lights2.RunAsync(lct), lct);
+                    _ = Task.Run(async () =>
+                    {
+                        try { await Task.Delay(1500, lct); await b2.ReadBatteryPercentAsync(lct); } catch { }
+                        while (!lct.IsCancellationRequested)
+                        {
+                            try { await Task.Delay(10000, lct); await b2.ReadBatteryPercentAsync(lct); }
+                            catch { break; }
+                        }
+                    }, lct);
+                }
+            };
+            b2.Disconnected += () =>
+            {
+                _lights2Cts?.Cancel();
+                _board2Status.State = "lost";
+                TriggerHaptic("error");
+                _table?.Touch();
+            };
+            b2.CardChangedWithUid += (e, uid) =>
+            {
+                if (_db == null || _table == null) return;
+                var card = _remaps != null ? _remaps.Resolve(e.Cti, uid, _db) : _db.Resolve(e.Cti);
+                if (card == null) return;
+                int slot = _table.Mode.Id == "doubleboard" ? (int)e.Slot + 5 : (int)e.Slot;
+                if (e.Added) TriggerHaptic("tap");
+                if (!e.Added || (_server?.DeckBuilderOpen != true && _server?.ClaimOpen != true && _server?.RemapperOpen != true))
+                    _table.BoardCard(slot, card, e.Added);
+                else
+                    _table.Touch();
+            };
+            b2.DropMixButtonPressed += () => _table?.Button(null);
+            _board2 = b2;
+            _server?.ApplyBoardDimmer();
+            b2.StartScan();
             _table?.Touch();
-        };
-        b2.CardChangedWithUid += (e, uid) =>
+        }
+        catch (Exception ex)
         {
-            if (_db == null || _table == null) return;
-            var card = _remaps != null ? _remaps.Resolve(e.Cti, uid, _db) : _db.Resolve(e.Cti);
-            if (card == null) return;
-            int slot = _table.Mode.Id == "doubleboard" ? (int)e.Slot + 5 : (int)e.Slot;
-            if (e.Added) TriggerHaptic("tap");
-            if (!e.Added || (_server?.DeckBuilderOpen != true && _server?.ClaimOpen != true && _server?.RemapperOpen != true))
-                _table.BoardCard(slot, card, e.Added);
-            else
-                _table.Touch();
-        };
-        b2.DropMixButtonPressed += () => _table?.Button(null);
-        _board2 = b2;
-        _server?.ApplyBoardDimmer();
-        b2.StartScan();
-        _table?.Touch();
+            Log.Warn(Tag, $"SetDualBoardMode({enabled}) error: {ex.Message}");
+        }
     }
 
     private void UnknownChanged(int slot, Card card, bool added)

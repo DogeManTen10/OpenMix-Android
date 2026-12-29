@@ -24,6 +24,38 @@
   ];
   const ALL_INSTRUMENTS = ['Vocal', 'Guitar', 'Synth', 'Drums', 'Horns', 'Strings', 'Sampler'];
 
+  // 24 Bold DropMix-Style Custom Vector Logos / Pack Icons (crisp white monochrome silhouettes at 300 DPI!)
+  const CUSTOM_PACK_ICONS = [
+    { id: 'custom:om', name: 'OPENMIX', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M16 14c-8.8 0-14 7.5-14 18s5.2 18 14 18 14-7.5 14-18-5.2-18-14-18zm0 28c-4.2 0-6.5-4.1-6.5-10S11.8 22 16 22s6.5 4.1 6.5 10-2.3 10-6.5 10zM33 49V15h8.2l6.8 17.5L54.8 15H62v34h-7.2V28.5L48 45h-4.8l-6.8-16.5V49H33z"/></svg>' },
+    { id: 'custom:vinyl', name: 'VINYL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 19a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm-18 4a18 18 0 0 1 9.5-15.9l2 3.5A14 14 0 0 0 18 32h-4zm32 0a14 14 0 0 1-7.5 12.4l2 3.5A18 18 0 0 0 50 32h-4z"/></svg>' },
+    { id: 'custom:eq', name: 'EQ BARS', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><rect x="6" y="30" width="10" height="26" rx="3"/><rect x="20" y="10" width="10" height="46" rx="3"/><rect x="34" y="20" width="10" height="36" rx="3"/><rect x="48" y="6" width="10" height="50" rx="3"/></svg>' },
+    { id: 'custom:bolt', name: 'BOLT', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="36,4 11,36 29,36 24,60 53,27 35,27"/></svg>' },
+    { id: 'custom:crown', name: 'CROWN', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M6 48L10 18l13 13 9-17 9 17 13-13 4 30H6zm2 5h48v5H8v-5z"/></svg>' },
+    { id: 'custom:skull', name: 'SKULL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 6C17 6 8 16 8 29c0 8 4 14 10 17v8c0 2.2 1.8 4 4 4h20c2.2 0 4-1.8 4-4v-8c6-3 10-9 10-17C56 16 47 6 32 6zM22 33a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zm20 0a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zm-10 2l4 7h-8l4-7zm-6 13h3v6h-3v-6zm6 0h3v6h-3v-6zm6 0h3v6h-3v-6z"/></svg>' },
+    { id: 'custom:flame', name: 'FLAME', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M35 4c3 11-4 17-4 24 4-3 7-8 7-13 8 7 14 16 14 26 0 11-9 19-20 19S12 52 12 41c0-13 10-24 23-37zm-3 48c5 0 9-4 9-9 0-4-2-8-6-11 0 4-2 7-5 9-3-3-3-7-2-10-4 3-6 8-6 12 0 5 4 9 10 9z"/></svg>' },
+    { id: 'custom:star', name: 'STAR', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="32,4 40.5,22 60,24.5 45.5,38 49.5,58 32,48 14.5,58 18.5,38 4,24.5 23.5,22"/></svg>' },
+    { id: 'custom:diamond', name: 'DIAMOND', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="16,10 48,10 60,26 32,58 4,26"/></svg>' },
+    { id: 'custom:phones', name: 'PHONES', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 8C17.6 8 6 19.6 6 34v14a8 8 0 0 0 8 8h6V36h-7v-2c0-10.5 8.5-19 19-19s19 8.5 19 19v2h-7v20h6a8 8 0 0 0 8-8V34C58 19.6 46.4 8 32 8z"/></svg>' },
+    { id: 'custom:tape', name: 'TAPE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M6 14h52a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4zm14 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm24 0a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm-17 4h10v6H27v-6zm-9 18l3-5h22l3 5H18z"/></svg>' },
+    { id: 'custom:gamepad', name: 'ARCADE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M18 18h28c8.8 0 15 6.8 15 15.5 0 7.2-4.8 12.5-10.8 12.5-4.3 0-7.4-2.5-9.8-5.5H23.6c-2.4 3-5.5 5.5-9.8 5.5C7.8 46 3 40.7 3 33.5 3 24.8 9.2 18 18 18zm1 7v5h-5v5h5v5h5v-5h5v-5h-5v-5h-5zm23 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>' },
+    { id: 'custom:rocket', name: 'ROCKET', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4c10 7 15 18 15 31l7 8-12 2-3 7H25l-3-7-12-2 7-8C17 22 22 11 32 4zm0 15a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm-5 35h10l-5 8-5-8z"/></svg>' },
+    { id: 'custom:ufo', name: 'UFO', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 10c9 0 15 6 16 14 7 2 12 6 12 10 0 6-12.5 11-28 11S4 40 4 34c0-4 5-8 12-10 1-8 7-14 16-14zm0 5c-5 0-9 3.5-10 8h20c-1-4.5-5-8-10-8zm-15 17a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm15 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm15-2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 48l-4 10h32l-4-10H20z"/></svg>' },
+    { id: 'custom:alien', name: 'ALIEN', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 5C16 5 8 17 8 31c0 14 12 28 24 28s24-14 24-28C56 17 48 5 32 5zM15 29c2-4 8-4 13 1 3 3 3 8 0 10-5 2-12-2-13-11zm34 0c-1 9-8 13-13 11-3-2-3-7 0-10 5-5 11-5 13-1z"/></svg>' },
+    { id: 'custom:moon', name: 'MOON', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M38 6C22.5 6 10 18.5 10 34s12.5 28 28 28c7.4 0 14.1-2.8 19.1-7.5A22 22 0 0 1 36 14.2c0-2.9.6-5.7 2-8.2z"/><polygon points="48,10 50,15 55,16 51,19 52,24 48,21 44,24 45,19 41,16 46,15"/></svg>' },
+    { id: 'custom:sun', name: 'SUNBURST', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><circle cx="32" cy="32" r="14"/><path d="M29 4h6v10h-6zM29 50h6v10h-6zM4 29h10v6H4zM50 29h10v6H50zM10.8 15l4.2-4.2 7.1 7.1-4.2 4.2zM41.9 46.1l4.2-4.2 7.1 7.1-4.2 4.2zM46.1 10.8l4.2 4.2-7.1 7.1-4.2-4.2zM15 41.9l4.2 4.2-7.1 7.1-4.2-4.2z"/></svg>' },
+    { id: 'custom:heart', name: 'HEART', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 57C29 54 6 39 6 22c0-9 7-15 15-15 5.4 0 9.4 2.8 11 6.5C33.6 9.8 37.6 7 43 7c8 0 15 6 15 15 0 17-23 32-26 35z"/></svg>' },
+    { id: 'custom:note', name: 'NOTES', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M22 12v30.5a9.5 9.5 0 1 0 6 8.8V24l24-5v19.5a9.5 9.5 0 1 0 6 8.8V6L22 12z"/></svg>' },
+    { id: 'custom:wave', name: 'WAVE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 32h7l5-14 7 28 8-34 8 36 7-26 5 10h7"/></svg>' },
+    { id: 'custom:8ball', name: '8-BALL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 11a14 14 0 1 1 0 28 14 14 0 0 1 0-28z"/><text x="32" y="36" text-anchor="middle" font-family="Arial Black,sans-serif" font-weight="900" font-size="22" fill="#fff">8</text></svg>' },
+    { id: 'custom:sakura', name: 'SAKURA', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><g transform="translate(32,32)"><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(72)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(144)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(216)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(288)"/></g></svg>' },
+    { id: 'custom:ghost', name: 'GHOST', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 6C17.6 6 10 16 10 30v26l8-6 7 6 7-6 7 6 7-6 8 6V30C54 16 46.4 6 32 6zm-9 24a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm18 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>' },
+    { id: 'custom:speaker', name: 'SUBWOOFER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 9a19 19 0 1 1 0 38 19 19 0 0 1 0-38zm0 9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/></svg>' },
+  ];
+  const customIconUrl = id => {
+    const hit = CUSTOM_PACK_ICONS.find(x => x.id === id);
+    return hit ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(hit.svg) : '';
+  };
+
   let layer = null;
   let curCard = null;
   let opts = { bleed: false, side: 'front' }; // 'front' | 'back' | 'pair'
@@ -468,11 +500,15 @@
       if (im) drawTintedIcon(ctx, im, 38, instY, instSz, instSz, tc.col);
     }
 
-    // 6) Bottom-Right White Pack / Playlist Icon (pickable from ALL packs in the game!)
+    // 6) Bottom-Right White Pack / Playlist Icon (custom vector logos OR any official game pack!)
     let pkImg = null;
     if (card.icon) {
-      pkImg = await loadImg('/ui/' + encodeURIComponent(card.icon))
-        || await loadImg('/ui/i_' + encodeURIComponent(card.icon));
+      if (String(card.icon).startsWith('custom:')) {
+        pkImg = await loadImg(customIconUrl(card.icon));
+      } else {
+        pkImg = await loadImg('/ui/' + encodeURIComponent(card.icon))
+          || await loadImg('/ui/i_' + encodeURIComponent(card.icon));
+      }
     }
     if (pkImg) {
       drawTintedIcon(ctx, pkImg, 622, 892, 82, 82, '#FFFFFF');
@@ -723,12 +759,16 @@
           </div>`;
 
       const packPickerHtml = `<div class="cp-fld">
-        <label>PACK ICON (BOTTOM-RIGHT · ${allDecks.length} PACKS)</label>
+        <label>PACK ICON / LOGO (BOTTOM-RIGHT · ${CUSTOM_PACK_ICONS.length} CUSTOM + ${allDecks.length} PACKS)</label>
         <div class="cp-packs">
           <div class="cp-pk${!curCard.icon ? ' on' : ''}" data-cppk="" title="Default DM Logo">
             <div style="width:28px;height:28px;display:grid;place-items:center;font:900 13px/1 inherit;color:#fff">DM</div>
             <span>DEFAULT</span>
           </div>
+          ${CUSTOM_PACK_ICONS.map(ci => `<div class="cp-pk${curCard.icon === ci.id ? ' on' : ''}" data-cppk="${esc(ci.id)}" title="Custom Logo: ${esc(ci.name)}" style="border-color:${curCard.icon === ci.id ? '#00E5FF' : 'rgba(0,229,255,.28)'}">
+            <img src="${customIconUrl(ci.id)}" style="width:28px;height:28px;object-fit:contain;display:block" alt="">
+            <span>${esc(ci.name)}</span>
+          </div>`).join('')}
           ${allDecks.map(pk => `<div class="cp-pk${String(curCard.icon || '').toLowerCase() === pk.icon.toLowerCase() ? ' on' : ''}" data-cppk="${esc(pk.icon)}" title="${esc(pk.name)}">
             <i style="-webkit-mask-image:url('/ui/${esc(pk.icon)}');mask-image:url('/ui/${esc(pk.icon)}')"></i>
             <span>${esc(pk.name)}</span>

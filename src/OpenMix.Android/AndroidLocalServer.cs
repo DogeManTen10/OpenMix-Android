@@ -167,9 +167,10 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private string? _autoDjToastNote;
     private long _autoDjToastUntilMs;
     public bool AutoDjEnabled => _autoDj.Enabled;
+    public bool HasActiveMix => Enumerable.Range(0, _table.ActivePadCount).Any(i => _table.Top(i) != null);
     public void RefreshAutoDjNotification()
     {
-        if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        if (_autoDj.Enabled || HasActiveMix) AutoDjMediaService.StartOrRefresh(_context);
         else AutoDjMediaService.StopService(_context);
     }
     private double[]? _mixVolumesBefore;
@@ -367,7 +368,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 _lastPlayedCard = c;
             }
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
-            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            RefreshAutoDjNotification();
             OpenMixAppWidgetProvider.RefreshAll(_context);
             AutoDjTileService.RequestRefresh(_context);
         };
@@ -381,8 +382,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         AutoDjTileService.Attach(this);
         _autoDj.StateChanged += () =>
         {
-            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
-            else AutoDjMediaService.StopService(_context);
+            RefreshAutoDjNotification();
             if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
             OpenMixAppWidgetProvider.RefreshAll(_context);
             AutoDjTileService.RequestRefresh(_context);
@@ -5769,7 +5769,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var master = _director?.Master ?? (Tempo: _mix?.PlayBpm ?? 120.0, Key: (int?)null, Minor: (bool?)null);
         string[] keyNames = { "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B" };
         string keyStr = master.Key is int ki and >= 0 and < 12 ? $"{keyNames[ki]} {(master.Minor == true ? "Minor" : "Major")}" : "";
-        var ordered = Enumerable.Range(0, 5)
+        var ordered = Enumerable.Range(0, _table.ActivePadCount)
             .Select(i => (Card: _table.Top(i), Seq: _padOrder[i]))
             .Where(x => x.Card != null)
             .OrderByDescending(x => x.Seq)
@@ -5778,15 +5778,26 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         var featured = ordered.FirstOrDefault() ?? _lastPlayedCard;
         string title = ordered.Count switch
         {
-            0 => "OpenMix Auto-DJ",
+            0 => _autoDj.Enabled ? "OpenMix Auto-DJ" : "OpenMix",
             1 => $"{ordered[0].Name} — {ordered[0].Artist}",
             2 => $"{ordered[0].Name} × {ordered[1].Name}",
             _ => $"{ordered[0].Name} × {ordered[1].Name} (+{ordered.Count - 2})",
         };
-        string genreTag = _autoDj.Genre == "all" ? "" : $" · {_autoDj.Genre.ToUpperInvariant()}";
+        string genreTag = _autoDj.Enabled && _autoDj.Genre != "all" ? $" · {_autoDj.Genre.ToUpperInvariant()}" : "";
         string sub = $"{Math.Round(master.Tempo)} BPM{(keyStr.Length > 0 ? " · " + keyStr : "")}{genreTag}";
         string? note = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() < _autoDjToastUntilMs ? _autoDjToastNote : null;
-        return new AutoDjNowPlaying(_autoDj.Enabled, !_table.Paused, title, sub, ResolveCardArtDiskPath(featured), note);
+        string modeLabel = _autoDj.Enabled ? "AUTO-DJ" : _table.Mode.Id switch
+        {
+            "doubleboard" => "DOUBLE BOARD",
+            "mixplay" => "SAVED MIX",
+            "clash" => "CLASH",
+            "party" => "PARTY",
+            "lanes" => "PUZZLE",
+            _ => "LIVE MIX",
+        };
+        bool enabled = _autoDj.Enabled || ordered.Count > 0;
+        bool playing = !_table.Paused && (_autoDj.Enabled || (_context is MainActivity ma && ma.IsInForeground));
+        return new AutoDjNowPlaying(enabled, playing, title, sub, ResolveCardArtDiskPath(featured), note, _autoDj.Enabled, modeLabel);
     }
 
     public void TogglePlayPause() => SetPlaying(_table.Paused);
@@ -5796,25 +5807,33 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         _table.Paused = !play;
         if (_context is MainActivity ma) ma.SetExternalAudioPaused(!play);
         _table.Touch();
-        if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+        RefreshAutoDjNotification();
         if (_discordRpc) _ = Task.Run(() => PushMobileDiscordPresenceAsync(CancellationToken.None));
     }
 
-    public void NextMix() => _autoDj.NextMix();
-    public void SwapOne() => _autoDj.SwapOne();
+    public void NextMix()
+    {
+        if (_autoDj.Enabled) _autoDj.NextMix();
+        else { _director?.RandomTransition(); _table.Touch(); }
+    }
+    public void SwapOne()
+    {
+        if (_autoDj.Enabled) _autoDj.SwapOne();
+        else { _table.Button(null); }
+    }
 
     public void SaveCurrentMix()
     {
         try
         {
-            var cards = Enumerable.Range(0, 5).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
+            var cards = Enumerable.Range(0, _table.ActivePadCount).Select(i => (Slot: i, Card: _table.Top(i))).Where(x => x.Card != null).ToList();
             if (cards.Count < 2) return;
             var (tempo, key, minor) = _director?.Master ?? (_mix?.PlayBpm ?? 120, null, null);
             var snap = new Snapshot
             {
                 Time = DateTime.Now,
-                Name = "Auto-DJ Mix",
-                Source = "kStudio",
+                Name = _autoDj.Enabled ? "Auto-DJ Mix" : (_table.Mode.Id == "doubleboard" ? "My Double Board" : "My Freestyle"),
+                Source = _table.Mode.Id == "doubleboard" ? "kDoubleBoard" : "kStudio",
                 OriginDevice = IsTvDevice() ? "TV" : "Phone",
                 Tempo = Math.Round(tempo),
                 Key = ((MusicKey)(key ?? 0)).ToString(),
@@ -5831,14 +5850,14 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             _autoDjToastNote = dup ? "ALREADY SAVED" : "★ SAVED TO MIXES";
             _autoDjToastUntilMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + 4500;
             if (!dup && PcConnected) _ = Task.Run(() => SyncMixesWithPeerAsync(_pcPeerUrl, _cts?.Token ?? CancellationToken.None, 900));
-            if (_autoDj.Enabled) AutoDjMediaService.StartOrRefresh(_context);
+            RefreshAutoDjNotification();
         }
         catch { }
     }
 
     public void StopAutoDj()
     {
-        _autoDj.Stop();
+        if (_autoDj.Enabled) _autoDj.Stop();
         AutoDjMediaService.StopService(_context);
         if (_context is MainActivity ma && !ma.IsInForeground)
         {
@@ -5848,6 +5867,14 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         OpenMixAppWidgetProvider.RefreshAll(_context);
         AutoDjTileService.RequestRefresh(_context);
         _table.Touch();
+    }
+
+    public void OnAppSwipedAway()
+    {
+        try { _autoDj.Stop(); } catch { }
+        try { _table.Paused = true; } catch { }
+        try { if (_context is MainActivity ma) ma.StopAudioForSwipeAway(); } catch { }
+        try { AutoDjMediaService.StopService(_context); } catch { }
     }
 
     public void StartAutoDjExternal()

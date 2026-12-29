@@ -18,7 +18,9 @@ public sealed record AutoDjNowPlaying(
     string Title,
     string Subtitle,
     string? ArtPath,
-    string? ToastNote = null);
+    string? ToastNote = null,
+    bool IsAutoDj = false,
+    string? ModeLabel = null);
 
 public interface IAutoDjMediaHost
 {
@@ -29,17 +31,18 @@ public interface IAutoDjMediaHost
     void SwapOne();
     void SaveCurrentMix();
     void StopAutoDj();
+    void OnAppSwipedAway();
 }
 
 /// <summary>
-/// Foreground MediaPlayback Service + Native Android MediaSession for Endless Auto-DJ.
-/// Keeps OpenMix audio + Auto-DJ mixing alive while screen is off or in other apps,
-/// and surfaces a rich Material You Pixel lock-screen & Quick Settings media player
-/// with card art, Play/Pause, Next Mix, Swap Stem, Save Mix, and Stop controls.
+/// Foreground MediaPlayback Service + Native Android MediaSession for active OpenMix mixes and Auto-DJ.
+/// Surfaces a rich Material You lock-screen &amp; Quick Settings media player with card art and controls,
+/// and instantly closes when the user swipes OpenMix out of Recents.
 /// </summary>
 [Service(
     Name = "com.DogeManTen.OpenMixAndroid.AutoDjMediaService",
     Exported = false,
+    StopWithTask = true,
     ForegroundServiceType = ForegroundService.TypeMediaPlayback)]
 public sealed class AutoDjMediaService : Service
 {
@@ -78,6 +81,7 @@ public sealed class AutoDjMediaService : Service
                 inst.RefreshNotification();
                 return;
             }
+            if (ctx is MainActivity ma && !ma.IsInForeground) return;
             var intent = new Intent(ctx, typeof(AutoDjMediaService));
             intent.SetAction(ActionUpdate);
             if (OperatingSystem.IsAndroidVersionAtLeast(26))
@@ -155,7 +159,21 @@ public sealed class AutoDjMediaService : Service
         }
 
         RefreshNotification();
-        return StartCommandResult.Sticky;
+        return StartCommandResult.NotSticky;
+    }
+
+    public override void OnTaskRemoved(Intent? rootIntent)
+    {
+        try { _host?.OnAppSwipedAway(); } catch { }
+        try { StopForeground(StopForegroundFlags.Remove); } catch { }
+        try
+        {
+            var nm = (NotificationManager?)GetSystemService(NotificationService);
+            nm?.Cancel(NotifId);
+        }
+        catch { }
+        StopSelf();
+        base.OnTaskRemoved(rootIntent);
     }
 
     public override void OnDestroy()
@@ -165,6 +183,12 @@ public sealed class AutoDjMediaService : Service
         try { if (_wakeLock != null && _wakeLock.IsHeld) _wakeLock.Release(); _wakeLock?.Dispose(); _wakeLock = null; } catch { }
         try { _cachedArtBmp?.Recycle(); _cachedArtBmp?.Dispose(); _cachedArtBmp = null; } catch { }
         try { StopForeground(StopForegroundFlags.Remove); } catch { }
+        try
+        {
+            var nm = (NotificationManager?)GetSystemService(NotificationService);
+            nm?.Cancel(NotifId);
+        }
+        catch { }
         base.OnDestroy();
     }
 
@@ -239,6 +263,8 @@ public sealed class AutoDjMediaService : Service
         {
             Bitmap? art = LoadCardArt(np.ArtPath);
             string sub = string.IsNullOrEmpty(np.ToastNote) ? np.Subtitle : $"{np.ToastNote} · {np.Subtitle}";
+            string albumLabel = np.IsAutoDj ? "OpenMix Auto-DJ" : "OpenMix Live Mix";
+            string subBadge = !string.IsNullOrWhiteSpace(np.ModeLabel) ? np.ModeLabel! : (np.IsAutoDj ? "AUTO-DJ" : "NOW MIXING");
 
             // 1) Update native MediaSession metadata & playback state (drives Pixel Material You lock-screen player!)
             if (_session != null)
@@ -246,7 +272,7 @@ public sealed class AutoDjMediaService : Service
                 var meta = new MediaMetadata.Builder()
                     .PutString(MediaMetadata.MetadataKeyTitle, np.Title)!
                     .PutString(MediaMetadata.MetadataKeyArtist, sub)!
-                    .PutString(MediaMetadata.MetadataKeyAlbum, "OpenMix Auto-DJ")!
+                    .PutString(MediaMetadata.MetadataKeyAlbum, albumLabel)!
                     .PutLong(MediaMetadata.MetadataKeyDuration, -1)!;
                 if (art != null && !art.IsRecycled)
                     meta.PutBitmap(MediaMetadata.MetadataKeyAlbumArt, art);
@@ -262,7 +288,7 @@ public sealed class AutoDjMediaService : Service
                     .SetActions(actions)!
                     .SetState(np.Playing ? PlaybackStateCode.Playing : PlaybackStateCode.Paused, PlaybackState.PlaybackPositionUnknown, np.Playing ? 1.0f : 0.0f)!;
                 pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomSave, new Java.Lang.String("Save Mix"), global::Android.Resource.Drawable.IcMenuSave).Build()!);
-                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomStop, new Java.Lang.String("Stop Auto-DJ"), global::Android.Resource.Drawable.IcMenuCloseClearCancel).Build()!);
+                pb.AddCustomAction(new PlaybackState.CustomAction.Builder(CustomStop, new Java.Lang.String(np.IsAutoDj ? "Stop Auto-DJ" : "Close Player"), global::Android.Resource.Drawable.IcMenuCloseClearCancel).Build()!);
                 _session.SetPlaybackState(pb.Build());
             }
 
@@ -279,7 +305,7 @@ public sealed class AutoDjMediaService : Service
             nb.SetSmallIcon(Resource.Mipmap.openmix_icon)
               .SetContentTitle(np.Title)
               .SetContentText(sub)
-              .SetSubText("AUTO-DJ")
+              .SetSubText(subBadge)
               .SetContentIntent(contentPi)
               .SetOngoing(np.Playing)
               .SetOnlyAlertOnce(true)

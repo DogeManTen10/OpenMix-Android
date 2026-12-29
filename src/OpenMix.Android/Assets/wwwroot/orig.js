@@ -2504,7 +2504,9 @@
       if (exitBtn) exitBtn.onclick = () => {
         haptic('tap');
         leaveDoubleBoardIfActive();
-        window.__menu = 'play';
+        window.__menu = 'modes';
+        stage.innerHTML = '';
+        stage._mode = null;
         if (lastState) window.OrigUI.render(lastState);
       };
     };
