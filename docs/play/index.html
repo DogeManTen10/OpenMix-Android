@@ -10,10 +10,10 @@
   <meta name="apple-mobile-web-app-title" content="OpenMix Web" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>OpenMix Web</title>
-  <link rel="manifest" href="./manifest.json?v=26" />
+  <link rel="manifest" href="./manifest.json?v=27" />
   <link rel="icon" type="image/png" href="./pwa-icon-192.png" />
   <link rel="apple-touch-icon" href="./pwa-icon-512.png" />
-  <link rel="stylesheet" href="./app.css?v=26" />
+  <link rel="stylesheet" href="./app.css?v=27" />
 </head>
 <body>
   <header class="topbar">
@@ -227,16 +227,26 @@
   <div id="modalSettings" class="overlay">
     <div class="sheet">
       <div class="sheet-hd">
-        <h2>SETTINGS · <span style="color:var(--accent)">v26</span></h2>
+        <h2>SETTINGS · <span style="color:var(--accent)">v27</span></h2>
         <button class="pill" data-close="modalSettings">DONE</button>
       </div>
       <div class="sheet-body">
         <div class="mix-row">
           <div>
-            <div style="font-weight:800;font-size:13px">OPENMIX WEB UPDATE (v26)</div>
-            <div style="font-size:11px;color:var(--dim)">Force refresh to latest code (keeps your imported ZIP &amp; mixes!)</div>
+            <div style="font-weight:800;font-size:13px">OPENMIX WEB UPDATE (v27)</div>
+            <div id="settingsUpdateStatus" style="font-size:11px;color:var(--dim)">Force refresh to latest code (keeps your imported ZIP &amp; mixes!)</div>
           </div>
-          <button id="btnForceUpdateApp" class="pill on">↻ UPDATE</button>
+          <div style="display:flex;gap:6px">
+            <button id="btnCheckUpdateNow" class="pill">CHECK</button>
+            <button id="btnForceUpdateApp" class="pill on">↻ UPDATE</button>
+          </div>
+        </div>
+        <div class="mix-row">
+          <div>
+            <div style="font-weight:800;font-size:13px">UPDATE NOTIFICATIONS</div>
+            <div id="settingsNotifStatus" style="font-size:11px;color:var(--dim)">Get notified automatically when a new OpenMix Web version drops</div>
+          </div>
+          <button id="btnToggleNotifs" class="pill on">🔔 ENABLE</button>
         </div>
         <div class="mix-row" style="flex-direction:column;align-items:stretch;gap:8px">
           <div>
@@ -308,8 +318,24 @@
     </div>
   </div>
 
+  <div id="updateBanner" class="update-banner" role="status" aria-live="polite">
+    <span id="updateBannerText">✨ UPDATE AVAILABLE</span>
+    <button id="btnBannerUpdate" class="pill on">↻ UPDATE</button>
+    <button id="btnBannerDismiss" class="icon-btn" aria-label="Dismiss">✕</button>
+  </div>
+
+  <!-- Forced Landscape Guard (shown on narrow portrait phone screens when browser won't auto-rotate) -->
+  <div id="rotateOverlay" class="rotate-overlay" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-phone" aria-hidden="true">📱</div>
+      <div class="rotate-title">LANDSCAPE REQUIRED</div>
+      <div class="rotate-sub">Rotate your phone sideways to use OpenMix Web.</div>
+      <button id="btnForceLandscape" class="pill on" style="padding:11px 22px;font-size:13px">⛶ LOCK LANDSCAPE</button>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
-  <script type="module" src="./app.js?v=26"></script>
+  <script type="module" src="./app.js?v=27"></script>
 </body>
 </html>

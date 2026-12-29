@@ -1828,3 +1828,84 @@ body {
   text-align: center;
 }
 .toast.show { opacity: 1; }
+
+/* Update Available Banner */
+.update-banner {
+  position: fixed;
+  left: 50%;
+  top: 56px;
+  transform: translateX(-50%) translateY(-14px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 16px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.96);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 10px 32px rgba(0, 229, 255, 0.28);
+  color: #fff;
+  font: 800 12px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  z-index: 95;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease, transform .22s ease;
+  max-width: 94vw;
+}
+.update-banner.show {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+.update-banner .icon-btn {
+  width: 26px;
+  height: 26px;
+  font-size: 12px;
+}
+
+/* Forced Landscape Overlay (narrow portrait phones only — never blocks unfolded foldables or desktop!) */
+.rotate-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 250;
+  background: radial-gradient(circle at 50% 45%, #11162a 0%, #05060a 75%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.rotate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  max-width: 320px;
+  padding: 28px 24px;
+  border-radius: 22px;
+  background: rgba(14, 17, 28, 0.92);
+  border: 1.5px solid rgba(0, 229, 255, 0.35);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+}
+.rotate-phone {
+  font-size: 48px;
+  line-height: 1;
+  animation: rotatePhoneHint 2s ease-in-out infinite;
+}
+@keyframes rotatePhoneHint {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+.rotate-title {
+  font: 900 18px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  color: #fff;
+}
+.rotate-sub {
+  font: 600 13px/1.45 system-ui, sans-serif;
+  color: var(--dim);
+}
+@media (max-aspect-ratio: 4/5) and (max-width: 720px) {
+  .rotate-overlay { display: flex; }
+}

@@ -1931,7 +1931,11 @@ $('btnClearTop').onclick = () => { engine.clearAll(); renderStage(); toast('BOAR
 $('btnClearBoard').onclick = () => { engine.clearAll(); renderStage(); closeModal('modalSettings'); toast('BOARD CLEARED'); };
 
 $('selDimmer').onchange = (e) => { bleBoard.dimmer = Number(e.target.value); OpenMixStorage.setPrefs({ dimmer: bleBoard.dimmer }); syncBoardLeds(); };
-$('btnForceUpdateApp').onclick = async () => {
+const APP_VERSION = 27;
+let swRegRef = null;
+let lastUpdateCheckAt = 0;
+
+async function forceUpdateApp() {
   toast('UPDATING OPENMIX WEB…');
   try {
     if ('caches' in window) {
@@ -1943,8 +1947,177 @@ $('btnForceUpdateApp').onclick = async () => {
       await Promise.all(regs.map((r) => r.unregister()));
     }
   } catch { }
-  location.reload();
+  const cleanUrl = location.origin + location.pathname;
+  location.replace(cleanUrl);
+}
+
+// ---- Forced Landscape Orientation Lock ----
+async function lockLandscape(withFullscreen = false) {
+  try {
+    if (withFullscreen && !document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape');
+    }
+  } catch { }
+}
+$('btnForceLandscape').onclick = async () => {
+  await lockLandscape(true);
+  ensureWakeLock();
 };
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) lockLandscape(false);
+});
+
+// ---- Automatic Update Checker & OS Notifications ----
+function syncNotifUi() {
+  const statusEl = $('settingsNotifStatus');
+  const btnEl = $('btnToggleNotifs');
+  if (!statusEl || !btnEl) return;
+  if (!('Notification' in window)) {
+    statusEl.textContent = 'Browser notifications are not supported on this device (in-app update banner still works!)';
+    btnEl.textContent = 'N/A';
+    btnEl.classList.remove('on');
+    btnEl.disabled = true;
+    return;
+  }
+  const perm = Notification.permission;
+  if (perm === 'granted') {
+    statusEl.textContent = '🔔 ENABLED — You will be notified whenever a new OpenMix Web update drops';
+    statusEl.style.color = '#50B048';
+    btnEl.textContent = '✓ ON';
+    btnEl.classList.add('on');
+  } else if (perm === 'denied') {
+    statusEl.textContent = 'Blocked in Chrome site settings — allow notifications for this site to enable alerts';
+    statusEl.style.color = '#ff7b8a';
+    btnEl.textContent = 'BLOCKED';
+    btnEl.classList.remove('on');
+  } else {
+    statusEl.textContent = 'Tap ENABLE to get phone notifications whenever a new OpenMix Web version drops';
+    statusEl.style.color = '';
+    btnEl.textContent = '🔔 ENABLE';
+    btnEl.classList.add('on');
+  }
+}
+
+async function registerPeriodicUpdateCheck(reg) {
+  try {
+    if (!reg || !('periodicSync' in reg)) return;
+    if (navigator.permissions?.query) {
+      const st = await navigator.permissions.query({ name: 'periodic-background-sync' });
+      if (st.state !== 'granted') return;
+    }
+    await reg.periodicSync.register('openmix-update-check', { minInterval: 12 * 60 * 60 * 1000 });
+  } catch { }
+}
+
+async function sendOsNotification(title, body, data = {}) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+  const opts = {
+    body,
+    icon: './pwa-icon-192.png',
+    badge: './pwa-icon-192.png',
+    tag: data.tag || 'openmix-web-update',
+    renotify: true,
+    data,
+  };
+  try {
+    const reg = swRegRef || (navigator.serviceWorker ? await navigator.serviceWorker.ready.catch(() => null) : null);
+    if (reg?.showNotification) {
+      await reg.showNotification(title, opts);
+      return true;
+    }
+    new Notification(title, opts);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function showUpdateBanner(label, notes) {
+  const txt = notes ? `✨ ${label} AVAILABLE · ${notes}` : `✨ OPENMIX WEB ${label} AVAILABLE`;
+  $('updateBannerText').textContent = txt;
+  $('updateBanner').classList.add('show');
+  const st = $('settingsUpdateStatus');
+  if (st) {
+    st.textContent = `New version ${label} is ready! Tap ↻ UPDATE to install (keeps your ZIP & mixes)`;
+    st.style.color = 'var(--accent)';
+  }
+}
+
+async function notifyUpdateAvailable(version, label, notes, forceNotify = false) {
+  showUpdateBanner(label, notes);
+  const lastNotified = Number(localStorage.getItem('openmix_notified_ver') || 0);
+  if (forceNotify || version > lastNotified) {
+    localStorage.setItem('openmix_notified_ver', String(version));
+    const body = notes ? `${notes} — Tap to update OpenMix Web.` : 'A new version of OpenMix Web is ready. Tap to update.';
+    await sendOsNotification(`OpenMix Web ${label} Available`, body, {
+      action: 'update',
+      url: './?applyUpdate=1',
+      version,
+      tag: 'openmix-web-update',
+    });
+  }
+}
+
+async function checkForAppUpdate(manual = false) {
+  const now = Date.now();
+  if (!manual && now - lastUpdateCheckAt < 5 * 60 * 1000) return;
+  lastUpdateCheckAt = now;
+  try {
+    if (swRegRef) swRegRef.update().catch(() => {});
+    const resp = await fetch(`./version.json?t=${now}`, { cache: 'no-store' });
+    if (!resp.ok) {
+      if (manual) toast('COULD NOT REACH UPDATE SERVER');
+      return;
+    }
+    const data = await resp.json();
+    const remoteVer = Number(data?.version || 0);
+    if (remoteVer > APP_VERSION) {
+      const label = data.label || `v${remoteVer}`;
+      await notifyUpdateAvailable(remoteVer, label, data.notes || '', manual);
+      if (manual) toast(`UPDATE ${label} AVAILABLE!`);
+    } else if (manual) {
+      toast(`UP TO DATE (v${APP_VERSION})`);
+      const st = $('settingsUpdateStatus');
+      if (st) { st.textContent = `You're on the latest version (v${APP_VERSION})`; st.style.color = '#50B048'; }
+    }
+  } catch {
+    if (manual) toast('OFFLINE — COULD NOT CHECK UPDATES');
+  }
+}
+
+$('btnForceUpdateApp').onclick = forceUpdateApp;
+$('btnBannerUpdate').onclick = forceUpdateApp;
+$('btnBannerDismiss').onclick = () => $('updateBanner').classList.remove('show');
+$('btnCheckUpdateNow').onclick = () => checkForAppUpdate(true);
+$('btnToggleNotifs').onclick = async () => {
+  if (!('Notification' in window)) { toast('Notifications not supported on this browser'); return; }
+  if (Notification.permission === 'denied') {
+    toast('Enable Notifications in Chrome Site Settings for this site');
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    await sendOsNotification('OpenMix Web Notifications Active', `You're on v${APP_VERSION}. We'll notify you as soon as a new update drops!`, { tag: 'openmix-web-test' });
+    toast('TEST NOTIFICATION SENT!');
+    return;
+  }
+  try {
+    const res = await Notification.requestPermission();
+    syncNotifUi();
+    if (res === 'granted') {
+      if (swRegRef) registerPeriodicUpdateCheck(swRegRef);
+      await sendOsNotification('OpenMix Web Notifications Enabled', `You'll get notified whenever a new OpenMix Web update drops!`, { tag: 'openmix-web-welcome' });
+      toast('UPDATE NOTIFICATIONS ENABLED!');
+    } else {
+      toast('Notifications permission declined');
+    }
+  } catch {
+    toast('Could not request notification permission');
+  }
+};
+
 $('btnOpenLiveHost').onclick = () => {
   let u = ($('liveHostUrl').value || '').trim();
   if (!u) { toast('Enter your PC or Android OpenMix IP / Online Room URL'); return; }
@@ -1960,8 +2133,23 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
     swRefreshing = true;
     location.reload();
   });
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type === 'OPENMIX_APPLY_UPDATE') forceUpdateApp();
+  });
   navigator.serviceWorker.register('./sw.js').then((reg) => {
+    swRegRef = reg;
     reg.update().catch(() => {});
+    registerPeriodicUpdateCheck(reg);
+    reg.addEventListener('updatefound', () => {
+      const nw = reg.installing;
+      if (!nw) return;
+      nw.addEventListener('statechange', () => {
+        if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+          checkForAppUpdate(false);
+          showUpdateBanner(`v${APP_VERSION + 1}`, 'New update downloaded');
+        }
+      });
+    });
   }).catch(() => {});
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $('btnInstall').style.display = 'inline-flex'; });
@@ -2007,8 +2195,13 @@ function releaseWakeLock() {
 function syncAudioFocus() {
   const visible = document.visibilityState === 'visible';
   engine.setFocusActive(visible, false);
-  if (visible) ensureWakeLock();
-  else releaseWakeLock();
+  if (visible) {
+    ensureWakeLock();
+    lockLandscape(false);
+    checkForAppUpdate(false);
+  } else {
+    releaseWakeLock();
+  }
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') {
@@ -2024,6 +2217,7 @@ window.addEventListener('pointerdown', () => {
     engine.ensureContext();
     if (engine._focusSuspended) engine.setFocusActive(true, false);
     ensureWakeLock();
+    lockLandscape(false);
   }
 }, { passive: true });
 window.addEventListener('pagehide', () => { engine.setFocusActive(false, true); releaseWakeLock(); });
@@ -2035,8 +2229,16 @@ window.addEventListener('pageshow', (e) => {
 });
 
 async function boot() {
+  if (new URLSearchParams(location.search).get('applyUpdate') === '1') {
+    await forceUpdateApp();
+    return;
+  }
   bootSplash(false);
   ensureWakeLock();
+  lockLandscape(false);
+  syncNotifUi();
+  setTimeout(() => checkForAppUpdate(false), 2200);
+  setInterval(() => { if (document.visibilityState === 'visible') checkForAppUpdate(false); }, 15 * 60 * 1000);
   OpenMixStorage.requestPersistentStorage().catch(() => {});
   const prefs = OpenMixStorage.getPrefs();
   if (prefs.liveHostUrl) $('liveHostUrl').value = prefs.liveHostUrl;
