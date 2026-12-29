@@ -2081,8 +2081,8 @@ static (string Path, string Mime)? FindArtFile(string dir, string safe)
 app.MapGet("/art/{image}", (HttpContext ctx, string image) =>
 {
     var safe = Path.GetFileNameWithoutExtension(image);
-    bool wantHd = string.Equals(ctx.Request.Query["q"].ToString(), "hd", StringComparison.OrdinalIgnoreCase);
-    var dirs = wantHd ? new[] { customArtDir, hdDir, pngDir, thumbDir } : new[] { customArtDir, thumbDir, pngDir, hdDir };
+    bool wantThumb = string.Equals(ctx.Request.Query["q"].ToString(), "thumb", StringComparison.OrdinalIgnoreCase);
+    var dirs = wantThumb ? new[] { customArtDir, thumbDir, pngDir, hdDir } : new[] { customArtDir, hdDir, pngDir, thumbDir };
     foreach (var dir in dirs)
     {
         var found = FindArtFile(dir, safe);

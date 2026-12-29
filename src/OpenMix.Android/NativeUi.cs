@@ -1605,13 +1605,15 @@ internal sealed class NativeUiController
         var dirs = highRes
             ? new (string dir, int sample)[]
               {
-                  (IOPath.Combine(_root, "cardassets", "card_png"), 2),
+                  (IOPath.Combine(_root, "cardassets", "card_hd"), 1),
+                  (IOPath.Combine(_root, "cardassets", "card_png"), 1),
                   (IOPath.Combine(_root, "cardassets", "card_thumb"), 1)
               }
             : new (string dir, int sample)[]
               {
-                  (IOPath.Combine(_root, "cardassets", "card_thumb"), 1),
-                  (IOPath.Combine(_root, "cardassets", "card_png"), 2)
+                  (IOPath.Combine(_root, "cardassets", "card_hd"), 2),
+                  (IOPath.Combine(_root, "cardassets", "card_png"), 2),
+                  (IOPath.Combine(_root, "cardassets", "card_thumb"), 1)
               };
 
         Bitmap? found = null;

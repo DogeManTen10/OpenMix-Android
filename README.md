@@ -123,8 +123,8 @@ Hybrid **Standalone + Seamless Phone Companion** living-room app for Google TV &
 
 ## Local HD Artwork &amp; 2K Pack Icons
 
-Standard `384×384` thumbnails keep scrolling instant, while locally supplied upscaled assets are picked up automatically (and bundled into Android installs when present at build time):
-- **`cardassets/card_hd/`** — High-resolution card artwork used in Collection Full-Screen Art, Visualizer Screensaver, and Android Home-Screen Widget.
+Locally supplied upscaled assets are used **everywhere** by default across Windows PC, Android, Wear OS, and Google TV (and bundled into Android installs when present at build time):
+- **`cardassets/card_hd/`** — High-resolution card artwork used across Freestyle slots, Collection grids, Saved Mixes, Card Details, Digital Cards, Visualizer Screensaver, Wear OS, Google TV, and the Android Home-Screen Widget.
 - **`assets_raw/hd_icons/`** — Crisp `2048×2048` playlist pack icons (including the matching `OM` Custom Cards icon) in Collection.
 
 ---

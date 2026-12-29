@@ -4134,10 +4134,10 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             }
         }
         var safe = IOPath.GetFileNameWithoutExtension(image);
-        bool wantHd = string.Equals(ctx.Request.QueryString["q"], "hd", StringComparison.OrdinalIgnoreCase);
-        var dirs = wantHd
-            ? new[] { _hdDir, _pngDir, _thumbDir }
-            : new[] { _thumbDir, _pngDir, _hdDir };
+        bool wantThumb = string.Equals(ctx.Request.QueryString["q"], "thumb", StringComparison.OrdinalIgnoreCase);
+        var dirs = wantThumb
+            ? new[] { _thumbDir, _pngDir, _hdDir }
+            : new[] { _hdDir, _pngDir, _thumbDir };
         foreach (var dir in dirs)
         {
             var found = FindArtFile(dir, safe);

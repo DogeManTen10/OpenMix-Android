@@ -1672,18 +1672,21 @@ public class MainActivity : Activity
             if (path == null)
             {
                 var safe = IOPath.GetFileNameWithoutExtension(fileName);
+                var hdJpg = IOPath.Combine(_root, "cardassets", "card_hd", safe + ".jpg");
+                var hdPng = IOPath.Combine(_root, "cardassets", "card_hd", safe + ".png");
+                var hdWebp = IOPath.Combine(_root, "cardassets", "card_hd", safe + ".webp");
                 var jpg = IOPath.Combine(_root, "cardassets", "card_thumb", safe + ".jpg");
-                if (File.Exists(jpg)) { path = jpg; mime = "image/jpeg"; }
-                else
-                {
-                    var png = IOPath.Combine(_root, "assets_raw", "cards", safe + ".png");
-                    if (File.Exists(png)) { path = png; mime = "image/png"; }
-                }
+                var png = IOPath.Combine(_root, "assets_raw", "cards", safe + ".png");
+                if (File.Exists(hdJpg)) { path = hdJpg; mime = "image/jpeg"; }
+                else if (File.Exists(hdPng)) { path = hdPng; mime = "image/png"; }
+                else if (File.Exists(hdWebp)) { path = hdWebp; mime = "image/webp"; }
+                else if (File.Exists(jpg)) { path = jpg; mime = "image/jpeg"; }
+                else if (File.Exists(png)) { path = png; mime = "image/png"; }
             }
             if (path == null) return null;
             var headers = new Dictionary<string, string>
             {
-                ["Cache-Control"] = "public, max-age=86400",
+                ["Cache-Control"] = "no-cache",
                 ["Access-Control-Allow-Origin"] = "*"
             };
             return new WebResourceResponse(mime, null, 200, "OK", headers, File.OpenRead(path));
