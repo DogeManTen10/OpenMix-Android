@@ -56,7 +56,7 @@
   const webScreens = [
     {
       label: "Freestyle",
-      img: "assets/web-freestyle.jpg",
+      img: "assets/web-live-freestyle.jpg",
       title: "Freestyle — Live 5-Card Stage",
       desc: "5 full-bleed HD card slots with slanted VU bars, pulsing wave ribbons, and centered Artist — Song ticker."
     },
@@ -68,13 +68,13 @@
     },
     {
       label: "Card Library",
-      img: "assets/web-library.jpg",
+      img: "assets/web-live-library.jpg",
       title: "Pinned-Header Card Library",
       desc: "5 neon slot boxes, search & pack dropdown, and color-outlined filter pills pinned at the top while browsing 440+ cards."
     },
     {
       label: "Card Inspector",
-      img: "assets/web-card-modal.jpg",
+      img: "assets/web-live-card.jpg",
       title: "Centered Card Inspector & Stem Mixer",
       desc: "Tap any card on the board for HD art, metadata, SOLO/MUTE, single or dual Wild volume sliders, Match BPM & Key, Swap, and Remove."
     },

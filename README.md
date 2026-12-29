@@ -50,8 +50,14 @@
 <p align="center">
   <img src="docs/assets/watch-wild-fader.png" alt="Wear OS Wild Card Fader" width="22%" />
   <img src="docs/assets/watch-aod.png" alt="Wear OS Always-On Display" width="22%" />
+  <img src="docs/assets/watch-live-bezel.png" alt="Wear OS Live Volume Bezel" width="22%" />
   <img src="docs/assets/watch-card-details.png" alt="Wear OS Card Details" width="22%" />
+</p>
+<p align="center">
+  <img src="docs/assets/watch-saved-mixes.png" alt="Wear OS Saved Mixes" width="22%" />
   <img src="docs/assets/watch-collection.png" alt="Wear OS Collection" width="22%" />
+  <img src="docs/assets/watch-fullscreen-art.png" alt="Wear OS Full-Screen Card Art" width="22%" />
+  <img src="docs/assets/watch-clock-chip.png" alt="Wear OS Clock-Screen Chip" width="22%" />
 </p>
 
 ### Google TV &amp; Android TV
@@ -69,12 +75,12 @@
 
 ### OpenMix Web (Zero-Install Offline PWA)
 <p align="center">
-  <img src="docs/assets/web-freestyle.jpg" alt="OpenMix Web Freestyle Stage" width="48%" />
+  <img src="docs/assets/web-live-freestyle.jpg" alt="OpenMix Web Freestyle Stage" width="48%" />
   <img src="docs/assets/web-studio.jpg" alt="OpenMix Web Studio Tempo and Circle-of-Fifths Key Bar" width="48%" />
 </p>
 <p align="center">
-  <img src="docs/assets/web-library.jpg" alt="OpenMix Web Pinned Card Library" width="32%" />
-  <img src="docs/assets/web-card-modal.jpg" alt="OpenMix Web Centered Card Inspector Modal" width="32%" />
+  <img src="docs/assets/web-live-library.jpg" alt="OpenMix Web Pinned Card Library" width="32%" />
+  <img src="docs/assets/web-live-card.jpg" alt="OpenMix Web Centered Card Inspector Modal" width="32%" />
   <img src="docs/assets/web-settings.jpg" alt="OpenMix Web Settings and Persistent Storage Lock" width="32%" />
 </p>
 
