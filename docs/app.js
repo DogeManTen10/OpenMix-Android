@@ -20,19 +20,37 @@
     a.setAttribute("href", repoUrl);
   });
 
-  // Feature category tabs + top-nav tab jump links
+  // Feature category tabs + top-nav tab switcher (synced both ways!)
   const tabBtns = document.querySelectorAll(".tab-btn");
   const tabPanels = document.querySelectorAll(".tab-panel");
+  const jumpLinks = document.querySelectorAll("[data-jump-tab]");
+  const featuresSec = document.getElementById("features");
+
   function activateTab(target) {
+    if (!target) return;
     tabBtns.forEach(b => b.classList.toggle("active", b.getAttribute("data-tab") === target));
     tabPanels.forEach(p => p.classList.toggle("active", p.id === `tab-${target}`));
+    jumpLinks.forEach(a => a.classList.toggle("active", a.getAttribute("data-jump-tab") === target));
   }
+
   tabBtns.forEach(btn => {
     btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
   });
-  document.querySelectorAll("[data-jump-tab]").forEach(a => {
-    a.addEventListener("click", () => activateTab(a.getAttribute("data-jump-tab")));
+
+  jumpLinks.forEach(a => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      const target = a.getAttribute("data-jump-tab");
+      activateTab(target);
+      if (featuresSec) {
+        featuresSec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+      try { history.replaceState(null, "", "#features"); } catch {}
+    });
   });
+
+  // Sync initial active state on top navbar
+  activateTab("pc");
 
   // Interactive Windows PC (OpenMix.Host) preview gallery
   const pcScreens = [

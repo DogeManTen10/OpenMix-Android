@@ -85,7 +85,8 @@ img { display: block; max-width: 100%; }
   font-weight: 600;
   color: var(--muted);
 }
-.nav-links a:hover { color: var(--text); }
+.nav-links a:hover, .nav-links a.active { color: var(--cyan); }
+section[id] { scroll-margin-top: 76px; }
 .btn {
   display: inline-flex;
   align-items: center;
