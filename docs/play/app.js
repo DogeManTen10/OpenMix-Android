@@ -1458,16 +1458,36 @@ function openSlotSheet(idx) {
   openModal('modalSlot');
 }
 
-// ---- ZIP Pack Importer UI ----
+// ---- ZIP Pack Importer & Permanent Storage Status UI ----
 async function refreshZipStats() {
-  const st = await OpenMixStorage.getPackStats();
+  const [st, stor] = await Promise.all([
+    OpenMixStorage.getPackStats(),
+    OpenMixStorage.getStorageStatus(),
+  ]);
+  const lockBadge = stor.persisted
+    ? '🔒 Locked permanently (won\'t auto-clear)'
+    : 'Tip: Install as PWA (Add to Home Screen) so Chrome locks your ZIP forever';
   const txt = packCards.length || st.hd || st.thumb || st.audio
-    ? `Local Pack: ${packCards.length} cards · ${st.audio} real audio loops · ${st.hd} HD arts (base synth audio removed)`
-    : '100% local in your browser — supports full asset ZIPs, card art, HD art & audio packs.';
+    ? `Local Pack: ${packCards.length} cards · ${st.audio} audio loops · ${st.hd} HD arts · ${lockBadge}`
+    : `100% local in your browser — supports full asset ZIPs, card art, HD art & audio packs. ${lockBadge}`;
   $('zipStatsText').textContent = txt;
   $('settingsZipStats').textContent = packCards.length || st.hd || st.thumb || st.audio
     ? `${packCards.length} cards · ${st.audio} audio loops · ${st.hd} HD arts`
     : 'No ZIP pack imported yet';
+  const pEl = $('settingsPersistStatus');
+  const pBtn = $('btnLockStorage');
+  if (pEl) {
+    const quotaTxt = stor.quotaMB >= 1024 ? `${(stor.quotaMB / 1024).toFixed(1)} GB` : `${stor.quotaMB} MB`;
+    const usageTxt = stor.usageMB >= 1024 ? `${(stor.usageMB / 1024).toFixed(2)} GB` : `${stor.usageMB} MB`;
+    pEl.textContent = stor.persisted
+      ? `🔒 LOCKED PERMANENTLY (${usageTxt} / ${quotaTxt} used) — Chrome will not auto-evict your ZIP`
+      : `⚠️ Best-Effort (${usageTxt} / ${quotaTxt}) — Install to Home Screen (PWA) + tap LOCK to prevent auto-clearing`;
+    pEl.style.color = stor.persisted ? 'var(--green)' : '#ffd54f';
+  }
+  if (pBtn) {
+    pBtn.textContent = stor.persisted ? '🔒 LOCKED' : 'LOCK';
+    pBtn.classList.toggle('on', stor.persisted);
+  }
 }
 
 $('impZipFile').onchange = async (e) => {
@@ -1482,6 +1502,8 @@ $('impZipFile').onchange = async (e) => {
   ptxt.textContent = `Opening ${file.name}…`;
 
   try {
+    // Request non-evictable Persistent Storage before unpacking the ZIP
+    await OpenMixStorage.requestPersistentStorage();
     // Stop & purge all base OpenMix synth audio immediately on ZIP upload
     engine.clearAll();
     engine.clearBufferCache();
@@ -1491,6 +1513,7 @@ $('impZipFile').onchange = async (e) => {
       fill.style.width = pct + '%';
       ptxt.textContent = msg;
     });
+    const locked = await OpenMixStorage.requestPersistentStorage();
     packCards = await OpenMixStorage.listPackCards();
     ctiBindings = await OpenMixStorage.getAllCtiBindings();
     artUrlCache.clear();
@@ -1498,7 +1521,9 @@ $('impZipFile').onchange = async (e) => {
     populatePackDropdown();
     setMode(currentMode);
     toast(`IMPORTED ${res.cards} CARDS · ${res.audios} LOOPS · ${res.hdArts} HD ARTS!`);
-    ptxt.textContent = `Done! ${res.cards} cards, ${res.audios} audio loops, ${res.hdArts} HD arts saved locally. Base OpenMix audio removed.`;
+    ptxt.textContent = locked
+      ? `Done! ${res.cards} cards, ${res.audios} loops, ${res.hdArts} HD arts locked in permanent storage!`
+      : `Done! ${res.cards} cards, ${res.audios} loops saved locally. Tap ⬇ INSTALL (Add to Home Screen) so Chrome keeps it forever!`;
   } catch (err) {
     ptxt.textContent = 'ZIP import failed: ' + (err?.message || err);
     toast('ZIP error: ' + (err?.message || err));
@@ -1508,6 +1533,13 @@ $('impZipFile').onchange = async (e) => {
 };
 
 $('btnSettingsImportZip').onclick = () => { closeModal('modalSettings'); openModal('modalImport'); };
+$('btnLockStorage').onclick = async () => {
+  const ok = await OpenMixStorage.requestPersistentStorage();
+  await refreshZipStats();
+  toast(ok
+    ? '🔒 PERMANENT STORAGE LOCKED!'
+    : 'Install to Home Screen (Chrome menu → Install app) so Chrome grants permanent storage!');
+};
 $('btnClearZipPack').onclick = async () => {
   engine.clearAll();
   engine.clearBufferCache();
@@ -1828,10 +1860,16 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 }
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; $('btnInstall').style.display = 'inline-flex'; });
 $('btnInstall').onclick = async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch { } deferredInstall = null; $('btnInstall').style.display = 'none'; };
-window.addEventListener('appinstalled', () => { $('btnInstall').style.display = 'none'; toast('OPENMIX INSTALLED!'); });
+window.addEventListener('appinstalled', async () => {
+  $('btnInstall').style.display = 'none';
+  const locked = await OpenMixStorage.requestPersistentStorage();
+  await refreshZipStats();
+  toast(locked ? 'OPENMIX INSTALLED · STORAGE LOCKED FOREVER!' : 'OPENMIX INSTALLED!');
+});
 
 async function boot() {
   bootSplash(false);
+  OpenMixStorage.requestPersistentStorage().catch(() => {});
   const prefs = OpenMixStorage.getPrefs();
   if (prefs.liveHostUrl) $('liveHostUrl').value = prefs.liveHostUrl;
   if (typeof prefs.dimmer === 'number') { bleBoard.dimmer = prefs.dimmer; $('selDimmer').value = String(prefs.dimmer); }

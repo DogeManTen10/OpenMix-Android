@@ -3,9 +3,11 @@
 
 const DB_NAME = 'openmix-web-db';
 const DB_VERSION = 3;
+let _dbPromise = null;
 
 function openDb() {
-  return new Promise((resolve, reject) => {
+  if (_dbPromise) return _dbPromise;
+  _dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
       const db = req.result;
@@ -16,9 +18,18 @@ function openDb() {
       if (!db.objectStoreNames.contains('mixes')) db.createObjectStore('mixes', { keyPath: 'id' });
       if (!db.objectStoreNames.contains('ctiMap')) db.createObjectStore('ctiMap', { keyPath: 'cti' });
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => { _dbPromise = null; };
+      db.onversionchange = () => { db.close(); _dbPromise = null; };
+      resolve(db);
+    };
+    req.onerror = () => {
+      _dbPromise = null;
+      reject(req.error);
+    };
   });
+  return _dbPromise;
 }
 
 async function tx(storeName, mode, fn) {
@@ -147,6 +158,39 @@ export const OpenMixStorage = {
     return map;
   },
   async setCtiBinding(cti, cardId) { await tx('ctiMap', 'readwrite', (s) => s.put({ cti: Number(cti), cardId })); },
+
+  async requestPersistentStorage() {
+    let persisted = false;
+    try {
+      if (navigator.storage?.persisted) {
+        persisted = await navigator.storage.persisted();
+      }
+      if (!persisted && navigator.storage?.persist) {
+        persisted = await navigator.storage.persist();
+      }
+    } catch { }
+    return persisted;
+  },
+
+  async getStorageStatus() {
+    let persisted = false;
+    let usage = 0;
+    let quota = 0;
+    try {
+      if (navigator.storage?.persisted) persisted = await navigator.storage.persisted();
+      if (navigator.storage?.estimate) {
+        const est = await navigator.storage.estimate();
+        usage = est?.usage || 0;
+        quota = est?.quota || 0;
+      }
+    } catch { }
+    return {
+      persisted,
+      usageMB: Math.round(usage / 1048576),
+      quotaMB: Math.round(quota / 1048576),
+      isInstalledPwa: window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true,
+    };
+  },
 
   getPrefs() {
     try { return JSON.parse(localStorage.getItem('om-web-prefs') || '{}'); } catch { return {}; }
