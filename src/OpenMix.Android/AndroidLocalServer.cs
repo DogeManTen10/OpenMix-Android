@@ -4868,6 +4868,63 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
+    private const int UpdateProgressNotifId = 4404;
+    private int _lastNotifPct = -1;
+
+    private void PostUpdateProgressNotification(string state, int progress, string message, string error = "")
+    {
+        try
+        {
+            if (OperatingSystem.IsAndroidVersionAtLeast(33) &&
+                _context.CheckSelfPermission(global::Android.Manifest.Permission.PostNotifications) != Permission.Granted)
+                return;
+            var nm = (NotificationManager?)_context.GetSystemService(Context.NotificationService);
+            if (nm == null) return;
+            if (state == "idle") { nm.Cancel(UpdateProgressNotifId); _lastNotifPct = -1; return; }
+            if (OperatingSystem.IsAndroidVersionAtLeast(26) && nm.GetNotificationChannel(UpdateNotifChannelId) == null)
+            {
+                var ch = new NotificationChannel(UpdateNotifChannelId, "OpenMix Updates", NotificationImportance.Low)
+                {
+                    Description = "Shows background progress when downloading OpenMix updates",
+                };
+                nm.CreateNotificationChannel(ch);
+            }
+            var launch = new Intent(_context, typeof(MainActivity));
+            launch.SetFlags(ActivityFlags.SingleTop | ActivityFlags.ClearTop | ActivityFlags.NewTask);
+            launch.PutExtra("open_updates", true);
+            var piFlags = PendingIntentFlags.UpdateCurrent | (OperatingSystem.IsAndroidVersionAtLeast(23) ? PendingIntentFlags.Immutable : 0);
+            var pi = PendingIntent.GetActivity(_context, 4404, launch, piFlags);
+
+            var nb = OperatingSystem.IsAndroidVersionAtLeast(26)
+                ? new Notification.Builder(_context, UpdateNotifChannelId)
+                : new Notification.Builder(_context);
+
+            bool ongoing = state is "downloading" or "installing";
+            string title = state switch
+            {
+                "downloading" => $"Updating OpenMix ({progress}%)",
+                "installing" => "Preparing OpenMix update…",
+                "prompt_open" => "OpenMix update ready to install",
+                "error" => "OpenMix update failed",
+                "need_permission" => "Install permission needed",
+                _ => "OpenMix update",
+            };
+            string body = !string.IsNullOrWhiteSpace(error) ? error : message;
+            nb.SetSmallIcon(Resource.Mipmap.openmix_icon)
+              .SetContentTitle(title)
+              .SetContentText(body)
+              .SetOnlyAlertOnce(true)
+              .SetOngoing(ongoing)
+              .SetAutoCancel(!ongoing)
+              .SetContentIntent(pi);
+            if (ongoing) nb.SetProgress(100, Math.Clamp(progress, 0, 100), state == "installing");
+            else nb.SetProgress(0, 0, false);
+
+            nm.Notify(UpdateProgressNotifId, nb.Build());
+        }
+        catch { }
+    }
+
     private void SetUpdateState(string state, int progress, string message, string error = "")
     {
         lock (_updLock)
@@ -4879,6 +4936,8 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
             if (state is "idle" or "error" or "need_permission" or "prompt_open")
                 _updRunning = false;
         }
+        _lastNotifPct = state == "downloading" ? Math.Clamp(progress, 0, 100) : -1;
+        PostUpdateProgressNotification(state, progress, message, error);
     }
 
     private bool CanInstallPackages()
@@ -5294,7 +5353,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
 
         string buildId = req?.BuildId?.Trim() ?? "";
-        _ = Task.Run(() => DownloadAndInstallApkAsync(url, buildId, _cts?.Token ?? CancellationToken.None));
+        _ = Task.Run(() => DownloadAndInstallApkAsync(url, buildId, CancellationToken.None));
         await WriteJsonAsync(ctx, new { ok = true, started = true });
     }
 
@@ -5361,6 +5420,8 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                         {
                             await dst.WriteAsync(buf, 0, n, ct);
                             got += n;
+                            int notifPct;
+                            string notifMsg;
                             lock (_updLock)
                             {
                                 _updDownloadedMb = got / (1024.0 * 1024.0);
@@ -5368,6 +5429,13 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
                                 _updMessage = total > 0
                                     ? $"Downloading… {_updDownloadedMb:F0} / {_updTotalMb:F0} MB"
                                     : $"Downloading… {_updDownloadedMb:F0} MB";
+                                notifPct = _updProgress;
+                                notifMsg = _updMessage;
+                            }
+                            if (Math.Abs(notifPct - _lastNotifPct) >= 2)
+                            {
+                                _lastNotifPct = notifPct;
+                                PostUpdateProgressNotification("downloading", notifPct, notifMsg);
                             }
                         }
                     }

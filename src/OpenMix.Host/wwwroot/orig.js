@@ -2827,6 +2827,71 @@
     };
     renderUs();
   }
+  const UPDATE_BG = { timer: null, state: 'idle', progress: 0, message: '', error: '' };
+  function ensureBgUpdatePill() {
+    let pill = document.getElementById('om-upd-pill');
+    if (pill) return pill;
+    pill = document.createElement('button');
+    pill.id = 'om-upd-pill';
+    pill.type = 'button';
+    pill.style.display = 'none';
+    pill.innerHTML = `<span class="up-tx">UPDATING…</span><span class="up-pct">0%</span><i class="up-bar"></i>`;
+    pill.onclick = () => { haptic('tap'); openUpdatesModal(); };
+    document.body.appendChild(pill);
+    return pill;
+  }
+  function updateBgPillUi(s) {
+    const pill = ensureBgUpdatePill();
+    const active = s && (s.state === 'downloading' || s.state === 'installing');
+    const modalOpen = !!document.getElementById('upd-layer');
+    if (active && !modalOpen) {
+      const pct = Math.max(0, Math.min(100, s.progress || 0));
+      pill.style.display = 'inline-flex';
+      pill.querySelector('.up-tx').textContent = s.state === 'installing' ? 'INSTALLING UPDATE' : (s.downloadedMb && s.totalMb ? `UPDATING ${Math.round(s.downloadedMb)}/${Math.round(s.totalMb)} MB` : 'UPDATING');
+      pill.querySelector('.up-pct').textContent = pct + '%';
+      pill.querySelector('.up-bar').style.width = pct + '%';
+    } else {
+      pill.style.display = 'none';
+    }
+  }
+  function startBgUpdatePoll() {
+    if (UPDATE_BG.timer) return;
+    UPDATE_BG.timer = setInterval(async () => {
+      try {
+        const s = await fetch('/api/update/status').then(r => r.json());
+        UPDATE_BG.state = s.state || 'idle';
+        UPDATE_BG.progress = s.progress || 0;
+        UPDATE_BG.message = s.message || '';
+        UPDATE_BG.error = s.error || '';
+        updateBgPillUi(s);
+        const modal = document.getElementById('upd-layer');
+        if (modal) {
+          const progWrap = modal.querySelector('#upd-prog-wrap');
+          const progMsg = modal.querySelector('#upd-prog-msg');
+          const progPct = modal.querySelector('#upd-prog-pct');
+          const progBar = modal.querySelector('#upd-prog-bar');
+          const bgBtn = modal.querySelector('#upd-bg');
+          if (progWrap && s.state !== 'idle') progWrap.style.display = 'flex';
+          if (progMsg) {
+            progMsg.textContent = s.error || s.message || 'Updating…';
+            progMsg.style.color = s.state === 'error' ? '#ff7b89' : (s.state === 'need_permission' ? '#FFF100' : '#fff');
+          }
+          if (progPct) progPct.textContent = s.state === 'need_permission' ? 'PERM' : ((s.progress || 0) + '%');
+          if (progBar) progBar.style.width = (s.state === 'need_permission' ? 100 : (s.progress || 0)) + '%';
+          if (bgBtn) bgBtn.style.display = (s.state === 'downloading' || s.state === 'installing') ? '' : 'none';
+        }
+        if (s.state !== 'downloading' && s.state !== 'installing') {
+          clearInterval(UPDATE_BG.timer);
+          UPDATE_BG.timer = null;
+          updateBgPillUi(s);
+          if (!modal) {
+            if (s.state === 'prompt_open') showToast('UPDATE READY — OPENING INSTALLER');
+            else if (s.state === 'error') showToast(s.error || 'UPDATE FAILED');
+          }
+        }
+      } catch { }
+    }, 500);
+  }
   function openUpdatesModal() {
     document.getElementById('upd-layer')?.remove();
     const el = document.createElement('div');
@@ -2836,6 +2901,7 @@
       <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
         <b style="font-size:17px;letter-spacing:.16em;color:#fff">OPENMIX UPDATES</b>
         <div style="display:flex;gap:8px">
+          <button id="upd-bg" style="display:none;padding:8px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.32);background:#17171e;color:#fff;font:800 11px/1 inherit;letter-spacing:.08em;cursor:pointer">HIDE TO BG</button>
           <button id="upd-recheck" style="padding:8px 14px;border-radius:999px;border:1.5px solid rgba(255,255,255,.28);background:#17171e;color:#fff;font:800 11px/1 inherit;letter-spacing:.1em;cursor:pointer">RECHECK</button>
           <button id="upd-x" style="padding:8px 16px;border-radius:999px;border:0;background:#fff;color:#08080c;font:900 11px/1 inherit;letter-spacing:.1em;cursor:pointer">CLOSE</button>
         </div>
@@ -2844,14 +2910,22 @@
       <div id="upd-prog-wrap" style="display:none;flex-direction:column;gap:8px;padding:12px 14px;border-radius:12px;background:#121218;border:1px solid rgba(255,255,255,.22)">
         <div style="display:flex;justify-content:space-between;font:800 12px/1 inherit;letter-spacing:.08em;color:#fff"><span id="upd-prog-msg">Downloading…</span><span id="upd-prog-pct">0%</span></div>
         <div style="height:8px;border-radius:99px;background:#22222c;overflow:hidden"><div id="upd-prog-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#EB0C6D,#FFF100,#50B048,#00BFF3);transition:width .25s"></div></div>
+        <div style="font:600 11px/1.3 inherit;color:#9a9aa8">You can close this window — the update keeps downloading in the background.</div>
       </div>
       <div id="upd-actions" style="display:flex;flex-wrap:wrap;gap:10px"></div>
     </div>`;
     document.body.appendChild(el);
-    let pollTimer = null;
-    const close = () => { if (pollTimer) clearInterval(pollTimer); el.remove(); };
-    el.querySelector('#upd-x').onclick = close;
-    el.onclick = e => { if (e.target === el) close(); };
+    updateBgPillUi(UPDATE_BG);
+    const closeToBg = () => {
+      el.remove();
+      if (UPDATE_BG.state === 'downloading' || UPDATE_BG.state === 'installing') {
+        updateBgPillUi(UPDATE_BG);
+        showToast('UPDATE CONTINUES IN BACKGROUND');
+      }
+    };
+    el.querySelector('#upd-x').onclick = closeToBg;
+    el.querySelector('#upd-bg').onclick = closeToBg;
+    el.onclick = e => { if (e.target === el) closeToBg(); };
 
     const bodyEl = el.querySelector('#upd-body');
     const progWrap = el.querySelector('#upd-prog-wrap');
@@ -2859,26 +2933,24 @@
     const progPct = el.querySelector('#upd-prog-pct');
     const progBar = el.querySelector('#upd-prog-bar');
     const actsEl = el.querySelector('#upd-actions');
+    const bgBtn = el.querySelector('#upd-bg');
 
     const startPolling = () => {
-      if (pollTimer) clearInterval(pollTimer);
       progWrap.style.display = 'flex';
-      pollTimer = setInterval(async () => {
-        try {
-          const s = await fetch('/api/update/status').then(r => r.json());
-          progMsg.textContent = s.error || s.message || 'Updating…';
-          progPct.textContent = (s.progress || 0) + '%';
-          progBar.style.width = (s.progress || 0) + '%';
-          if (s.state === 'error') {
-            progMsg.style.color = '#ff7b89';
-            clearInterval(pollTimer); pollTimer = null;
-          } else if (s.state === 'prompt_open' || s.state === 'need_permission' || s.state === 'idle') {
-            progMsg.style.color = '#39FF9E';
-            if (s.state !== 'downloading' && s.state !== 'installing') { clearInterval(pollTimer); pollTimer = null; }
-          }
-        } catch { }
-      }, 450);
+      if (bgBtn) bgBtn.style.display = '';
+      startBgUpdatePoll();
     };
+    // Re-attach cleanly if an update is already downloading in the background!
+    fetch('/api/update/status').then(r => r.json()).then(s => {
+      UPDATE_BG.state = s.state || 'idle';
+      UPDATE_BG.progress = s.progress || 0;
+      if (s.state === 'downloading' || s.state === 'installing') {
+        progMsg.textContent = s.message || 'Downloading…';
+        progPct.textContent = (s.progress || 0) + '%';
+        progBar.style.width = (s.progress || 0) + '%';
+        startPolling();
+      }
+    }).catch(() => { });
 
     const runCheck = async () => {
       bodyEl.innerHTML = 'Checking for updates…';
@@ -2956,6 +3028,10 @@
     el.querySelector('#upd-recheck').onclick = runCheck;
     runCheck();
   }
+  // Check if a background update download is already in progress on boot
+  fetch('/api/update/status').then(r => r.json()).then(s => {
+    if (s && (s.state === 'downloading' || s.state === 'installing')) startBgUpdatePoll();
+  }).catch(() => {});
   window.OMOpenUpdates = openUpdatesModal;
   function openDiscordRpcModal() {
     document.getElementById('drpc-layer')?.remove();
@@ -3659,7 +3735,7 @@
         }).catch(() => {});
       }
       const d = decksCache;
-      html += topbar('COLLECTION', backBtn('cards'), `<span class="bd-pill${decksSyncing ? ' busy' : ''}" data-a="col-syncpacks" style="margin-right:8px">${decksSyncing ? '⏳ SYNCING…' : '🔄 SYNC PACKS'}</span><span class="bd-pill" data-a="col-newpack" style="margin-right:8px;border-color:#00E5FF88;color:#8CF4FF">+ NEW PACK</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
+      html += topbar('COLLECTION', `${backBtn('cards')}<span class="bd-pill${decksSyncing ? ' busy' : ''}" data-a="col-syncpacks" style="margin-left:18px">${decksSyncing ? 'SYNCING…' : 'SYNC PACKS'}</span>`, `<span class="bd-pill" data-a="col-newpack" style="margin-right:8px">+ NEW PACK</span><img data-a="mn-go" data-to="guide" src="/ui/sys_text_guide" class="mn-top-ic" alt="guide">`);
       if (d) {
         const total = d.decks.reduce((a, x) => a + x.count, 0);
         const s1 = LT('Season_1', 'Season 1').toUpperCase(), s2 = LT('Season_2', 'Season 2').toUpperCase();
