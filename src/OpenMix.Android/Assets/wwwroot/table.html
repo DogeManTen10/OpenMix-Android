@@ -96,16 +96,16 @@
 <footer><span class="lbl">Players</span><span id="players"></span><span id="tempo"></span></footer>
 
 <script src="/vendor/qrcode.js"></script>
-<script src="/board.js"></script>
+<script src="/board.js?v=2"></script>
 <script src="/ai-upscale.js?v=4"></script>
-<script src="/orig.js?v=76"></script>
+<script src="/orig.js?v=77"></script>
 <script src="/neo-fx.js?v=13"></script>
 <script src="/screensaver.js?v=10"></script>
 <script src="/dropbeat.js?v=2"></script>
 <script src="/drophero.js?v=3"></script>
 <script src="/artgen-extra.js?v=1"></script>
 <script src="/artstylizer.js?v=8"></script>
-<script src="/cardprinter.js?v=11"></script>
+<script src="/cardprinter.js?v=12"></script>
 <script src="/lyrics.js?v=9"></script>
 <script src="/videorec.js?v=2"></script>
 <script src="/cardstudio.js?v=5"></script>
@@ -143,7 +143,7 @@ function render() {
     return `<div class="col${c ? '' : ' empty'}">
       <div class="slot s${p.pad}${c ? ' filled' : ''}">
         <span class="badge-n">${p.pad + 1}</span>
-        <img class="frame" src="/ui/shell_slot_0${p.pad}" alt="">
+        <img class="frame" src="/ui/shell_slot_0${p.pad % 5}" alt="">
         ${c ? `<div class="art"><img src="/art/${encodeURIComponent(c.image)}" alt=""></div>` : ''}
       </div>
       <div class="info">

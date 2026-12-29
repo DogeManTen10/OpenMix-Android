@@ -444,7 +444,7 @@
     setHtml(layer('f-info'), fi ? `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div><div class="f-info" data-a="f-info-x">
         <img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""><div class="tx"><b>${esc(fi.name).toUpperCase()}</b><span>${esc(fi.artist).toUpperCase()}</span>
         <div class="row"><img src="/ui/${CARD_SPR[fi.type] || 'sys_wild_card'}" alt=""> ${esc(fi.type === 'Fx' ? 'FX' : fi.type).toUpperCase()} · LEVEL ${fi.power || '—'}</div>
-        ${fi.icon ? `<div class="row"><i style="-webkit-mask-image:url('/ui/${esc(fi.icon)}');mask-image:url('/ui/${esc(fi.icon)}')"></i> ${esc(DECK_NAME[fi.icon] || fi.icon).toUpperCase()}</div>` : ''}
+        ${fi.icon ? `<div class="row"><i style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i> ${esc(DECK_NAME[fi.icon] || ((OM_CUSTOM_PACK_ICONS.find(x => x.id === fi.icon) || {}).name) || fi.icon).toUpperCase()}</div>` : ''}
         ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
         <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
         ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
@@ -4985,7 +4985,63 @@
   const DK_KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
   const DK_WILD_GRAD = 'linear-gradient(135deg, #EB0C6D 0%, #FFF100 34%, #50B048 67%, #00BFF3 100%)';
   const OM_FALLBACK_ART = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23EB0C6D'/%3E%3Cstop offset='34%25' stop-color='%23FFF100'/%3E%3Cstop offset='67%25' stop-color='%2350B048'/%3E%3Cstop offset='100%25' stop-color='%2300BFF3'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='256' height='256' fill='%230d0d14'/%3E%3Cpath fill='url(%23g)' fill-rule='evenodd' d='M57 66C85 66 106 91 106 128 106 165 85 190 57 190 29 190 8 165 8 128 8 91 29 66 57 66ZM57 94C43 94 36 107 36 128 36 149 43 162 57 162 71 162 78 149 78 128 78 107 71 94 57 94Z'/%3E%3Cpath fill='url(%23g)' d='M94 190L154 66H182V126L218 66H248V190H218V124L180 190H154V126L122 190Z'/%3E%3C/svg%3E`;
-  const packMaskCss = icon => `url('/ui/${esc(icon)}?v=2k2')`;
+  // ---- Shared 40 Custom Pack Logos (16 DropMix-inspired pack silhouettes + 24 original custom logos) ----
+  const OM_CUSTOM_PACK_ICONS = [
+    // 16 Classic / Season-2 Pack Silhouettes
+    { id: 'custom:slumber', name: 'SLUMBER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M8 22c7 14 41 14 48 0" stroke-width="6"/><path d="M13 30l-5 8M21 35l-3 9M29 37l-1 10M35 37l1 10M43 35l3 9M51 30l5 8" stroke-width="4.6"/></svg>' },
+    { id: 'custom:sasso', name: 'SASSO', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M39 7c4.5 0 7.5 3.6 6.8 8.2-.4 2.4-1.8 4.4-2.5 5.8 3.2 2.2 6.8 6.8 9.2 10.6 1.5 2.4.5 5.4-2 5.9-2.2.4-4.2-1.2-6-3.4l-2.8-3.5-1.7 7.6 5.4 13.8 2.8 1.5c1.5.8 1.3 3.5-.6 3.5h-9.2c-1.8 0-2.6-1.2-3.2-3l-3.4-10.2-5.8 6.8-3.8 5.2c-1.3 1.7-3.8 1.6-5.2.3l-4.2-4c-1.2-1.2-1.1-3.2.2-4.2l7-5.6 4.8-8.8-2.6-6.2-5.2 4.8c-2 1.8-5.1.8-5.4-1.8-.3-2.4 1.3-4.6 3.5-6.6l7.5-6.8c2.2-2 5.4-3 8.2-3.6 1-3.6 3.8-6.2 8.4-6.2z"/></svg>' },
+    { id: 'custom:swelter', name: 'SWELTER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M29 14C19 15 9 19 9 29c0 6.5 5 10.5 10.5 10.5 5.8 0 10-4.2 10-10 0-4.2-1.5-8.5-.5-15.5zm-11 20.5a5 5 0 0 1-5-5c0-1.2.4-2.3 1-3.2.1 3.2 2.2 5.8 5.4 6.6-.4 1-.9 1.6-1.4 1.6zM48 7c3.6 6 9.5 11.5 9.5 17.8 0 5.4-4.2 9.4-9.5 9.4s-9.5-4-9.5-9.4C38.5 18.5 44.4 13 48 7zm-2 22.8c-2.6-.7-4.2-2.8-4.2-5.4 0-.8.2-1.6.5-2.3.5 2.8 2.2 4.8 4.8 5.7-.3.8-.7 1.5-1.1 2zM35 28c6.2 8.4 13.5 14 13.5 21.8 0 7.6-6 12.2-13.5 12.2s-13.5-4.6-13.5-12.2C21.5 42 28.8 36.4 35 28zm-2.5 28.5c-4.4-.6-7.2-3.8-7.2-7.8 0-1.4.4-2.7 1.1-3.8.6 4.4 3.4 7.6 7.8 8.8-.5 1.2-1.1 2.2-1.7 2.8z"/></svg>' },
+    { id: 'custom:shifter', name: 'SHIFTER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" d="M22 25L32 7l11 22"/><path fill-rule="evenodd" d="M7 27l19-8a3 3 0 0 1 3.9 1.6l8 19a3 3 0 0 1-1.6 3.9l-19 8a3 3 0 0 1-3.9-1.6l-8-19A3 3 0 0 1 7 27zm8.5 2a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm10-4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm-5.5 14a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm10-4a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z"/><path fill-rule="evenodd" d="M42.5 26.5l14.5 13a3 3 0 0 1 .2 4.2l-13 14.5a3 3 0 0 1-4.2.2l-14.5-13a3 3 0 0 1-.2-4.2l13-14.5a3 3 0 0 1 4.2-.2zm-1.5 7.5a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm1.5 6.5a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2zm1.5 6.5a2.6 2.6 0 1 0 0 5.2 2.6 2.6 0 0 0 0-5.2z"/></svg>' },
+    { id: 'custom:verdant', name: 'VERDANT', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><g transform="translate(32,32)"><path d="M0-5c-3-6-9-11-9-17 0-5 4-8 7.5-7L0-26l1.5-3c3.5-1 7.5 2 7.5 7 0 6-6 11-9 17z"/><path d="M0-5c-3-6-9-11-9-17 0-5 4-8 7.5-7L0-26l1.5-3c3.5-1 7.5 2 7.5 7 0 6-6 11-9 17z" transform="rotate(72)"/><path d="M0-5c-3-6-9-11-9-17 0-5 4-8 7.5-7L0-26l1.5-3c3.5-1 7.5 2 7.5 7 0 6-6 11-9 17z" transform="rotate(144)"/><path d="M0-5c-3-6-9-11-9-17 0-5 4-8 7.5-7L0-26l1.5-3c3.5-1 7.5 2 7.5 7 0 6-6 11-9 17z" transform="rotate(216)"/><path d="M0-5c-3-6-9-11-9-17 0-5 4-8 7.5-7L0-26l1.5-3c3.5-1 7.5 2 7.5 7 0 6-6 11-9 17z" transform="rotate(288)"/><circle r="4.5" fill="#fff"/></g></svg>' },
+    { id: 'custom:instinct', name: 'INSTINCT', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><g transform="translate(20,22) rotate(-18)"><ellipse cx="0" cy="4" rx="8.5" ry="7"/><ellipse cx="-9.5" cy="-5.5" rx="3" ry="4.4" transform="rotate(-24 -9.5 -5.5)"/><ellipse cx="-3.3" cy="-9.5" rx="3" ry="4.6" transform="rotate(-8 -3.3 -9.5)"/><ellipse cx="3.3" cy="-9.5" rx="3" ry="4.6" transform="rotate(8 3.3 -9.5)"/><ellipse cx="9.5" cy="-5.5" rx="3" ry="4.4" transform="rotate(24 9.5 -5.5)"/></g><g transform="translate(44,44) rotate(-18)"><ellipse cx="0" cy="4" rx="8.5" ry="7"/><ellipse cx="-9.5" cy="-5.5" rx="3" ry="4.4" transform="rotate(-24 -9.5 -5.5)"/><ellipse cx="-3.3" cy="-9.5" rx="3" ry="4.6" transform="rotate(-8 -3.3 -9.5)"/><ellipse cx="3.3" cy="-9.5" rx="3" ry="4.6" transform="rotate(8 3.3 -9.5)"/><ellipse cx="9.5" cy="-5.5" rx="3" ry="4.4" transform="rotate(24 9.5 -5.5)"/></g></svg>' },
+    { id: 'custom:rhymer', name: 'RHYMER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M16 10c-5 0-8 4-7 9 .8 3.5 3.8 5.2 6.8 5.2-5 6.5-7.8 14.2-6.8 21.8 1.2 8.8 9.2 14 23 14s21.8-5.2 23-14c1-7.6-1.8-15.3-6.8-21.8 3 0 6-1.7 6.8-5.2 1-5-2-9-7-9-4.5 0-7.5 3.5-7.5 7.5 0 2.5 1.2 4.5 3.2 5.5 4.8 4.8 6.5 12 4.5 18.8-1.6 5.2-6.2 7.8-16.2 7.8s-14.6-2.6-16.2-7.8c-2-6.8-.3-14 4.5-18.8 2-1 3.2-3 3.2-5.5 0-4-3-7.5-7.5-7.5z"/><rect x="17" y="19" width="30" height="4.5" rx="2"/><rect x="24" y="23" width="2.8" height="25"/><rect x="29" y="23" width="2.8" height="25"/><rect x="34" y="23" width="2.8" height="25"/><rect x="39" y="23" width="2.8" height="25"/></svg>' },
+    { id: 'custom:phase', name: 'PHASE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><circle cx="13" cy="17" r="5"/><circle cx="18" cy="46" r="8"/><circle cx="52" cy="49" r="3.8"/><path d="M35 12c-10.2 0-18.6 7.4-20.3 17.2 4.4-1.8 9.6-1.2 14.5 1.2 5.2 2.4 10.2 2.6 15.2.2 3.4-1.6 6.8-2.4 10.8-2.1C53.2 19 45 12 35 12zm20.5 22.8c-3.8-.5-7.4.6-11.2 2.3-5.8 2.6-11.6 2.3-17.2-.3-4.2-2-8.4-2.4-12.4-.9.4 2.5 1.2 4.9 2.4 7 4.2-1.2 9-.7 13.6 1.5 5 2.4 10.4 2.5 16.4.4 2.2-.8 4.4-1.2 6.8-1.2 1.2-2.7 1.8-5.7 1.6-8.8zm-4.8 13.6c-4.2 1.2-8.4 1.6-12.4.7-3.4-.8-6.4-2-9.6-2.4 1.4 3.6 4.8 6.3 9.3 6.3 5.2 0 9.8-1.8 12.7-4.6z"/></svg>' },
+    { id: 'custom:escape', name: 'ESCAPE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 7C17 7 7 18.2 7 33v13c0 5.5 3.6 10 8.5 10.8l4.5.7V34.5l-4.2-.7c-1.8-.3-3.1.2-4.2 1.2v-2C11.6 21 19.6 12 32 12s20.4 9 20.4 21v2c-1.1-1-2.4-1.5-4.2-1.2l-4.2.7v23l4.5-.7C53.4 56 57 51.5 57 46V33C57 18.2 47 7 32 7z"/><rect x="22" y="36" width="3.5" height="20" rx="1.7"/><rect x="38.5" y="36" width="3.5" height="20" rx="1.7"/></svg>' },
+    { id: 'custom:fierce', name: 'FIERCE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M18 10c10 7 20 17 31 30-14-7-25-17-34-27 1-1.2 2-2.2 3-3zm-9 8c14 10 28 24 44 41-19-11-34-24-47-37 1-1.5 2-2.8 3-4zm-3 15c10 7 19 15 29 26-12-6-22-14-31-23 .6-1.1 1.2-2.1 2-3z"/></svg>' },
+    { id: 'custom:hedron', name: 'HEDRON', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 7a11.5 11.5 0 1 1-9.9 17.3L32 18.5l9.9 5.8A11.5 11.5 0 0 1 32 7z" transform="rotate(180 32 18.5)"/><path d="M32 7a11.5 11.5 0 1 1-9.9 17.3L32 18.5l9.9 5.8A11.5 11.5 0 0 1 32 7z" transform="translate(-16 26) rotate(60 32 18.5)"/><path d="M32 7a11.5 11.5 0 1 1-9.9 17.3L32 18.5l9.9 5.8A11.5 11.5 0 0 1 32 7z" transform="translate(16 26) rotate(-60 32 18.5)"/></svg>' },
+    { id: 'custom:fantastic', name: 'FANTASTIC', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M31 6c-11.5.5-20 9.4-20 20.5 0 10.6 7.4 18.8 14.2 25.5h3.2C22 44 19 35.5 19 26.5 19 16.4 24.4 9 31 6zm2 0c6.6 3 12 10.4 12 20.5 0 9-3 17.5-9.4 25.5h3.2C45.6 45.3 53 37.1 53 26.5 53 15.4 44.5 6.5 33 6zm-1 1.6c-5.4 3.4-9.5 10.4-9.5 18.9 0 8.5 3 16.5 8 25.5h3c5-9 8-17 8-25.5 0-8.5-4.1-15.5-9.5-18.9zM26 54h12l-1.5 6h-9L26 54z"/></svg>' },
+    { id: 'custom:xray', name: 'X-RAY', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm-4 6.5l2 5.2-6 4.2-4.2-8.2A22 22 0 0 1 28 10.5zm12.8 1.2L36 20l11 4.2a22 22 0 0 0-6.2-12.5zM10.5 30a22 22 0 0 1 6.2-13.5l7.8 9.2A8 8 0 0 0 24 32l-13.5-2zm43 0L40 32a8 8 0 0 0-.5-6.3l7.8-9.2A22 22 0 0 1 53.5 30zM23 49.5A22 22 0 0 0 41 49.5l-5.2-11a8 8 0 0 1-7.6 0l-5.2 11zM32 27a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/></svg>' },
+    { id: 'custom:trails', name: 'TRAILS', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M44 8a7 7 0 0 0-5.4 11.4L10 48l5.5 5.5 4.2-4.2 3.8 3.8 3.5-3.5-3.8-3.8 2.6-2.6 3.5 3.5 3.2-3.2-3.5-3.5 14.8-14.8A7 7 0 1 0 55 15a7 7 0 0 0-11-7z"/></svg>' },
+    { id: 'custom:creature', name: 'THE CREATURE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" d="M26 22C24 14 21 9 17 6M38 22C40 14 43 9 47 6"/><path fill-rule="evenodd" d="M32 19c-5.5 0-9.8 2.2-12.5 5.2-5.4-1.6-11.2.8-13 6-2 5.8 1.5 12.2 7.8 14.2 3.2 1 6.4.6 9-.8L26 52l-3 6c3.2.5 6-.8 7.5-3.8h3c1.5 3 4.3 4.3 7.5 3.8l-3-6 2.7-8.4c2.6 1.4 5.8 1.8 9 .8 6.3-2 9.8-8.4 7.8-14.2-1.8-5.2-7.6-7.6-13-6C41.8 21.2 37.5 19 32 19zm-18 8c3.6-1 7.6 1.8 8.8 6 1.2 4.2-.8 8.4-4.4 9.4-3.6 1-7.6-1.8-8.8-6-1.2-4.2.8-8.4 4.4-9.4zm36 0c3.6 1 5.6 5.2 4.4 9.4-1.2 4.2-5.2 7-8.8 6-3.6-1-5.6-5.2-4.4-9.4 1.2-4.2 5.2-7 8.8-6z"/></svg>' },
+    { id: 'custom:jaunt', name: 'JAUNT', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M38 8L12 43h19L38 8zm3 3l-5 32h19c-4-11-8-22-14-32zM8 46l5 8c6-1.8 12-2.2 18-1.5 7 .8 14 .2 22-3.5l5-3H8zm6 11c5-1.4 11-1.4 16-.5 6 1 13 .4 21-2.5l-2 4c-7 2-14 2.4-20 1.4-5-.8-10-.8-15 .6v-3z"/></svg>' },
+    // 24 Bold Original Custom Logos
+    { id: 'custom:om', name: 'OPENMIX', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M16 14c-8.8 0-14 7.5-14 18s5.2 18 14 18 14-7.5 14-18-5.2-18-14-18zm0 28c-4.2 0-6.5-4.1-6.5-10S11.8 22 16 22s6.5 4.1 6.5 10-2.3 10-6.5 10zM33 49V15h8.2l6.8 17.5L54.8 15H62v34h-7.2V28.5L48 45h-4.8l-6.8-16.5V49H33z"/></svg>' },
+    { id: 'custom:vinyl', name: 'VINYL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 19a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm-18 4a18 18 0 0 1 9.5-15.9l2 3.5A14 14 0 0 0 18 32h-4zm32 0a14 14 0 0 1-7.5 12.4l2 3.5A18 18 0 0 0 50 32h-4z"/></svg>' },
+    { id: 'custom:eq', name: 'EQ BARS', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><rect x="6" y="30" width="10" height="26" rx="3"/><rect x="20" y="10" width="10" height="46" rx="3"/><rect x="34" y="20" width="10" height="36" rx="3"/><rect x="48" y="6" width="10" height="50" rx="3"/></svg>' },
+    { id: 'custom:bolt', name: 'BOLT', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="36,4 11,36 29,36 24,60 53,27 35,27"/></svg>' },
+    { id: 'custom:crown', name: 'CROWN', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M6 48L10 18l13 13 9-17 9 17 13-13 4 30H6zm2 5h48v5H8v-5z"/></svg>' },
+    { id: 'custom:skull', name: 'SKULL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 6C17 6 8 16 8 29c0 8 4 14 10 17v8c0 2.2 1.8 4 4 4h20c2.2 0 4-1.8 4-4v-8c6-3 10-9 10-17C56 16 47 6 32 6zM22 33a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zm20 0a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zm-10 2l4 7h-8l4-7zm-6 13h3v6h-3v-6zm6 0h3v6h-3v-6zm6 0h3v6h-3v-6z"/></svg>' },
+    { id: 'custom:flame', name: 'FLAME', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M35 4c3 11-4 17-4 24 4-3 7-8 7-13 8 7 14 16 14 26 0 11-9 19-20 19S12 52 12 41c0-13 10-24 23-37zm-3 48c5 0 9-4 9-9 0-4-2-8-6-11 0 4-2 7-5 9-3-3-3-7-2-10-4 3-6 8-6 12 0 5 4 9 10 9z"/></svg>' },
+    { id: 'custom:star', name: 'STAR', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="32,4 40.5,22 60,24.5 45.5,38 49.5,58 32,48 14.5,58 18.5,38 4,24.5 23.5,22"/></svg>' },
+    { id: 'custom:diamond', name: 'DIAMOND', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><polygon points="16,10 48,10 60,26 32,58 4,26"/></svg>' },
+    { id: 'custom:phones', name: 'PHONES', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 8C17.6 8 6 19.6 6 34v14a8 8 0 0 0 8 8h6V36h-7v-2c0-10.5 8.5-19 19-19s19 8.5 19 19v2h-7v20h6a8 8 0 0 0 8-8V34C58 19.6 46.4 8 32 8z"/></svg>' },
+    { id: 'custom:tape', name: 'TAPE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M6 14h52a4 4 0 0 1 4 4v28a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V18a4 4 0 0 1 4-4zm14 10a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm24 0a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm-17 4h10v6H27v-6zm-9 18l3-5h22l3 5H18z"/></svg>' },
+    { id: 'custom:gamepad', name: 'ARCADE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M18 18h28c8.8 0 15 6.8 15 15.5 0 7.2-4.8 12.5-10.8 12.5-4.3 0-7.4-2.5-9.8-5.5H23.6c-2.4 3-5.5 5.5-9.8 5.5C7.8 46 3 40.7 3 33.5 3 24.8 9.2 18 18 18zm1 7v5h-5v5h5v5h5v-5h5v-5h-5v-5h-5zm23 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm6 6a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>' },
+    { id: 'custom:rocket', name: 'ROCKET', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4c10 7 15 18 15 31l7 8-12 2-3 7H25l-3-7-12-2 7-8C17 22 22 11 32 4zm0 15a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zm-5 35h10l-5 8-5-8z"/></svg>' },
+    { id: 'custom:ufo', name: 'UFO', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 10c9 0 15 6 16 14 7 2 12 6 12 10 0 6-12.5 11-28 11S4 40 4 34c0-4 5-8 12-10 1-8 7-14 16-14zm0 5c-5 0-9 3.5-10 8h20c-1-4.5-5-8-10-8zm-15 17a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm15 2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zm15-2a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM20 48l-4 10h32l-4-10H20z"/></svg>' },
+    { id: 'custom:alien', name: 'ALIEN', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 5C16 5 8 17 8 31c0 14 12 28 24 28s24-14 24-28C56 17 48 5 32 5zM15 29c2-4 8-4 13 1 3 3 3 8 0 10-5 2-12-2-13-11zm34 0c-1 9-8 13-13 11-3-2-3-7 0-10 5-5 11-5 13-1z"/></svg>' },
+    { id: 'custom:moon', name: 'MOON', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M38 6C22.5 6 10 18.5 10 34s12.5 28 28 28c7.4 0 14.1-2.8 19.1-7.5A22 22 0 0 1 36 14.2c0-2.9.6-5.7 2-8.2z"/><polygon points="48,10 50,15 55,16 51,19 52,24 48,21 44,24 45,19 41,16 46,15"/></svg>' },
+    { id: 'custom:sun', name: 'SUNBURST', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><circle cx="32" cy="32" r="14"/><path d="M29 4h6v10h-6zM29 50h6v10h-6zM4 29h10v6H4zM50 29h10v6H50zM10.8 15l4.2-4.2 7.1 7.1-4.2 4.2zM41.9 46.1l4.2-4.2 7.1 7.1-4.2 4.2zM46.1 10.8l4.2 4.2-7.1 7.1-4.2-4.2zM15 41.9l4.2 4.2-7.1 7.1-4.2-4.2z"/></svg>' },
+    { id: 'custom:heart', name: 'HEART', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M32 57C29 54 6 39 6 22c0-9 7-15 15-15 5.4 0 9.4 2.8 11 6.5C33.6 9.8 37.6 7 43 7c8 0 15 6 15 15 0 17-23 32-26 35z"/></svg>' },
+    { id: 'custom:note', name: 'NOTES', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path d="M22 12v30.5a9.5 9.5 0 1 0 6 8.8V24l24-5v19.5a9.5 9.5 0 1 0 6 8.8V6L22 12z"/></svg>' },
+    { id: 'custom:wave', name: 'WAVE', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" stroke="#fff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 32h7l5-14 7 28 8-34 8 36 7-26 5 10h7"/></svg>' },
+    { id: 'custom:8ball', name: '8-BALL', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 11a14 14 0 1 1 0 28 14 14 0 0 1 0-28z"/><text x="32" y="36" text-anchor="middle" font-family="Arial Black,sans-serif" font-weight="900" font-size="22" fill="#fff">8</text></svg>' },
+    { id: 'custom:sakura', name: 'SAKURA', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><g transform="translate(32,32)"><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(72)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(144)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(216)"/><path d="M0-28c7 0 12 10 9 18L0-4l-9-6c-3-8 2-18 9-18z" transform="rotate(288)"/></g></svg>' },
+    { id: 'custom:ghost', name: 'GHOST', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 6C17.6 6 10 16 10 30v26l8-6 7 6 7-6 7 6 7-6 8 6V30C54 16 46.4 6 32 6zm-9 24a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9zm18 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>' },
+    { id: 'custom:speaker', name: 'SUBWOOFER', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="#fff"><path fill-rule="evenodd" d="M32 4a28 28 0 1 0 0 56 28 28 0 0 0 0-56zm0 9a19 19 0 1 1 0 38 19 19 0 0 1 0-38zm0 9a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"/></svg>' },
+  ];
+  const customPackIconUrl = id => {
+    const hit = OM_CUSTOM_PACK_ICONS.find(x => x.id === id);
+    return hit ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(hit.svg) : '';
+  };
+  window.OMCustomPackIcons = { list: OM_CUSTOM_PACK_ICONS, url: customPackIconUrl };
+  const packMaskCss = icon => {
+    if (String(icon || '').startsWith('custom:')) {
+      const u = customPackIconUrl(icon);
+      if (u) return `url("${u}")`;
+    }
+    return `url('/ui/${esc(icon)}?v=2k2')`;
+  };
   function ensureDeckModalStyle() {
     if (document.getElementById('dk-style')) return;
     const s = document.createElement('style'); s.id = 'dk-style';
@@ -6982,14 +7038,15 @@
 
   // ---- live slot meters + timeline (cached DOM references + skip no-op style writes for 60/120fps snappiness) ----
   function vuLoop() {
-    const S = { beat: -1, bpm: 120, at: 0, lv: [0, 0, 0, 0, 0] }, shown = [0, 0, 0, 0, 0];
-    const jit = Array.from({ length: 5 }, () => [1, 1, 1].map(() => .6 + Math.random() * .4));
+    const MAX_SLOTS = 10;
+    const S = { beat: -1, bpm: 120, at: 0, lv: Array(MAX_SLOTS).fill(0) }, shown = Array(MAX_SLOTS).fill(0);
+    const jit = Array.from({ length: MAX_SLOTS }, () => [1, 1, 1].map(() => .6 + Math.random() * .4));
     let clock = -1, last = performance.now();
     let cDomVer = -1, slotCache = [], clashCache = [], tickCache = [], barProgEl = null;
     let ttEl = null, ttHash = null, ttRing = null, ttBeat = [], ttLed = [], ttSlot = [], ttSpA = [], ttSpB = [];
     let lastEgC = '', lastEgA = '', lastEgOn = false, lastBar = -2, lastBStep = -2;
-    const lastBarF = Array.from({ length: 5 }, () => ['', '', '']);
-    const hopPos = [0, 0, 0, 0, 0], hopVel = [0, 0, 0, 0, 0], lastHopStr = ['', '', '', '', ''];
+    const lastBarF = Array.from({ length: MAX_SLOTS }, () => ['', '', '']);
+    const hopPos = Array(MAX_SLOTS).fill(0), hopVel = Array(MAX_SLOTS).fill(0), lastHopStr = Array(MAX_SLOTS).fill('');
     const connect = () => {
       const es = new EventSource('/api/levels');
       es.onmessage = e => { try { const m = JSON.parse(e.data); Object.assign(S, m); S.at = performance.now(); } catch { } };
@@ -7007,7 +7064,7 @@
       tickCache = [...stage.querySelectorAll('#f-bar .f-time i')];
       barProgEl = document.getElementById('f-bar-prog');
       lastBar = -2;
-      for (let k = 0; k < 5; k++) { lastBarF[k][0] = lastBarF[k][1] = lastBarF[k][2] = ''; lastHopStr[k] = ''; }
+      for (let k = 0; k < MAX_SLOTS; k++) { lastBarF[k][0] = lastBarF[k][1] = lastBarF[k][2] = ''; lastHopStr[k] = ''; }
     }
     function frame(now) {
       const dt = Math.min(.1, (now - last) / 1000); last = now;
@@ -7018,9 +7075,11 @@
         const pred = clock < 0 ? target : clock + dt * S.bpm / 60;
         clock = Math.abs(target - pred) > .5 ? target : pred + (target - pred) * .1;
       }
-      for (let k = 0; k < 5; k++) shown[k] += ((S.lv[k] || 0) - shown[k]) * (1 - Math.exp(-dt / .04));
+      for (let k = 0; k < MAX_SLOTS; k++) shown[k] += (((S.lv && S.lv[k]) || 0) - shown[k]) * (1 - Math.exp(-dt / .04));
       for (let s = 0; s < slotCache.length; s++) {
-        const it = slotCache[s], k = it.k, lv = shown[k], j = jit[k];
+        const it = slotCache[s], k = it.k;
+        if (k < 0 || k >= MAX_SLOTS) continue;
+        const lv = shown[k] || 0, j = jit[k];
         const bars = it.bars;
         for (let i = 0; i < bars.length; i++) {
           let fStr;
@@ -7041,7 +7100,7 @@
           if (lastHopStr[k] !== hStr) { lastHopStr[k] = hStr; it.el.style.setProperty('--hop', hStr); }
         }
         if (it.wild && clock >= 0) {
-          const [g1, g2] = GLOW[k], ph = clock % 2, idx = Math.floor(ph), fr = ph - idx;
+          const [g1, g2] = GLOW[k % 5], ph = clock % 2, idx = Math.floor(ph), fr = ph - idx;
           const t = 1 - (Math.cos(fr * Math.PI) + 1) / 2, a = idx ? g2 : g1, b = idx ? g1 : g2;
           it.el.style.setProperty('--c', mixHex(a, b, t));
         }
@@ -7126,18 +7185,23 @@
   // ---- Custom Pack Creator Modal (Saved Idea) & Board Hardware Diagnostics Modal (#20) ----
   function openCustomPackModal(existing, onSaved) {
     document.getElementById('om-cpack-modal')?.remove();
-    const BUILTIN_ICONS = ['om_custom', 'cp_star', 'cp_bolt', 'cp_crown', 'cp_flame', 'cp_vinyl', 'cp_skull', 'cp_diamond', 'cp_wave'];
-    const officialIcons = ((decksCache && decksCache.decks) || []).filter(d => d.kind !== 'Custom').map(d => d.icon);
-    const allIcons = [...new Set([...BUILTIN_ICONS, ...officialIcons])];
+    const customIcons = OM_CUSTOM_PACK_ICONS.map(x => ({ id: x.id, label: x.name, custom: true }));
+    const officialIcons = ((decksCache && decksCache.decks) || []).filter(d => d.kind !== 'Custom' && d.icon).map(d => ({ id: d.icon, label: d.name || d.icon, custom: false }));
+    const seenIc = new Set();
+    const allIconItems = [...customIcons, { id: 'om_custom', label: 'OM', custom: true }, ...officialIcons].filter(x => {
+      if (!x.id || seenIc.has(x.id)) return false;
+      seenIc.add(x.id);
+      return true;
+    });
     let name = (existing && existing.name) || '';
-    let icon = (existing && existing.icon) || 'cp_star';
+    let icon = (existing && existing.icon) || 'custom:slumber';
 
     const el = document.createElement('div');
     el.id = 'om-cpack-modal';
     el.style.cssText = 'position:fixed;inset:0;z-index:9700;background:rgba(4,5,10,.88);display:flex;align-items:center;justify-content:center;padding:16px;font-family:var(--o-avenir,sans-serif);color:#fff';
     const draw = () => {
       const mk = packMaskCss(icon);
-      el.innerHTML = `<div style="width:min(680px,95vw);max-height:90vh;background:#0e0f18;border:2px solid #00E5FF88;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px;overflow:hidden;box-shadow:0 24px 64px #000">
+      el.innerHTML = `<div style="width:min(740px,95vw);max-height:92vh;background:#0e0f18;border:2px solid #00E5FF88;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;overflow:hidden;box-shadow:0 24px 64px #000">
         <div style="display:flex;align-items:center;justify-content:space-between">
           <b style="font-size:17px;letter-spacing:.14em">${existing ? 'EDIT CUSTOM PACK' : 'CREATE CUSTOM PACK'}</b>
           <button id="cp-x" style="width:36px;height:36px;border-radius:50%;border:0;background:#fff;color:#000;font:900 18px/1 inherit;cursor:pointer">✕</button>
@@ -7152,11 +7216,12 @@
             <div style="font:600 11.5px/1.4 inherit;color:#98a0b8">Assign remapped cards to this pack in <b>Settings → Card Remapper</b>.</div>
           </div>
         </div>
-        <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PICK PACK ICON</label>
-        <div id="cp-icons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;overflow-y:auto;max-height:240px;padding:4px">${allIcons.map(ic => {
-          const imk = packMaskCss(ic);
-          return `<div data-cpic="${esc(ic)}" style="height:56px;border-radius:10px;border:2px solid ${ic === icon ? '#00E5FF' : '#ffffff20'};background:${ic === icon ? 'linear-gradient(135deg,#EB0C6D,#FFF100,#50B048,#00BFF3)' : '#171926'};display:grid;place-items:center;cursor:pointer">
-            <i style="width:36px;height:36px;background:${ic === icon ? '#09090d' : '#fff'};-webkit-mask:${imk} center/contain no-repeat;mask:${imk} center/contain no-repeat"></i></div>`;
+        <label style="font:800 11px/1 inherit;letter-spacing:.12em;color:#9aa4c2">PICK PACK LOGO (${customIcons.length} CUSTOM LOGOS + ${officialIcons.length} PACKS)</label>
+        <div id="cp-icons" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:7px;overflow-y:auto;max-height:250px;padding:4px">${allIconItems.map(item => {
+          const ic = item.id, imk = packMaskCss(ic), sel = ic === icon;
+          return `<div data-cpic="${esc(ic)}" title="${esc(item.label)}" style="padding:6px 4px;border-radius:10px;border:2px solid ${sel ? '#00E5FF' : (item.custom ? 'rgba(0,229,255,.26)' : '#ffffff20')};background:${sel ? 'linear-gradient(135deg,#EB0C6D,#FFF100,#50B048,#00BFF3)' : '#171926'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer">
+            <i style="width:32px;height:32px;background:${sel ? '#09090d' : '#fff'};-webkit-mask:${imk} center/contain no-repeat;mask:${imk} center/contain no-repeat"></i>
+            <span style="font:800 8.5px/1 inherit;color:${sel ? '#09090d' : '#b8c2da'};max-width:56px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase">${esc(item.label)}</span></div>`;
         }).join('')}</div>
         <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:4px">
           ${existing ? `<button id="cp-del" style="margin-right:auto;padding:10px 16px;border-radius:999px;border:1.5px solid #ff4b6b;background:rgba(255,75,107,.15);color:#ff8097;font:800 12px/1 inherit;letter-spacing:.1em;cursor:pointer">DELETE PACK</button>` : ''}

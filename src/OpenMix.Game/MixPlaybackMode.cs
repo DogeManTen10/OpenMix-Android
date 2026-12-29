@@ -57,7 +57,7 @@ public sealed class MixPlaybackMode : GameMode
     {
         id = Id, title = Title, subtitle = Name,
         phase = "play",
-        slots = SlotViews(),
+        slots = SlotViews(IsDoubleBoard ? Rules.MaxSlots : Rules.Slots),
         canPlay = false, allowDraw = false, allowClear = false, allowUndo = false,
         mix = new
         {

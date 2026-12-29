@@ -52,12 +52,12 @@ window.OMLoc = (function () {
 
   function accepts(state, pad) {
     const a = state?.mode?.slots?.[pad]?.accepts;
-    return Array.isArray(a) ? a : DEFAULT_ACCEPTS[pad];
+    return Array.isArray(a) ? a : DEFAULT_ACCEPTS[((pad % 5) + 5) % 5];
   }
   function colours(types) {
     const set = [];
-    for (const t of types) { const c = TYPE_COLOUR[t]; if (c && !set.includes(c)) set.push(c); }
-    if (types.includes('Wild') && set.length === 0) set.push('white');
+    for (const t of (types || [])) { const c = TYPE_COLOUR[t]; if (c && !set.includes(c)) set.push(c); }
+    if ((types || []).includes('Wild') && set.length === 0) set.push('white');
     return set.length ? set : ['white'];
   }
   function rim(cols) {
@@ -114,13 +114,13 @@ window.OMLoc = (function () {
     const ic = state?.mode?.icons; if (ic) { TEAM_ICON.Red = ic.red || TEAM_ICON.Red; TEAM_ICON.Blue = ic.blue || TEAM_ICON.Blue; }
     const legal = opt.legal, sel = opt.selectedCid;
     el.innerHTML = state.pads.map(p => {
-      const c = p.top, k = p.pad, [g1, g2] = SLOT_GLOW[k];
+      const c = p.top, k = p.pad, ci = ((k % 5) + 5) % 5, [g1, g2] = SLOT_GLOW[ci];
       const tgt = sel ? ((legal == null || legal.includes(k)) ? ' target' : ' dead') : '';
       const n = c ? Math.max(0, Math.min(3, c.power || 0)) : 0;
       const body = c
         ? `<div class="vu">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div><div class="art"><img src="/art/${encodeURIComponent(c.image)}" alt=""></div>
            ${p.silenced ? '<div class="x"></div>' : ''}${p.valid === false ? '<div class="bad"></div>' : ''}${p.owner ? `<div class="team"><i style="-webkit-mask-image:url('/ui/${TEAM_ICON[p.owner]}');mask-image:url('/ui/${TEAM_ICON[p.owner]}')"></i></div>` : ''}`
-        : `<img class="frame" src="/ui/shell_slot_0${4 - k}" alt="">`;
+        : `<img class="frame" src="/ui/shell_slot_0${4 - ci}" alt="">`;
       const who = !c ? '' : p.source === 'Board' ? 'on the board' : (p.playedBy || '');
       const team = c && p.owner ? TEAM_COL[p.owner] : null;              // Clash: whose card this is
       return `<div class="well-col" data-pad="${k}">${opt.above ? opt.above(k) : ''}
