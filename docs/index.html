@@ -19,10 +19,10 @@
       </a>
       <nav class="nav-links" aria-label="Primary">
         <a href="#web">Web App</a>
-        <a href="#features">Features</a>
-        <a href="#pc">Windows PC</a>
-        <a href="#wear">Wear OS</a>
-        <a href="#tv">Google TV</a>
+        <a href="#features" data-jump-tab="pc">Windows PC</a>
+        <a href="#features" data-jump-tab="android">Android</a>
+        <a href="#features" data-jump-tab="wear-feat">Wear OS</a>
+        <a href="#features" data-jump-tab="tv-feat">Google TV</a>
         <a href="#build">Build</a>
       </nav>
       <div style="display:flex;align-items:center;gap:8px;">
@@ -272,6 +272,25 @@
               <p>Spin the crown to cycle cards or dial BPM, double-tap to mute or snap <code>0 dB</code>, triple-tap to solo, and flick your wrist to trigger a DropMix transition.</p>
             </article>
           </div>
+
+          <div class="split-banner">
+            <div class="watch-showcase">
+              <div class="watch-bezel-wrap">
+                <div class="watch-bezel">
+                  <img id="watch-preview-img" src="assets/watch-wild-fader.png" alt="Half-and-Half Wild Card Volume Control" />
+                </div>
+                <div class="watch-crown" aria-hidden="true"></div>
+              </div>
+              <div class="watch-pills" id="watch-pills" aria-label="Watch screen previews"></div>
+            </div>
+            <div>
+              <div class="pill-badge" style="margin-bottom:12px;">OpenMix.Wear · Live Pixel Watch 4 Captures</div>
+              <h3 id="watch-preview-title" style="font-size:1.35rem; margin-bottom:10px;">Half-and-Half Wild Card Volume Control</h3>
+              <p id="watch-preview-desc" style="color:var(--muted); font-size:0.95rem;">
+                Swipe down or up on the left half for the left instrument (LEAD) and on the right half for the right instrument (LOOP), with haptic snaps at 0 dB and MUTE.
+              </p>
+            </div>
+          </div>
         </div>
 
         <!-- Tab 4: Google TV -->
@@ -308,136 +327,21 @@
               <p>Auto-discovers with <strong>OpenMix Wear</strong> watches and lets friends join from any browser on Wi-Fi, with automatic OG-card fallback for custom physical cards.</p>
             </article>
           </div>
-        </div>
-      </div>
-    </section>
 
-    <!-- Windows PC Showcase -->
-    <section id="pc">
-      <div class="wrap">
-        <div class="tv-card" style="background:linear-gradient(135deg, rgba(0, 191, 243, 0.14), rgba(244, 63, 94, 0.08) 54%, rgba(18, 22, 34, 0.96)); border-color:rgba(0, 191, 243, 0.34);">
-          <div>
-            <div class="tv-badge" style="background:rgba(0, 191, 243, 0.16); border-color:var(--cyan); color:var(--cyan);">✦ Native Windows 10 / 11 Desktop Host</div>
-            <h2>OpenMix for Windows PC</h2>
-            <p>
-              Full desktop DropMix studio powered by Photino WebView2, native Windows Bluetooth LE, and NAudio — with <strong>Double Board Mode</strong>, native <strong>PS5 DualSense &amp; Xbox</strong> controller hardware features, live recording, and your private LAN hub for Android, Wear OS, and Google TV.
-            </p>
-            <ul class="tv-list">
-              <li><strong>Double Board Mode &amp; Diagnostics:</strong> Guided 2-step pairing for two physical boards at once, plus live RSSI, 4×AA voltage graph, NFC antenna health &amp; LED Dimmer</li>
-              <li><strong>PS5 DualSense &amp; Xbox Engine:</strong> Beat-synced card-matched rumble, DualSense Lightbar color sync, Adaptive Triggers, Controller Speaker SFX &amp; universal <code>○</code>/<code>B</code> back</li>
-              <li><strong>Live Studio, Lyrics &amp; Discord RPC:</strong> Split Wild stem faders, synced Live Lyrics, Smart Mix, uncompressed <code>.wav</code>/video <code>● REC</code>, Visualizer Screensaver, OpenXR PCVR &amp; Online Room</li>
-              <li><strong>LAN Ecosystem &amp; Wi-Fi Updater Host:</strong> Auto-discovers Wear OS watches &amp; Android Sidecar decks, syncs Saved Mixes &amp; Custom Cards two-way, and serves private local Wi-Fi updates</li>
-            </ul>
-          </div>
-
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-            <img src="assets/pc-classic-freestyle.jpg" alt="OpenMix Windows PC Classic Freestyle Stage" style="grid-column:1 / -1; width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/pc-classic-wild-stems.jpg" alt="OpenMix Windows PC Split Wild Card Stem Mixer" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/pc-classic-visualizer.jpg" alt="OpenMix Windows PC Fullscreen Visualizer & Live Lyrics" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/pc-classic-collection.jpg" alt="OpenMix Windows PC 2K HD Collection & Custom Packs" style="grid-column:1 / -1; width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Interactive Wear OS Showcase & Gestures -->
-    <section id="wear">
-      <div class="wrap">
-        <div class="sec-head">
-          <div class="eyebrow">OpenMix Wear · Native Pixel Watch Companion</div>
-          <h2>Your DropMix Board, Right on Your Wrist</h2>
-          <p>Tap any screen below to preview real captures from Pixel Watch 4, and explore the gesture-only control scheme.</p>
-        </div>
-
-        <div class="wear-layout">
-          <div class="watch-showcase">
-            <div class="watch-bezel-wrap">
-              <div class="watch-bezel">
-                <img id="watch-preview-img" src="assets/watch-wild-fader.png" alt="Half-and-Half Wild Card Volume Control" />
+          <div class="split-banner">
+            <div class="phone-preview-stage">
+              <div class="phone-bezel" style="max-width:540px;">
+                <img id="tv-preview-img" src="assets/tv-stage.jpg" alt="Google TV — Live 5-Card Stage" />
               </div>
-              <div class="watch-crown" aria-hidden="true"></div>
+              <div class="watch-pills" id="tv-pills" aria-label="Google TV screenshots"></div>
             </div>
-
-            <div class="watch-caption">
-              <h4 id="watch-preview-title">Half-and-Half Wild Card Volume Control</h4>
-              <p id="watch-preview-desc">Swipe down or up on the left half for the left instrument (LEAD) and on the right half for the right instrument (LOOP), with haptic snaps at 0 dB and MUTE.</p>
+            <div>
+              <div class="pill-badge" style="margin-bottom:12px;">OpenMix.TV · Google TV / Android TV Captures</div>
+              <h3 id="tv-preview-title" style="font-size:1.35rem; margin-bottom:10px;">Google TV — Live 5-Card Stage</h3>
+              <p id="tv-preview-desc" style="color:var(--muted); font-size:0.95rem;">
+                Full-bleed 4K living-room stage with 30 fps per-stem VU bars, 2K HD card art, Subwoofer Bass Heaviness EQ, and beat-locked Phone ↔ TV audio handoff.
+              </p>
             </div>
-
-            <div class="watch-pills" id="watch-pills" aria-label="Watch screen previews"></div>
-          </div>
-
-          <div id="gestures">
-            <div class="gesture-grid">
-              <div class="gesture-item">
-                <span class="g-tag g-cyan">Watch Crown / Swipe L-R</span>
-                <h4>Cycle Board Cards</h4>
-                <p>Smoothly slide &amp; crossfade across every active card on the board. Auto-jumps to newly placed cards.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-pink">Swipe Down / Up</span>
-                <h4>Live Volume Fader</h4>
-                <p>Drag to mix with haptic snaps at <code>0 dB</code> and <code>MUTE</code>. Wild cards split left/right for each stem.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-yellow">Single Tap</span>
-                <h4>Card Details &amp; Play</h4>
-                <p>Opens HD card art, illustrator, BPM, key, genre, year, pack, and <strong>Play on Board</strong>.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-green">Double Tap</span>
-                <h4>Mute Stem (or 0 dB Reset)</h4>
-                <p>Mutes/unmutes that stem (left/right half independently on Wild cards). Double-tap while sliding resets to <code>0 dB</code>.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-purple">Triple Tap</span>
-                <h4>Solo / Un-Solo Card</h4>
-                <p>Instantly solos the focused card across the whole board; triple-tap again to restore every slot.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-cyan">Left-Edge Swipe Right</span>
-                <h4>Native Swipe Back</h4>
-                <p>Glides cleanly back through Full-Screen HD Art → Card Details → Pack / Mix → Live AOD Deck.</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-pink">Shake Wrist</span>
-                <h4>Trigger DropMix</h4>
-                <p>Quick wrist flick fires a DropMix transition with heavy haptic feedback (toggleable anytime).</p>
-              </div>
-              <div class="gesture-item">
-                <span class="g-tag g-yellow">Long Press</span>
-                <h4>Quick DJ Menu &amp; Updater</h4>
-                <p>Switch between PC / Phone / TV, open Crown BPM Dial, Offline HD Collection &amp; Mixes, or Check for Updates.</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Google TV -->
-    <section id="tv">
-      <div class="wrap">
-        <div class="tv-card">
-          <div>
-            <div class="tv-badge">✦ Hybrid Standalone + Beat-Locked Phone Companion</div>
-            <h2>OpenMix for Google TV</h2>
-            <p>
-              Turn your living room TV into a 4K DropMix concert stage. Runs <strong>Standalone</strong> on Google TV (direct Bluetooth LE board, 48 kHz HDMI audio, Wi-Fi Web Remote, Wear OS watch support) or in <strong>Phone Companion Mode</strong> with <strong>seamless beat-locked Phone ↔ TV audio handoff</strong>.
-            </p>
-            <ul class="tv-list">
-              <li><strong>Subwoofer Bass Heaviness (0 to +12 dB):</strong> 78 Hz tactile low-shelf + 210 Hz anti-mud dip for living-room subwoofers without muddying vocals</li>
-              <li><strong>Real 30 fps Per-Stem VU Bars &amp; 2K HD Art:</strong> Latency-compensated stem meters, slot-matched Wild dual colors, and crisp HD artwork everywhere</li>
-              <li><strong>4-Style 4K Visualizer:</strong> Stem-aligned <em>Prism Stage</em>, <em>Radial Orb</em>, <em>Neon Waves</em> &amp; <em>Gallery Showcase</em> with <code>◀ ▶</code> D-Pad card switching</li>
-              <li><strong>Living-Room D-Pad Polish:</strong> Full-Screen Big Card Art viewer, DropMix shield Badge popups, <code>+ SAVE MIX</code>, Join QR code, OG-card fallback for custom cards, and TV UI Size / Overscan controls</li>
-            </ul>
-          </div>
-
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
-            <img src="assets/tv-stage.jpg" alt="OpenMix Google TV Live 5-Card Stage with Real Pulsating VU Bars" style="grid-column:1 / -1; width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/tv-visualizer.jpg" alt="OpenMix Google TV 4K Gallery Showcase Visualizer" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/tv-art-full.jpg" alt="OpenMix Google TV Full-Screen Card Art Viewer" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/tv-card-menu.jpg" alt="OpenMix Google TV Compact Card Control Menu" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
-            <img src="assets/tv-settings.jpg" alt="OpenMix Google TV Settings with Subwoofer Bass Heaviness" style="width:100%; border-radius:12px; border:1px solid var(--border); box-shadow:0 10px 28px rgba(0,0,0,0.45);" />
           </div>
         </div>
       </div>

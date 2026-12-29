@@ -20,15 +20,18 @@
     a.setAttribute("href", repoUrl);
   });
 
-  // Feature category tabs
+  // Feature category tabs + top-nav tab jump links
   const tabBtns = document.querySelectorAll(".tab-btn");
   const tabPanels = document.querySelectorAll(".tab-panel");
+  function activateTab(target) {
+    tabBtns.forEach(b => b.classList.toggle("active", b.getAttribute("data-tab") === target));
+    tabPanels.forEach(p => p.classList.toggle("active", p.id === `tab-${target}`));
+  }
   tabBtns.forEach(btn => {
-    btn.addEventListener("click", () => {
-      const target = btn.getAttribute("data-tab");
-      tabBtns.forEach(b => b.classList.toggle("active", b === btn));
-      tabPanels.forEach(p => p.classList.toggle("active", p.id === `tab-${target}`));
-    });
+    btn.addEventListener("click", () => activateTab(btn.getAttribute("data-tab")));
+  });
+  document.querySelectorAll("[data-jump-tab]").forEach(a => {
+    a.addEventListener("click", () => activateTab(a.getAttribute("data-jump-tab")));
   });
 
   // Interactive Windows PC (OpenMix.Host) preview gallery
@@ -277,6 +280,73 @@
       b.textContent = s.label;
       b.addEventListener("click", () => selectWatchScreen(idx));
       watchPillsWrap.appendChild(b);
+    });
+  }
+
+  // Interactive Google TV preview gallery (inside Google TV tab)
+  const tvScreens = [
+    {
+      label: "Live Stage",
+      img: "assets/tv-stage.jpg",
+      title: "Google TV — Live 5-Card Stage",
+      desc: "Full-bleed 4K living-room stage with 30 fps per-stem VU bars, 2K HD card art, Subwoofer Bass Heaviness EQ, and beat-locked Phone ↔ TV audio handoff."
+    },
+    {
+      label: "4K Visualizer",
+      img: "assets/tv-visualizer.jpg",
+      title: "Google TV — 4-Style 4K Visualizer",
+      desc: "Switch between Prism Stage, Radial Orb, Neon Waves, and Gallery Showcase with smooth D-Pad card switching."
+    },
+    {
+      label: "Full-Screen Art",
+      img: "assets/tv-art-full.jpg",
+      title: "Google TV — Full-Screen Big Card Art",
+      desc: "Expand any active card's 2K HD artwork across the entire TV screen right from the living-room D-Pad."
+    },
+    {
+      label: "Card Menu",
+      img: "assets/tv-card-menu.jpg",
+      title: "Google TV — Compact D-Pad Card Controls",
+      desc: "Quick mute, solo, volume fader, and swap controls designed specifically for TV remotes."
+    },
+    {
+      label: "TV Settings",
+      img: "assets/tv-settings.jpg",
+      title: "Google TV — Subwoofer EQ & Overscan Controls",
+      desc: "Tune Subwoofer Bass Heaviness (0 to +12 dB), TV UI Size / Overscan Safe Margin, and Standalone vs Phone Companion mode."
+    }
+  ];
+
+  const tvImg = document.getElementById("tv-preview-img");
+  const tvTitle = document.getElementById("tv-preview-title");
+  const tvDesc = document.getElementById("tv-preview-desc");
+  const tvPillsWrap = document.getElementById("tv-pills");
+
+  function selectTvScreen(idx) {
+    const item = tvScreens[idx] || tvScreens[0];
+    if (tvImg) {
+      tvImg.style.opacity = "0.25";
+      setTimeout(() => {
+        tvImg.src = item.img;
+        tvImg.alt = item.title;
+        tvImg.style.opacity = "1";
+      }, 90);
+    }
+    if (tvTitle) tvTitle.textContent = item.title;
+    if (tvDesc) tvDesc.textContent = item.desc;
+    tvPillsWrap?.querySelectorAll(".watch-pill").forEach((el, i) => {
+      el.classList.toggle("active", i === idx);
+    });
+  }
+
+  if (tvPillsWrap) {
+    tvScreens.forEach((s, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "watch-pill" + (idx === 0 ? " active" : "");
+      b.textContent = s.label;
+      b.addEventListener("click", () => selectTvScreen(idx));
+      tvPillsWrap.appendChild(b);
     });
   }
 
