@@ -1753,6 +1753,7 @@ async function connectOrToggleBle() {
     await bleBoard.connect();
     engine.ensureContext();
     engine.setFocusActive(true, false);
+    ensureWakeLock();
     syncBoardLeds();
   } catch (err) {
     if (err?.name !== 'NotFoundError') toast('Bluetooth: ' + (err?.message || err));
@@ -1786,6 +1787,7 @@ bleBoard.addEventListener('slot', async (e) => {
     $('impCti').value = String(ctiNum);
   }
   if (card) {
+    ensureWakeLock();
     await engine.playCard(slot, card);
     tickerSlot = slot;
     renderStage();
@@ -1971,34 +1973,70 @@ window.addEventListener('appinstalled', async () => {
   toast(locked ? 'OPENMIX INSTALLED · STORAGE LOCKED FOREVER!' : 'OPENMIX INSTALLED!');
 });
 
+// ---- Always-On Screen Wake Lock (keeps phone/tablet screen awake while OpenMix Web is open!) ----
+let wakeLockSentinel = null;
+let wakeLockPending = false;
+
+async function ensureWakeLock() {
+  if (document.visibilityState !== 'visible') return;
+  if (!('wakeLock' in navigator) || !navigator.wakeLock?.request) return;
+  if ((wakeLockSentinel && !wakeLockSentinel.released) || wakeLockPending) return;
+  wakeLockPending = true;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    wakeLockSentinel = sentinel;
+    sentinel.addEventListener('release', () => {
+      if (wakeLockSentinel === sentinel) wakeLockSentinel = null;
+    });
+  } catch { } finally {
+    wakeLockPending = false;
+  }
+}
+
+function releaseWakeLock() {
+  const s = wakeLockSentinel;
+  wakeLockSentinel = null;
+  if (s && !s.released) {
+    try { s.release().catch(() => {}); } catch { }
+  }
+}
+
 // ---- Strict Tab-Visibility Audio Playback (Never Plays in Background or Closed!) ----
 // Uses visibilitychange / pagehide / beforeunload / freeze (NOT window.blur, which falsely fires on
 // Chrome's Bluetooth device picker & file picker dialogs while the user is still inside OpenMix Web!).
 function syncAudioFocus() {
   const visible = document.visibilityState === 'visible';
   engine.setFocusActive(visible, false);
+  if (visible) ensureWakeLock();
+  else releaseWakeLock();
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') engine.setFocusActive(false, false);
-  else syncAudioFocus();
+  if (document.visibilityState !== 'visible') {
+    engine.setFocusActive(false, false);
+    releaseWakeLock();
+  } else {
+    syncAudioFocus();
+  }
 });
 window.addEventListener('focus', syncAudioFocus);
 window.addEventListener('pointerdown', () => {
   if (document.visibilityState === 'visible') {
     engine.ensureContext();
     if (engine._focusSuspended) engine.setFocusActive(true, false);
+    ensureWakeLock();
   }
 }, { passive: true });
-window.addEventListener('pagehide', () => engine.setFocusActive(false, true));
-window.addEventListener('beforeunload', () => engine.setFocusActive(false, true));
-document.addEventListener('freeze', () => engine.setFocusActive(false, true));
+window.addEventListener('pagehide', () => { engine.setFocusActive(false, true); releaseWakeLock(); });
+window.addEventListener('beforeunload', () => { engine.setFocusActive(false, true); releaseWakeLock(); });
+document.addEventListener('freeze', () => { engine.setFocusActive(false, true); releaseWakeLock(); });
 window.addEventListener('pageshow', (e) => {
-  if (e.persisted) engine.setFocusActive(false, true);
+  if (e.persisted) { engine.setFocusActive(false, true); releaseWakeLock(); }
   else syncAudioFocus();
 });
 
 async function boot() {
   bootSplash(false);
+  ensureWakeLock();
   OpenMixStorage.requestPersistentStorage().catch(() => {});
   const prefs = OpenMixStorage.getPrefs();
   if (prefs.liveHostUrl) $('liveHostUrl').value = prefs.liveHostUrl;
