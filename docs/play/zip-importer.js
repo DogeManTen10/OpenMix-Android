@@ -88,6 +88,7 @@ function parseCardsCsv(text) {
   const iRefKey = idxOf('refkey');
   const iRefBpm = idxOf('refbpm');
   const iKeyShifts = idxOf('keyshifts');
+  const iStingerEnd = idxOf('stingerendbeat');
   const iPower = idxOf('power', 'level');
   const iImage = idxOf('image', 'imagename');
   const iPack = idxOf('pack', 'playlist', 'set');
@@ -116,6 +117,7 @@ function parseCardsCsv(text) {
     const keyShifts = rawShifts
       ? rawShifts.split(/\s+/).map((x) => (x === '' || x === '-' ? null : parseInt(x, 10))).filter((_, idx) => idx < 12)
       : null;
+    const stingerEndBeat = parseFloat(get(iStingerEnd)) || 0;
     const rawInstr = get(iInstr);
     const instruments = rawInstr ? rawInstr.split('|').map((x) => x.trim()).filter(Boolean) : [];
     cards.push({
@@ -131,6 +133,7 @@ function parseCardsCsv(text) {
       refKey: rawRefKey || 'C',
       hasExplicitRef: Boolean(rawRefKey || get(iRefBpm)),
       keyShifts: keyShifts && keyShifts.length === 12 ? keyShifts : null,
+      stingerEndBeat: stingerEndBeat > 0 ? stingerEndBeat : null,
       nativeBpm,           // card's true native BPM (used when first card / Wild sets mix tempo!)
       key: rawKey || 'None',
       mode: rawMode || 'minor',

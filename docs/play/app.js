@@ -2012,14 +2012,13 @@ async function boot() {
   customCards = await OpenMixStorage.listCustomCards();
   packCards = await OpenMixStorage.listPackCards();
 
-  // Auto-heal RefKey / RefBpm / KeyShifts / Types directly from already-stored OPFS ZIP (~10ms, zero re-import needed!)
-  // Fixes any 44.1kHz native-key ZIP that was imported while Chrome was still on older cached v14 code!
+  // Auto-heal RefKey / RefBpm / KeyShifts / StingerEndBeat / Types directly from already-stored OPFS ZIP (~10ms!)
   let catalogRepaired = false;
-  if (packCards.length > 0 && !packCards.some((c) => c.hasExplicitRef)) {
+  if (packCards.length > 0 && (!packCards.some((c) => c.hasExplicitRef) || !packCards.some((c) => c.stingerEndBeat))) {
     const opfsZip = await OpenMixStorage.getOpfsZipFile();
     if (opfsZip) {
       const freshCatalog = await readCardsCatalogFromZip(opfsZip);
-      if (freshCatalog && freshCatalog.length > 0 && freshCatalog.some((c) => c.hasExplicitRef)) {
+      if (freshCatalog && freshCatalog.length > 0 && (freshCatalog.some((c) => c.hasExplicitRef) || freshCatalog.some((c) => c.stingerEndBeat))) {
         const byId = new Map(freshCatalog.map((c) => [c.id, c]));
         for (const c of packCards) {
           const f = byId.get(c.id);
@@ -2031,8 +2030,9 @@ async function boot() {
           c.refKey = f.refKey;
           c.refBpm = f.refBpm;
           c.bpm = f.refBpm;
-          c.hasExplicitRef = true;
+          c.hasExplicitRef = f.hasExplicitRef;
           c.keyShifts = f.keyShifts || null;
+          c.stingerEndBeat = f.stingerEndBeat || null;
         }
         catalogRepaired = true;
       }

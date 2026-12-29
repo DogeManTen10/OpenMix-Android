@@ -735,8 +735,13 @@ export class OpenMixEngine {
     }
     if (!raw) return null;
 
-    // If ZIP rendered stinger in native key (refKey === card.key), semis === 0 -> ZERO WSOLA, 100% pure studio audio!
-    const semis = OpenMixEngine.parseKeyIndex(card.key) >= 0 ? this.getSemisShiftForCard(card, targetKeyIndex) : 0;
+    // Wild stinger is authored in card's own native key (transpose=0) in 44.1kHz studio packs;
+    // for legacy C-rendered packs (refKey === 'C'), transpose cleanly from C to targetKeyIndex.
+    const refKey = this.getCardRefKeyIndex(card);
+    const nativeKey = OpenMixEngine.parseKeyIndex(card.key);
+    const semis = (nativeKey >= 0 && refKey !== targetKeyIndex)
+      ? OpenMixEngine.semisDelta(refKey, targetKeyIndex)
+      : 0;
     const pitchRate = Math.pow(2, semis / 12);
     const buf = await this._getStretchedBuffer(rk, raw, pitchRate, false);
     return { buf, pitchRate, wallDur: buf.duration / pitchRate };
@@ -815,23 +820,30 @@ export class OpenMixEngine {
     const sl = this.slots[slotIndex];
     if (!sl) return;
 
+    const prevCard = sl.card;
     const hadOtherCards = this.slots.some((s, i) => i !== slotIndex && s.card);
-    const isFirstCard = !hadOtherCards && !sl.card;
+    const hadAnyCards = hadOtherCards || Boolean(prevCard);
+    const isFirstCard = !hadAnyCards;
 
-    // 1. WILD CARD TRANSITION onto an active mix:
-    //    Play harmonized Wild stinger at Wild's exact BPM & Key, pre-stretch all active slots + BOTH Wild stems
-    //    in the background, then drop EVERY slot sample-accurately on Bar 1 Beat 1 when the stinger lands!
-    if (card.type === 'wild' && hadOtherCards) {
+    // 1. WILD CARD TRANSITION onto ANY non-empty mix:
+    //    Play Wild stinger in the Wild card's exact key & BPM, pre-stretch EVERY active slot + BOTH Wild stems
+    //    to the Wild card's BPM & Key in parallel, then switch master BPM/Key/Mode and drop ALL slots together
+    //    on Bar 1 Beat 1 the exact instant the stinger finishes!
+    if (card.type === 'wild' && hadAnyCards) {
       const gen = ++this._transitionGen;
+      clearTimeout(this._dropUiTimer);
       sl.card = card;
       sl.muted = false;
       sl.partVolumes = [0.85, 0.85];
       sl.partNames = [...(WILD_SLOT_PART_NAMES[slotIndex] || ['lead'])];
 
-      // Switch master BPM, Key & Mode immediately to Wild card's native values
-      this._applyCardMaster(card, true, true);
-      const targetBpm = this.bpm;
-      const targetKey = this.keyIndex;
+      // Compute exact Wild target BPM, Key & Mode (applied when the stinger finishes!)
+      const rawBpm = Number(card.nativeBpm || card.bpm || 0);
+      const targetBpm = rawBpm > 0 ? Math.max(70, Math.min(150, Math.round(rawBpm))) : this.bpm;
+      const wildKey = OpenMixEngine.parseKeyIndex(card.key);
+      const targetKey = wildKey >= 0 ? wildKey : this.keyIndex;
+      const wildMode = String(card.mode || '').trim().toLowerCase();
+      const targetMinor = wildMode === 'major' ? false : (wildMode === 'minor' ? true : this.minor);
 
       // Cancel any previous stinger
       if (this._activeStinger) {
@@ -839,12 +851,12 @@ export class OpenMixEngine {
         this._activeStinger = null;
       }
 
-      // Prepare stinger pitched to Wild's native key (zero WSOLA on native-key studio packs!)
+      // Prepare stinger in the Wild card's exact native key & BPM
       const stinger = await this._prepareStinger(card, targetKey);
       if (gen !== this._transitionGen || sl.card?.id !== card.id) return;
 
       const now = ctx.currentTime;
-      // Smoothly silence & stop outgoing loops so nothing bleeds early during stinger
+      // Smoothly silence & stop outgoing loops so nothing bleeds during the stinger
       for (const s of this.slots) {
         if (s.gainNode) {
           s.gainNode.gain.cancelScheduledValues(now);
@@ -866,8 +878,10 @@ export class OpenMixEngine {
         src.start(stingerStart);
         this._activeStinger = src;
 
-        const eightBeats = (60 / targetBpm) * 8;
-        dropDelaySec = Math.max(0.8, Math.min(stinger.wallDur - 0.06, eightBeats));
+        // Use exact MIDI transition_end beat from the Wild card (8, 12, or 16 beats) so drop lands right on the impact!
+        const endBeats = Number(card.stingerEndBeat) > 0 ? Number(card.stingerEndBeat) : 8;
+        const exactEndSec = (60 / targetBpm) * endBeats;
+        dropDelaySec = Math.max(0.8, Math.min(stinger.wallDur - 0.05, exactEndSec));
       } else {
         const osc = ctx.createOscillator();
         const g = ctx.createGain();
@@ -886,7 +900,7 @@ export class OpenMixEngine {
 
       const scheduledDrop = stingerStart + dropDelaySec;
 
-      // Pre-stretch ALL active slots (including BOTH Wild stems!) while the stinger plays
+      // Pre-stretch ALL active slots (existing cards + BOTH Wild stems!) to the Wild card's exact BPM & Key
       const activeSlots = this.slots.filter((s) => s.card);
       const preppedList = await Promise.all(activeSlots.map(async (s) => ({
         slot: s,
@@ -896,11 +910,26 @@ export class OpenMixEngine {
       if (gen !== this._transitionGen) return;
 
       const dropAt = Math.max(scheduledDrop, ctx.currentTime + 0.04);
-      this._anchorClock(dropAt, 0);
+      const applyWildMaster = () => {
+        if (gen !== this._transitionGen) return;
+        this.bpm = targetBpm;
+        this.keyIndex = targetKey;
+        this.pitchSemis = OpenMixEngine.semisFromKeyIndex(targetKey);
+        this.minor = targetMinor;
+        this._anchorClock(dropAt, 0);
+        this.onMasterChanged?.();
+      };
+
+      // Schedule every active slot to drop together on Bar 1 Beat 1 at the Wild card's exact BPM & Key
       for (const item of preppedList) {
         if (item.slot.card?.id !== item.cardId) continue;
         this._startPreparedOnSlot(item.slot, item.prepared, dropAt, true);
       }
+
+      // Flip master BPM, Key & Mode right as the stinger finishes and the new mix drops!
+      const msUntilDrop = Math.max(0, Math.round((dropAt - ctx.currentTime) * 1000));
+      if (msUntilDrop <= 25) applyWildMaster();
+      else this._dropUiTimer = setTimeout(applyWildMaster, msUntilDrop);
       return;
     }
 
@@ -954,6 +983,7 @@ export class OpenMixEngine {
     this._transitionGen++;
     this._retimeGen++;
     clearTimeout(this._retimeDebounce);
+    clearTimeout(this._dropUiTimer);
     if (this._activeStinger) {
       try { this._activeStinger.stop(); this._activeStinger.disconnect(); } catch { }
       this._activeStinger = null;
