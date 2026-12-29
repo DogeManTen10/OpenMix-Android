@@ -94,6 +94,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     internal Func<AndroidDropMixBoard?>? GetBoard2 { get; set; }
     internal Func<BoardStatus?>? GetBoard2Status { get; set; }
     internal Action<bool>? OnDualBoardModeChanged { get; set; }
+    internal Action? OnDisconnectBoard { get; set; }
     internal bool DualBoardMode => _dualBoardMode;
     internal bool SPenAirActionsEnabled => HasSPenDevice && _sPenAirActions;
     private readonly List<(long Ts, int Pct)> _boardBattHistory = new();
@@ -1358,6 +1359,12 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (b2 != null && !b2.IsConnected) b2.StartScan();
                 else if (b2 == null) OnDualBoardModeChanged?.Invoke(true);
             }
+            await WriteJsonAsync(ctx, new { ok = true });
+            return;
+        }
+        if (method == "POST" && r == "board/disconnect")
+        {
+            OnDisconnectBoard?.Invoke();
             await WriteJsonAsync(ctx, new { ok = true });
             return;
         }

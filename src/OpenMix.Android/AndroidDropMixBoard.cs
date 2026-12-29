@@ -42,6 +42,7 @@ private TaskCompletionSource<BoardProtocol.Frame>? _pending;
 private CancellationTokenSource? _pollCts;
 private bool _scanning;
 private bool _connecting;
+private bool _manualDisconnect;
 private bool _disposed;
 
 public event Action<string>? StateChanged;
@@ -175,6 +176,7 @@ public void StartScan()
 {
         try
         {
+    _manualDisconnect = false;
     if (_disposed || _adapter == null || !_adapter.IsEnabled)
     {
         Log.Warn(Tag, "Bluetooth adapter unavailable or disabled.");
@@ -236,6 +238,19 @@ public void StopScan()
         try { _scanner.StopScan(_scanCb); } catch { }
     }
     _scanning = false;
+}
+
+public void DisconnectManual()
+{
+    _manualDisconnect = true;
+    _pollCts?.Cancel();
+    StopScan();
+    _connecting = false;
+    try { _gatt?.Disconnect(); } catch { }
+    try { _gatt?.Close(); } catch { }
+    _gatt = null;
+    _reqOp = _dataTx = _opSts = _btnSts = _imdLed = _ledBrtSeq = _ledTime = _battery = null;
+    StateChanged?.Invoke("disconnected");
 }
 
 private void OnDeviceFound(BluetoothDevice device, int rssi)
@@ -558,8 +573,15 @@ private sealed class BoardGattCallback : BluetoothGattCallback
             try { gatt?.Close(); } catch { }
             _owner._gatt = null;
             _owner._connecting = false;
-            _owner.Disconnected?.Invoke();
-            if (!_owner._disposed) _owner.StartScan();
+            if (!_owner._manualDisconnect)
+            {
+                _owner.Disconnected?.Invoke();
+                if (!_owner._disposed) _owner.StartScan();
+            }
+            else
+            {
+                _owner.StateChanged?.Invoke("disconnected");
+            }
         }
     }
 

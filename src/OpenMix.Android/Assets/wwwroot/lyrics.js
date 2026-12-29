@@ -154,6 +154,29 @@
     bgEl.style.bottom = '';
     const tk = document.querySelector('#ostage .f-ticker');
     const bar = document.querySelector('#ostage .f-bar');
+    if (document.body.classList.contains('db10-active')) {
+      const dbWrap = document.querySelector('#ostage .db10-wrap');
+      if (dbWrap && bar) {
+        const wr = dbWrap.getBoundingClientRect();
+        const br = bar.getBoundingClientRect();
+        const tr = tk ? tk.getBoundingClientRect() : null;
+        const anchorBottom = (tr && tr.height > 2 && tr.top >= wr.bottom - 8) ? tr.bottom : wr.bottom;
+        const topPx = Math.round(anchorBottom + 4);
+        const availH = Math.round(br.top - topPx - 6);
+        if (availH >= 24) {
+          bgEl.style.top = topPx + 'px';
+          bgEl.style.height = availH + 'px';
+          bgEl.style.visibility = '';
+          const nextEl = bgEl.querySelector('#ly-next');
+          if (nextEl) nextEl.style.display = availH < 44 ? 'none' : '';
+          return;
+        }
+        // Tight 16:9 Double Board: keep lyrics hidden instead of overlapping the 10 slots
+        bgEl.style.visibility = 'hidden';
+        return;
+      }
+    }
+    bgEl.style.visibility = '';
     if (tk && bar) {
       const tr = tk.getBoundingClientRect();
       const br = bar.getBoundingClientRect();

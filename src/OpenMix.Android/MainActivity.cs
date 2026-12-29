@@ -1668,6 +1668,7 @@ public class MainActivity : Activity, ISensorEventListener
         _server.GetBoard2 = () => _board2;
         _server.GetBoard2Status = () => _board2Status;
         _server.OnDualBoardModeChanged = SetDualBoardMode;
+        _server.OnDisconnectBoard = DisconnectBoardsManual;
 
         AndroidBoardLights.Override = () => (_server?.DeckBuilderOpen == true || _server?.ClaimOpen == true || _server?.RemapperOpen == true)
             ? new LightCue(
@@ -1853,6 +1854,21 @@ public class MainActivity : Activity, ISensorEventListener
             .All(p => CheckSelfPermission(p) == Permission.Granted);
         if (btReady) _board.StartScan();
         if (missing.Length > 0) RequestPermissions(missing, BtPermRequest);
+    }
+
+    private void DisconnectBoardsManual()
+    {
+        try { _lightsCts?.Cancel(); } catch { }
+        if (_board != null) _boardStacks = _board.Contents();
+        _board?.DisconnectManual();
+        _boardStatus.State = "disconnected";
+        _boardStatus.Battery = -1;
+        _boardStatus.BatteryLevel = -1;
+        _boardStatus.BatteryLow = false;
+        _boardStatus.BatteryCritical = false;
+        CancelBoardBatteryNotification();
+        if (_board2 != null) SetDualBoardMode(false);
+        _table?.Touch();
     }
 
     private void SetDualBoardMode(bool enabled)

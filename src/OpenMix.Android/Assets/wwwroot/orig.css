@@ -1181,3 +1181,221 @@ body:not(.fold-tall).studio-open #dc-fab {
   letter-spacing: .12em;
   cursor: pointer;
 }
+
+/* ---- Double Board 10-Slot Mode Layout (Desktop 16:9, Folded Slab, Unfolded Fold-Tall, Classic & M3) ---- */
+body.db10-active .o-topbar .db10-title {
+  font-size: 38px;
+  letter-spacing: .14em;
+  transform: translateX(-44px);
+  white-space: nowrap;
+}
+body.db10-active .o-topbar .l { gap: 14px; }
+body.db10-active .o-topbar .r { gap: 10px; }
+body.db10-active .o-topbar .r > .o-icon { margin: 0 4px; }
+
+.db10-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 162px;
+  bottom: 132px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 54px;
+  box-sizing: border-box;
+}
+.db10-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(12, 14, 24, 0.64);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 22px;
+  padding: 8px 24px 12px;
+  box-sizing: border-box;
+}
+.db10-sec.b2 {
+  border-color: rgba(0, 229, 255, 0.34);
+  background: rgba(8, 16, 28, 0.68);
+}
+.db10-hdr {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 900 18px/1 var(--o-avenir, sans-serif);
+  letter-spacing: .18em;
+  color: #cfd8ef;
+  padding: 0 6px;
+  min-height: 24px;
+}
+.db10-hdr .st {
+  font-size: 14px;
+  letter-spacing: .12em;
+  padding: 4px 12px;
+  border-radius: 99px;
+  background: #ffffff14;
+  color: #9eaac6;
+}
+.db10-hdr .st.ok {
+  background: #39FF9E26;
+  color: #8FFFC8;
+  border: 1px solid #39FF9E66;
+}
+
+/* Beat both #f-slots .o-slots and body.fold-tall #f-slots .o-slots specificity */
+body.db10-active #f-slots .db10-row.o-slots,
+body.db10-active.fold-tall #f-slots .db10-row.o-slots {
+  position: relative !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  display: grid !important;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 22px;
+  justify-items: center;
+  align-items: end;
+  padding-top: 68px;
+  box-sizing: border-box;
+}
+body.db10-active #f-slots .db10-row.o-slots .o-slot,
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot {
+  width: 262px !important;
+  height: 262px !important;
+  margin: 0 !important;
+}
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot {
+  transform: none !important;
+  border-radius: 34px;
+}
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .art {
+  border-radius: 34px !important;
+}
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot[data-pad]::after {
+  bottom: -14px;
+  height: 7px;
+}
+body.db10-active #f-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu {
+  height: 60px !important;
+  margin-bottom: 6px !important;
+  left: 10px;
+  right: 10px;
+  gap: 6px;
+}
+
+/* Now-playing ticker tucked cleanly above Board 1 on 16:9 */
+body.db10-active .f-ticker {
+  left: 60px !important;
+  right: 60px !important;
+  top: 124px !important;
+  bottom: auto !important;
+  font-size: 26px !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.db10-active .f-ticker i {
+  width: 28px;
+  height: 28px;
+  vertical-align: -4px;
+  margin-left: 10px;
+}
+
+/* Studio panel open on 16:9: compact both decks cleanly above the 300px Studio drawer */
+body.db10-active.studio-open .db10-wrap {
+  top: 128px;
+  bottom: 306px;
+  gap: 8px;
+}
+body.db10-active.studio-open .db10-sec {
+  padding: 6px 22px 8px;
+  gap: 4px;
+}
+body.db10-active.studio-open #f-slots .db10-row.o-slots {
+  padding-top: 44px;
+}
+body.db10-active.studio-open #f-slots .db10-row.o-slots .o-slot {
+  width: 214px !important;
+  height: 214px !important;
+}
+body.db10-active.studio-open #f-slots .db10-row.o-slots .o-slot .vu {
+  height: 38px !important;
+  margin-bottom: 4px !important;
+}
+
+/* Unfolded Pixel Fold / Tall Square screens: spacious full-canvas dual decks + clean ticker below Board 2 */
+body.db10-active.fold-tall .db10-wrap {
+  top: calc(134px - var(--pad-y, 0px));
+  bottom: calc(248px - var(--pad-y, 0px));
+  gap: 26px;
+  padding: 0 46px;
+}
+body.db10-active.fold-tall .db10-sec {
+  padding: 14px 24px 18px;
+  gap: 10px;
+  border-radius: 24px;
+}
+body.db10-active.fold-tall .db10-hdr {
+  font-size: 22px;
+  min-height: 30px;
+}
+body.db10-active.fold-tall .db10-hdr .st {
+  font-size: 16px;
+  padding: 5px 14px;
+}
+body.db10-active.fold-tall #f-slots .db10-row.o-slots {
+  padding-top: 124px;
+  gap: 22px;
+}
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot {
+  width: 314px !important;
+  height: 314px !important;
+}
+body.db10-active.fold-tall #f-slots .db10-row.o-slots .o-slot .vu,
+body.db10-active.fold-tall.ui-m3 #f-slots .db10-row.o-slots .o-slot .vu {
+  height: 112px !important;
+  margin-bottom: 8px !important;
+  left: 12px;
+  right: 12px;
+  gap: 7px;
+}
+body.db10-active.fold-tall .f-ticker {
+  left: 64px !important;
+  right: 64px !important;
+  top: auto !important;
+  bottom: calc(180px - var(--pad-y, 0px)) !important;
+  font-size: 40px !important;
+  line-height: 1.18 !important;
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.db10-active.fold-tall .f-ticker i {
+  width: 40px;
+  height: 40px;
+  vertical-align: -5px;
+  margin-left: 14px;
+}
+body.db10-active.fold-tall.studio-open .db10-wrap {
+  top: calc(130px - var(--pad-y, 0px));
+  bottom: calc(318px - var(--pad-y, 0px));
+  gap: 18px;
+}
+body.db10-active.fold-tall.studio-open #f-slots .db10-row.o-slots {
+  padding-top: 96px;
+}
+body.db10-active.fold-tall.studio-open #f-slots .db10-row.o-slots .o-slot {
+  width: 286px !important;
+  height: 286px !important;
+}
+body.db10-active.fold-tall.studio-open #f-slots .db10-row.o-slots .o-slot .vu {
+  height: 86px !important;
+  margin-bottom: 6px !important;
+}

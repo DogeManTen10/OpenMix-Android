@@ -238,6 +238,7 @@ var boardStatus = new BoardStatus { Enabled = opt.Board };
 var batteryMon = new BoardBattery();
 CancellationTokenSource? forceOffCts = null;
 bool ignoreRssiNext = false;                                // the connect panel's retry: ignore the RSSI threshold once
+bool boardManualDisconnect = false;                         // Settings -> Disconnect Board pauses auto-reconnect until user reconnects
 Views.BoardState = () => boardStatus;
 var boardOn = new List<(int Slot, Card Card)>();           // cards the board has reported
 IReadOnlyList<Cti>[]? boardStacks = null;
@@ -332,6 +333,12 @@ if (opt.Board)
     {
         while (!boardCts.IsCancellationRequested)
         {
+            if (boardManualDisconnect)
+            {
+                if (boardStatus.State != "disconnected") { boardStatus.State = "disconnected"; table.Touch(); }
+                await Task.Delay(350, boardCts.Token).ContinueWith(_ => { });
+                continue;
+            }
             await using var board = new DropMixBoard();
             board.Log += m => Console.WriteLine($"board: {m}");
             if (opt.BoardTrace) { board.Trace = m => Console.WriteLine($"board~ {DateTime.Now:HH:mm:ss.fff} {m}"); BoardLights.Trace = board.Trace; }
@@ -381,16 +388,18 @@ if (opt.Board)
             };
             using var linkCts = CancellationTokenSource.CreateLinkedTokenSource(boardCts.Token);
             forceOffCts = linkCts;
-            board.Disconnected += () => { boardStatus.State = "lost"; linkCts.Cancel(); };
+            board.Disconnected += () => { boardStatus.State = boardManualDisconnect ? "disconnected" : "lost"; linkCts.Cancel(); };
 
             // Scan() refuses while ForceDisconnect stands; 40 s without readings clears it
             while (batteryMon.ForceDisconnect && !boardCts.IsCancellationRequested) { batteryMon.ExpireIfIdle(); await Task.Delay(1000); }
+            if (boardManualDisconnect) continue;
             board.IgnoreRssi = ignoreRssiNext;
             board.OutOfRange += rssi => { if (boardStatus.State != "outofrange") { boardStatus.State = "outofrange"; table.Touch(); Console.WriteLine($"board: heard at {rssi} dBm — too far (threshold {board.RssiThreshold})"); } };
             boardStatus.State = "scanning"; table.Touch();
             bool ok;
             try { ok = await board.ConnectAsync(TimeSpan.FromSeconds(15)); }
             catch (Exception ex) { Console.WriteLine($"board: connect failed: {ex.Message}"); ok = false; }
+            if (boardManualDisconnect) continue;
             if (!ok)
             {   // BoardConnectPanel: Failed ("ERROR CONNECTING… TAP TO RETRY") keeps showing until a retry; out of range likewise
                 if (board.ConnectFailed) boardStatus.State = "failed";
@@ -426,8 +435,18 @@ if (opt.Board)
             // link lost: keep the table as it is (the original pauses rather than clearing the mix) and remember the
             // board's contents to seed the next connection; pause a running game until the board is back
             boardStacks = board.Contents(); liveBoard = null;
-            if (!boardCts.IsCancellationRequested && table.Crowd().InGame && !table.Paused)
+            if (!boardCts.IsCancellationRequested && !boardManualDisconnect && table.Crowd().InGame && !table.Paused)
             { table.Paused = true; pausedByBoard = true; Console.WriteLine("board: link lost, game paused"); }
+            if (boardManualDisconnect)
+            {
+                boardStatus.State = "disconnected";
+                boardStatus.Battery = -1;
+                boardStatus.BatteryLevel = -1;
+                boardStatus.BatteryLow = false;
+                boardStatus.BatteryCritical = false;
+                table.Touch();
+                continue;
+            }
             if (!boardCts.IsCancellationRequested) { Console.WriteLine("board: reconnecting..."); await Task.Delay(1000); }
         }
     });
@@ -599,6 +618,7 @@ app.MapPost("/api/mode", (ModeRequest req) =>
     {
         if (walkthrough.Active) walkthrough.Skip();         // leaving Freestyle ends the introduction
         bool wantDual = modeName == "doubleboard";
+        if (wantDual) boardManualDisconnect = false;
         if (wantDual != dualBoardMode)
         {
             dualBoardMode = wantDual;
@@ -2167,8 +2187,26 @@ app.MapGet("/api/stream", async (HttpContext ctx, string token) =>
 
 // Board light timing: GET shows the extra offset, POST {"offset": seconds} sets it (+ = lights earlier).
 // BoardConnectPanel.RetryConnection: out of range → ignore the RSSI threshold for the next scan
-app.MapPost("/api/board/retry", () => { ignoreRssiNext = true; boardStatus.State = "searching"; table.Touch(); return Results.Ok(); });
-app.MapPost("/api/board/wake", () => { ignoreRssiNext = true; boardStatus.ForcedOff = false; boardStatus.State = "scanning"; if (dualBoardMode) EnsureBoard2Loop(); table.Touch(); return Results.Ok(new { ok = true }); });
+app.MapPost("/api/board/retry", () => { boardManualDisconnect = false; ignoreRssiNext = true; boardStatus.State = "searching"; table.Touch(); return Results.Ok(); });
+app.MapPost("/api/board/wake", () => { boardManualDisconnect = false; ignoreRssiNext = true; boardStatus.ForcedOff = false; boardStatus.State = "scanning"; if (dualBoardMode) EnsureBoard2Loop(); table.Touch(); return Results.Ok(new { ok = true }); });
+app.MapPost("/api/board/disconnect", () =>
+{
+    boardManualDisconnect = true;
+    boardStatus.State = "disconnected";
+    boardStatus.Battery = -1;
+    boardStatus.BatteryLevel = -1;
+    boardStatus.BatteryLow = false;
+    boardStatus.BatteryCritical = false;
+    try { forceOffCts?.Cancel(); } catch { }
+    if (dualBoardMode)
+    {
+        dualBoardMode = false;
+        EnsureBoard2Loop();
+    }
+    table.Touch();
+    Console.WriteLine("board: disconnected manually");
+    return Results.Ok(new { ok = true });
+});
 app.MapPost("/api/board/dimmer", (LightsRequest req) =>
 {
     boardLedDimmer = Math.Clamp(req.Offset ?? 1.0, 0.0, 1.0);

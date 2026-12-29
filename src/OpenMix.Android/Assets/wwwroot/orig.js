@@ -488,7 +488,7 @@
     const isCoverMobile = !!(settingsCache && !settingsCache.isDesktop && !document.body.classList.contains('fold-tall'));
     const pocketPill = isCoverMobile ? `<span class="adj-top-pill" data-a="pk-open" title="One-Handed Folded Pocket Controller" style="border-color:#FFF10088;color:#FFF799">📱 POCKET</span>` : '';
     setHtml(layer('f-base'), `<div class="o-dots"></div>
-      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${dbPairPill}${pocketPill}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>${isDb ? 'DOUBLE BOARD' : 'FREESTYLE'}<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
+      <div class="o-topbar"><div class="l"><span data-a="menu" title="Menu">${CHEV_MENU}</span>${tvAudioPillHtml()}${dbPairPill}${pocketPill}<span class="adj-top-pill${window.OMAutoDj?.isEnabled?.() ? ' on' : ''}" id="om-adj-top-pill" data-a="st-autodj" title="Endless Auto-DJ">${window.OMAutoDj?.isEnabled?.() ? '🎧 AUTO-DJ ON' : '🎧 AUTO-DJ'}</span>${fRecOn ? `<span class="f-rec-pill" data-a="f-rec" title="Stop Recording"><i></i>REC ${recTimeStr}</span>` : ''}</div>${isDb ? '<span class="db10-title">DOUBLE BOARD</span>' : 'FREESTYLE'}<div class="r">${boardIcon(state)}<div class="o-icon${fRecOn ? ' f-rec-on' : ''}" data-a="f-rec" style="color:${fRecOn ? '#fff' : '#000'}" title="${fRecOn ? 'Stop Live Recording' : 'Record Live Mix (.WAV)'}">${recSvg}</div><div class="o-icon" data-a="st-handoff" style="color:#000" title="Instant Device Handoff">${handoffSvg}</div><div class="o-icon${fMutedAll ? ' f-muted' : ''}" data-a="f-muteall" style="color:${fMutedAll ? '#fff' : '#000'}" title="Quick Mute / Unmute Audio">${muteSvg}</div><div class="o-icon" data-a="connect" style="color:#000" title="Connect a phone">${WIFI_SVG}</div><div class="o-icon mx-save" data-a="mix-save"><img src="/ui/sys_mixes_add" alt=""></div></div></div>`);
 
     // slots; with the studio panel open, volume lines across each card (dual side-by-side stems for Wild cards in 2-color slots)
     const WILD_DUAL = {
@@ -516,18 +516,7 @@
     const pVols = mix.partVolumes || [];
     const slots = layer('f-slots');
     const isTenSlots = state.pads.length > 5;
-    if (isTenSlots && !document.getElementById('db10-style')) {
-      const ds = document.createElement('style'); ds.id = 'db10-style';
-      ds.textContent = `.db10-wrap{position:absolute;left:0;right:0;top:134px;bottom:164px;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:0 54px;box-sizing:border-box}
-        .db10-sec{display:flex;flex-direction:column;gap:8px;background:rgba(12,14,24,.62);border:1.5px solid rgba(255,255,255,.12);border-radius:20px;padding:10px 22px 14px;box-sizing:border-box}
-        .db10-sec.b2{border-color:rgba(0,229,255,.32);background:rgba(8,16,28,.66)}
-        .db10-hdr{display:flex;align-items:center;justify-content:space-between;font:900 18px/1 var(--o-avenir,sans-serif);letter-spacing:.18em;color:#cfd8ef;padding:0 6px}
-        .db10-hdr .st{font-size:14px;letter-spacing:.12em;padding:4px 12px;border-radius:99px;background:#ffffff14;color:#9eaac6}
-        .db10-hdr .st.ok{background:#39FF9E26;color:#8FFFC8;border:1px solid #39FF9E66}
-        .db10-row.o-slots{position:relative !important;top:auto !important;left:auto !important;right:auto !important;width:100% !important;transform:none !important;display:grid !important;grid-template-columns:repeat(5,1fr);gap:24px;justify-items:center;align-items:center}
-        .db10-row.o-slots .o-slot{width:290px !important;height:290px !important;margin:0 !important}`;
-      document.head.appendChild(ds);
-    }
+    document.body.classList.toggle('db10-active', isTenSlots);
     if (!volDrag && !window.__slotDragging) {
       if (isTenSlots) {
         const b1Meta = b1Live ? `CONNECTED${state.board?.battery >= 0 ? ' · ' + state.board.battery + '%' : ''}` : (state.board?.state || 'SCANNING').toUpperCase();
@@ -3446,7 +3435,8 @@
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_MusicVolume', 'Music')}<div class="rt">${slider('music', st.music, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_EffectsVolume', 'Sound effects')}<div class="rt">${slider('effects', st.effects, !st.audio)}</div></div>`,
       `<div class="st-row${st.audio ? '' : ' off'}">${LU('Menu_Settings_CrowdVolume', 'Crowd')}<div class="rt">${slider('crowd', st.crowd ?? 1, !st.audio)}</div></div>`,
-      b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : 'NOT CONNECTED'}</div></div>` : '',
+      b.enabled ? `<div class="st-row${b.state === 'connected' ? '' : ' link'}" ${b.state === 'connected' ? 'data-a="bd-batt"' : 'data-a="bd-open"'}>${LU('Menu_Settings_BoardSettings', 'Board')}<div class="rt">${b.state === 'connected' ? `BATTERY ${b.battery >= 0 ? b.battery + '%' : '—'}` : (b.state === 'disconnected' ? 'DISCONNECTED · TAP TO CONNECT' : 'NOT CONNECTED')}</div></div>` : '',
+      b.enabled ? `<div class="st-row${b.state === 'connected' ? ' link' : ' off'}" ${b.state === 'connected' ? 'data-a="bd-disconnect"' : ''}>DISCONNECT BOARD<div class="rt" style="color:${b.state === 'connected' ? '#FF5E7E' : '#808090'}">${b.state === 'connected' ? 'DISCONNECT' : (b.state === 'disconnected' ? 'DISCONNECTED' : 'NOT CONNECTED')}</div></div>` : '',
       `<div class="st-row link" data-a="st-updates">UPDATES<div class="rt" style="color:#39FF9E;font-size:26px;white-space:nowrap">CHECK FOR UPDATES ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-cardbox">CARD BOX SIZE<div class="rt">${esc(cardBoxLabel(st))} ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-uistyle">UI STYLE<div class="rt">${uiStyleLabel(st)} ${arr}</div></div>`,
@@ -4085,13 +4075,13 @@
     let el = document.getElementById('bd-layer');
     if (!el) { el = document.createElement('div'); el.id = 'bd-layer'; }
     if (stage.lastElementChild !== el) stage.appendChild(el);
-    if (!bdPanelAuto && b.enabled && b.state !== 'connected') { bdPanelAuto = true; bdPanel = true; }
+    if (!bdPanelAuto && b.enabled && b.state !== 'connected' && b.state !== 'disconnected') { bdPanelAuto = true; bdPanel = true; }
     if (b.state === 'connected' && bdPanel) bdPanel = false;               // auto-dismiss once the board is ready
     if (b.forcedOff && !bdForcedSeen) { bdForcedSeen = true; bdPopup = 'forced'; }
     if (b.state === 'connected') bdForcedSeen = false;
     let html = '';
-    // battery: shown while connected and low (always in Settings); blinks when critical
-    if (b.state === 'connected' && b.batteryLevel >= 0 && (b.batteryLow || window.__menu === 'settings')) {
+    // battery: shown while connected and low (hidden in Settings); blinks when critical
+    if (b.state === 'connected' && b.batteryLevel >= 0 && b.batteryLow && window.__menu !== 'settings') {
       const lv = Math.max(0, Math.min(1, b.batteryLevel)), hue = Math.round(Math.max(0, Math.min(1, (lv - .25) / .5)) * 120);
       html += `<div class="bd-batt${b.batteryCritical ? ' crit' : ''}" data-a="bd-batt" title="DropMix board battery"><i style="width:${Math.round(lv * 100)}%;background:hsl(${hue},85%,50%)"></i></div>`;
     }
@@ -4945,8 +4935,16 @@
       else if (a === 'pz-menu') confirmBox(LT('Pause_ConfirmQuit', 'Leave this game?').toUpperCase(), () => { pauseOpen = false; post('/api/pause', { on: false }); leaveDoubleBoardIfActive(); goMain(); });
       else if (a === 'pz-restart') confirmBox(LT('Pause_ConfirmRestart', 'Start this game over?').toUpperCase(), () => { pauseOpen = false; post('/api/pause', { on: false }); const id = (lastState.mode || {}).id; stage.innerHTML = ''; stage._mode = null; if (id) post('/api/mode', { mode: id }); });
       else if (a === 'to-main') { leaveDoubleBoardIfActive(); goMain(); }
-      else if (a === 'bd-open') { bdPanel = true; window.OrigUI.render(lastState); }
+      else if (a === 'bd-open') { bdPanel = true; if ((lastState.board || {}).state === 'disconnected') post('/api/board/wake', {}); window.OrigUI.render(lastState); }
       else if (a === 'bd-retry') post('/api/board/retry', {});
+      else if (a === 'bd-disconnect') {
+        haptic('tap');
+        post('/api/board/disconnect', {}).then(() => {
+          bdPanel = false;
+          if (window.OMToast) window.OMToast('DROPMIX BOARD DISCONNECTED');
+          window.OrigUI.render(lastState);
+        }).catch(() => {});
+      }
       else if (a === 'bd-close') { bdPanel = false; window.OrigUI.render(lastState); }
       else if (a === 'bd-batt') { bdPopup = 'batt'; window.OrigUI.render(lastState); }
       else if (a === 'bd-unknown') { bdPopup = 'unknown'; window.OrigUI.render(lastState); }
@@ -8295,8 +8293,9 @@
       cl.toggle('scr-cards', scrNow === 'cards');
       cl.toggle('scr-mixes', scrNow === 'mixes');
       cl.toggle('scr-settings', scrNow === 'settings');
-      cl.toggle('scr-free', !scrNow && midNow === 'freestyle');
-      cl.toggle('studio-open', !scrNow && midNow === 'freestyle' && !!(state.mix && state.mix.studioOpen));
+      cl.toggle('scr-free', !scrNow && (midNow === 'freestyle' || midNow === 'doubleboard'));
+      cl.toggle('db10-active', !scrNow && midNow === 'doubleboard');
+      cl.toggle('studio-open', !scrNow && (midNow === 'freestyle' || midNow === 'doubleboard') && !!(state.mix && state.mix.studioOpen));
       if (pendingCam && !window.__menu && stage._mode) { const dir = pendingCam; pendingCam = null; triggerCam(dir); }
       return r;
     },
