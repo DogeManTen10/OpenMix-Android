@@ -204,7 +204,7 @@
   function shouldShow(st) {
     if (!isEnabled()) return false;
     if (!st || !lines.length) return false;
-    if (document.getElementById('om-dh') || document.getElementById('om-cstudio') || document.getElementById('om-cp-layer') || document.getElementById('dc-layer') || document.getElementById('pc-remote-layer') || document.getElementById('om-adj-layer') || document.getElementById('om-ps-layer') || document.getElementById('om-ho-layer') || document.getElementById('om-tent-layer') || document.getElementById('rm-layer') || document.getElementById('dk-layer') || document.getElementById('cs-layer') || document.getElementById('upd-layer') || document.getElementById('drpc-layer') || document.querySelector('#ostage .f-info')) return false;
+    if (document.getElementById('om-dh') || document.getElementById('om-cstudio') || document.getElementById('om-cp-layer') || document.getElementById('dc-layer') || document.getElementById('om-adj-layer') || document.getElementById('om-ps-layer') || document.getElementById('om-ho-layer') || document.getElementById('om-tent-layer') || document.getElementById('rm-layer') || document.getElementById('dk-layer') || document.getElementById('cs-layer') || document.getElementById('upd-layer') || document.getElementById('drpc-layer') || document.querySelector('#ostage .f-info')) return false;
     const ssEl = document.getElementById('om-ss');
     if (ssEl) {
       // Never show lyrics over the pure decorative Edge-to-Edge Art screensaver!

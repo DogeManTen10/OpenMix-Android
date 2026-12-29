@@ -40,13 +40,13 @@
 
   function getTimeoutSec() {
     try {
-      const v = localStorage.getItem('om-ss-sec');
+      const v = localStorage.getItem('om-ss-sec-v2');
       if (v !== null) return Math.max(0, parseInt(v, 10) || 0);
     } catch {}
-    return 60; // Default 60s idle while playing music
+    return 300; // Default 5 minutes of inactivity (no cards played or screen touched)
   }
   function setTimeoutSec(sec) {
-    try { localStorage.setItem('om-ss-sec', String(sec)); } catch {}
+    try { localStorage.setItem('om-ss-sec-v2', String(sec)); } catch {}
   }
 
   function activeTheme() {
@@ -520,26 +520,41 @@
     lastActivityAt = performance.now();
   }
 
+  let lastActivitySig = null;
   function onState(st) {
     lastState = st;
-    const tops = ((st && st.pads) || []).map(p => p && p.top ? p.top.cid : null);
+    const pads = (st && st.pads) || [];
+    const tops = pads.map(p => p && p.top ? p.top.cid : null);
     if (lastKnownTops) {
       tops.forEach((cid, i) => { if (cid && cid !== lastKnownTops[i]) focusSlot = i; });
     }
+    const sig = pads.map(p => `${p && p.top ? p.top.cid : ''}:${p ? (p.count || 0) : 0}`).join('|')
+      + '#' + ((st && st.mode && st.mode.id) || '')
+      + '#' + (st && st.paused ? '1' : '0')
+      + '#' + Math.round((st && st.mix && st.mix.tempo) || 0)
+      + '#' + ((st && st.mix && st.mix.key) || '');
+    if (lastActivitySig !== null && sig !== lastActivitySig) {
+      // Any card placed, lifted, swapped, or playback/mode change counts as activity!
+      lastActivityAt = performance.now();
+    }
+    lastActivitySig = sig;
     lastKnownTops = tops;
     if (open) renderUi();
   }
 
-  // Track user interaction for idle auto-screensaver
+  // Track user interaction for idle auto-screensaver (any touch, pointer, click, key, wheel, or card play resets the 5-min timer)
+  let lastMoveBump = 0;
   const bump = () => { lastActivityAt = performance.now(); };
-  ['pointerdown', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, bump, { passive: true }));
+  const bumpMove = () => { const now = performance.now(); if (now - lastMoveBump > 500) { lastMoveBump = now; lastActivityAt = now; } };
+  ['pointerdown', 'touchstart', 'click', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, bump, { passive: true }));
+  window.addEventListener('pointermove', bumpMove, { passive: true });
   window.addEventListener('resize', () => {
     if (open && !isVisualizerAllowed()) { close(); return; }
     resizeCanvas();
     if (open) renderUi();
   });
 
-  // Idle auto-launch check (only on PC or Unfolded foldable phones, while actively playing music!)
+  // Idle auto-launch check (only on PC or Unfolded foldable phones, after 5 min of no cards played or screen touched!)
   setInterval(() => {
     if (open) {
       if (!isVisualizerAllowed()) { close(); return; }
@@ -552,7 +567,7 @@
     if (!sec || document.hidden) return;
     if (window.__menu || document.getElementById('dc-layer') || document.getElementById('dk-layer') || document.getElementById('us-layer')) return;
     const mid = (lastState && lastState.mode && lastState.mode.id) || '';
-    if (mid !== 'freestyle' && mid !== 'mixplay') return;
+    if (mid !== 'freestyle' && mid !== 'doubleboard' && mid !== 'mixplay') return;
     if (!activePads(lastState).length) return;
     if ((performance.now() - lastActivityAt) >= sec * 1000) launch(lastState);
   }, 1500);
@@ -572,9 +587,10 @@
       return !s ? 'OFF' : s < 60 ? s + ' SEC' : (s / 60) + ' MIN';
     },
     cycleTimeout: () => {
-      const opts = [0, 30, 60, 90, 180];
+      const opts = [300, 0, 60, 120, 180, 600];
       const cur = getTimeoutSec();
-      const next = opts[(opts.indexOf(cur) + 1) % opts.length];
+      const idx = opts.indexOf(cur);
+      const next = opts[(idx < 0 ? 0 : idx + 1) % opts.length];
       setTimeoutSec(next);
       lastActivityAt = performance.now();
       return next;
