@@ -30,6 +30,8 @@ public sealed class Player
     public Side Team { get; set; }
     /// <summary>This player's own virtual deck (Clash: built within the deck rules); null = draw from the shared pile.</summary>
     public List<Card>? OwnDeck { get; set; }
+    /// <summary>True for host-managed local players (solo / pass-and-play without remote phones).</summary>
+    public bool IsLocal { get; set; }
     internal string Token = "";
     internal int Connections;
     internal DateTime DisconnectedAt = DateTime.MinValue;
@@ -179,6 +181,7 @@ public sealed class Table
     {
         Run(() =>
         {
+            ClearLocalPlayersUnlocked();
             ResetTableUnlocked();
             Paused = false; _pausedAt = null;
             Mode = m;
@@ -187,6 +190,173 @@ public sealed class Table
             m.Start();
         });
         return ActionResult.Success;
+    }
+
+    void ClearLocalPlayersUnlocked()
+    {
+        var locals = PlayersByName.Where(kv => kv.Value.IsLocal).Select(kv => kv.Key).ToList();
+        foreach (var k in locals) PlayersByName.Remove(k);
+    }
+
+    Player EnsureLocalPlayerUnlocked(string name, Side team = Side.None)
+    {
+        if (PlayersByName.TryGetValue(name, out var existing))
+        {
+            existing.IsLocal = true;
+            existing.Status = PlayerStatus.Connected;
+            if (team != Side.None) existing.Team = team;
+            return existing;
+        }
+        var p = new Player
+        {
+            Name = name,
+            Team = team,
+            IsLocal = true,
+            Token = "local_" + NewToken(),
+            Connections = 1,
+            Status = PlayerStatus.Connected,
+        };
+        PlayersByName[name] = p;
+        return p;
+    }
+
+    void EnsureLocalPlayersForModeUnlocked()
+    {
+        string mid = Mode.Id;
+        if (mid == "clash")
+        {
+            bool hasRed = PlayersByName.Values.Any(p => p.Team == Side.Red && p.Status == PlayerStatus.Connected);
+            bool hasBlue = PlayersByName.Values.Any(p => p.Team == Side.Blue && p.Status == PlayerStatus.Connected);
+            if (!hasRed) EnsureLocalPlayerUnlocked("RED", Side.Red);
+            if (!hasBlue) EnsureLocalPlayerUnlocked("BLUE", Side.Blue);
+        }
+        else if (mid is "party" or "lanes" or "overdrive" or "showdown")
+        {
+            bool hasAny = PlayersByName.Values.Any(p => p.Status == PlayerStatus.Connected);
+            if (!hasAny) EnsureLocalPlayerUnlocked("LOCAL");
+        }
+    }
+
+    Player? ActiveLocalPlayerUnlocked()
+    {
+        if (Mode is ClashMode cm)
+        {
+            var side = cm.CurrentSide;
+            var exact = PlayersByName.Values.FirstOrDefault(p => p.IsLocal && p.Team == side);
+            if (exact != null) return exact;
+            return PlayersByName.Values.FirstOrDefault(p => p.IsLocal);
+        }
+        return PlayersByName.Values.FirstOrDefault(p => p.IsLocal);
+    }
+
+    public object GetLocalPlayState()
+    {
+        lock (Lock)
+        {
+            string mid = Mode.Id;
+            if (mid is not ("clash" or "party" or "lanes" or "overdrive" or "showdown"))
+                return new { active = false, mode = mid, hand = Array.Empty<object>() };
+
+            var p = ActiveLocalPlayerUnlocked();
+            // If started via physical DropMix button with no local player yet, lazily create & deal a local hand!
+            if (p == null && PlayersByName.Count == 0)
+            {
+                EnsureLocalPlayersForModeUnlocked();
+                p = ActiveLocalPlayerUnlocked();
+            }
+            if (p == null)
+                return new { active = false, mode = mid, hand = Array.Empty<object>() };
+
+            if (p.Hand.Count == 0 && mid is "lanes" or "overdrive" or "showdown")
+                DrawTo(p, mid == "lanes" ? 6 : 7);
+
+            string turnLabel = mid switch
+            {
+                "clash" when Mode is ClashMode cm => cm.CurrentSide == Side.Red ? "RED TEAM'S HAND" : "BLUE TEAM'S HAND",
+                "party" => "PARTY HAND",
+                "lanes" => "PUZZLE HAND",
+                "overdrive" => "ACTIVE DJ HAND",
+                "showdown" => "DJ BUILD HAND",
+                _ => "YOUR HAND",
+            };
+            string accent = mid == "clash" && Mode is ClashMode cm2
+                ? (cm2.CurrentSide == Side.Red ? "#EB0C6D" : "#00BFF3")
+                : "#00E5FF";
+
+            object[]? searchDeck = null;
+            if (Mode is ClashMode cm3 && cm3.SearchPlayerName != null
+                && string.Equals(cm3.SearchPlayerName, p.Name, StringComparison.OrdinalIgnoreCase)
+                && p.OwnDeck != null)
+            {
+                searchDeck = p.OwnDeck.Select(c => (object)new
+                {
+                    cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(),
+                    power = c.Power, image = c.ImageName, ability = c.Ability,
+                }).ToArray();
+            }
+
+            return new
+            {
+                active = true,
+                mode = mid,
+                player = p.Name,
+                team = p.Team.ToString(),
+                turnLabel,
+                accent,
+                canDraw = mid is "overdrive" or "showdown",
+                canClear = mid is "overdrive" or "showdown",
+                canButton = mid is "clash" or "party" or "lanes" or "overdrive" or "showdown",
+                searchDeck,
+                hand = p.Hand.Select(c => new
+                {
+                    cid = c.Cid, name = c.Name, artist = c.Artist, type = c.Type.ToString(),
+                    power = c.Power, image = c.ImageName, ability = c.Ability,
+                }).ToArray(),
+            };
+        }
+    }
+
+    public ActionResult LocalPlay(string cid, int pad)
+    {
+        ActionResult r = ActionResult.Fail("No local hand active.");
+        Run(() =>
+        {
+            var p = ActiveLocalPlayerUnlocked();
+            if (p == null) return;
+            if (pad < 0 || pad >= PadCount) { r = ActionResult.Fail("No such slot."); return; }
+            var card = p.Hand.FirstOrDefault(c => string.Equals(c.Cid, cid, StringComparison.OrdinalIgnoreCase));
+            if (card == null) { r = ActionResult.Fail("That card isn't in your hand."); return; }
+            r = Mode.Play(p, card, pad);
+        });
+        return r;
+    }
+
+    public ActionResult LocalClear(int pad)
+    {
+        ActionResult r = ActionResult.Fail("No local hand active.");
+        Run(() => { var p = ActiveLocalPlayerUnlocked(); if (p != null) r = Mode.Clear(p, pad); });
+        return r;
+    }
+
+    public ActionResult LocalDraw()
+    {
+        ActionResult r = ActionResult.Fail("No local hand active.");
+        Run(() => { var p = ActiveLocalPlayerUnlocked(); if (p != null) r = Mode.Draw(p, 1); });
+        return r;
+    }
+
+    public ActionResult LocalButton()
+    {
+        ActionResult r = ActionResult.Success;
+        Run(() => { var p = ActiveLocalPlayerUnlocked(); r = Mode.Button(p); });
+        return r;
+    }
+
+    public ActionResult LocalSearch(string cid)
+    {
+        ActionResult r = ActionResult.Fail("No search active.");
+        Run(() => { var p = ActiveLocalPlayerUnlocked(); if (p != null) r = Mode.Action(p, "search", cid); });
+        return r;
     }
 
     /// <summary>Restart the current mode (same options).</summary>
@@ -293,6 +463,7 @@ public sealed class Table
 
     void RefreshOrphan(Player p)
     {
+        if (p.IsLocal) { p.Status = PlayerStatus.Connected; return; }
         if (p.Connections == 0 && p.DisconnectedAt != DateTime.MinValue && DateTime.UtcNow - p.DisconnectedAt >= OrphanGrace)
             p.Status = PlayerStatus.Orphaned;
     }
@@ -338,7 +509,12 @@ public sealed class Table
     public ActionResult HostAction(string action, IDictionary<string, string>? args)
     {
         ActionResult r = ActionResult.Success;
-        Run(() => r = Mode.HostAction(action, args ?? new Dictionary<string, string>()));
+        Run(() =>
+        {
+            if (action.Equals("start", StringComparison.OrdinalIgnoreCase))
+                EnsureLocalPlayersForModeUnlocked();
+            r = Mode.HostAction(action, args ?? new Dictionary<string, string>());
+        });
         return r;
     }
 

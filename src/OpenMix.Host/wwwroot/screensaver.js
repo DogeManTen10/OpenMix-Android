@@ -143,6 +143,12 @@
       #om-ss .ss-card .smtr{position:absolute;left:0;right:0;bottom:0;height:3px;background:var(--sc,#fff);transform-origin:left center;transform:scaleX(0)}
       #om-ss .ss-hint{position:relative;z-index:2;text-align:center;font:700 10px/1 inherit;letter-spacing:.18em;color:rgba(255,255,255,.46);
         padding-bottom:10px;text-transform:uppercase}
+      /* Unfolded Foldable: shift title/artist/genres slightly lower & leave dedicated room above the 5-slot dock for lyrics */
+      body.fold-tall #om-ss .ss-mid{justify-content:flex-start;padding-top:clamp(18px,3.6vh,42px);padding-bottom:clamp(108px,13vh,152px);gap:18px}
+      body.fold-tall #om-ss .ss-art-box{width:min(38vh,56vw,380px)}
+      body.fold-tall #om-ss .ss-meta{margin-top:16px;display:flex;flex-direction:column;align-items:center;gap:7px}
+      body.fold-tall #om-ss.m-pulse .ss-mid{justify-content:center;padding-top:6px;padding-bottom:120px}
+      body.fold-tall #om-ss.m-artframe .ss-mid{padding:0}
       @media (max-width:640px){
         #om-ss .ss-dock{gap:6px;padding:4px 10px 10px}
         #om-ss .ss-card{flex-direction:column;padding:5px;gap:4px;text-align:center}

@@ -389,6 +389,14 @@ public class MainActivity : Activity, ISensorEventListener
 
         if (File.Exists(IOPath.Combine(_root, ContentMarker)) && File.Exists(IOPath.Combine(_root, "data", "cards.csv")))
         {
+            // Upgrade existing installs automatically if bundled HD card art hasn't been unpacked yet
+            var hdDir = IOPath.Combine(_root, "cardassets", "card_hd");
+            int hdCount = Directory.Exists(hdDir) ? Directory.GetFiles(hdDir, "*.jpg").Length : 0;
+            if (hdCount < 400 && HasBundledContent())
+            {
+                ExtractHdUpgradeAndBoot();
+                return;
+            }
             BootNow();
             return;
         }
@@ -564,6 +572,86 @@ public class MainActivity : Activity, ISensorEventListener
                     ShowStartupError("ExtractContent", ex);
                 });
             }
+        });
+    }
+
+    private void ExtractHdUpgradeAndBoot()
+    {
+        _extracting = true;
+        var box = new global::Android.Widget.LinearLayout(this) { Orientation = global::Android.Widget.Orientation.Vertical };
+        box.SetGravity(GravityFlags.Center);
+        box.SetBackgroundColor(Color.ParseColor("#0A0A0E"));
+        box.SetPadding(72, 64, 72, 64);
+
+        var title = new global::Android.Widget.TextView(this) { Text = "UPGRADING TO HD CARD ART", TextSize = 24f, Gravity = GravityFlags.Center };
+        title.SetTextColor(Color.White);
+        title.SetTypeface(null, TypefaceStyle.Bold);
+        title.SetPadding(0, 0, 0, 14);
+        box.AddView(title);
+
+        var sub = new global::Android.Widget.TextView(this) { Text = "Unpacking 440 HD card artworks (one-time upgrade)...", TextSize = 14f, Gravity = GravityFlags.Center };
+        sub.SetTextColor(Color.ParseColor("#BBBBCC"));
+        sub.SetPadding(0, 0, 0, 28);
+        box.AddView(sub);
+
+        var bar = new global::Android.Widget.ProgressBar(this, null, global::Android.Resource.Attribute.ProgressBarStyleHorizontal) { Max = 475, Progress = 0 };
+        var barLp = new global::Android.Widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, ViewGroup.LayoutParams.WrapContent);
+        barLp.SetMargins(0, 0, 0, 14);
+        bar.LayoutParameters = barLp;
+        box.AddView(bar);
+
+        var status = new global::Android.Widget.TextView(this) { Text = "Preparing HD art...", TextSize = 13f, Gravity = GravityFlags.Center };
+        status.SetTextColor(Color.ParseColor("#888899"));
+        box.AddView(status);
+        SetContentView(box);
+
+        var targetRoot = _root;
+        _ = Task.Run(() =>
+        {
+            try
+            {
+                using var rawStream = Assets!.Open("openmix_content.zip");
+                using var zis = new Java.Util.Zip.ZipInputStream(rawStream);
+                var buf = new byte[65536];
+                var createdDirs = new HashSet<string>(StringComparer.Ordinal);
+                int unpacked = 0;
+                var lastUi = DateTime.UtcNow;
+
+                Java.Util.Zip.ZipEntry? entry;
+                while ((entry = zis.NextEntry) != null)
+                {
+                    var name = (entry.Name ?? "").Replace('\\', '/').TrimStart('/');
+                    if (!entry.IsDirectory && !name.Contains("..")
+                        && (name.StartsWith("cardassets/card_hd/", StringComparison.OrdinalIgnoreCase)
+                            || name.StartsWith("assets_raw/hd_icons/", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var destPath = IOPath.Combine(targetRoot, name);
+                        var dir = IOPath.GetDirectoryName(destPath);
+                        if (!string.IsNullOrEmpty(dir) && createdDirs.Add(dir)) Directory.CreateDirectory(dir);
+                        using var fs = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536);
+                        int n;
+                        while ((n = zis.Read(buf, 0, buf.Length)) > 0) fs.Write(buf, 0, n);
+                        unpacked++;
+                        if ((unpacked & 7) == 0 || (DateTime.UtcNow - lastUi).TotalMilliseconds > 150)
+                        {
+                            lastUi = DateTime.UtcNow;
+                            int cur = unpacked;
+                            RunOnUiThread(() => { bar.Progress = Math.Min(475, cur); status.Text = $"{cur} / 471 HD assets unpacked"; });
+                        }
+                    }
+                    zis.CloseEntry();
+                }
+                Log.Info("OpenMix", $"HD art upgrade unpacked {unpacked} files into {targetRoot}");
+            }
+            catch (Exception ex)
+            {
+                Log.Warn("OpenMix", $"HD art upgrade skipped: {ex.Message}");
+            }
+            RunOnUiThread(() =>
+            {
+                _extracting = false;
+                BootNow();
+            });
         });
     }
 

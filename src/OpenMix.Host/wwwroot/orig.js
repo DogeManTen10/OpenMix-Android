@@ -221,7 +221,7 @@
     const url = (window.__joinUrl || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
     setHtml(layer('p-base'), `<div class="o-dots"></div>
       <div class="o-topbar"><div class="l"><img data-a="mn-go" data-to="modes" src="/ui/sys_back" alt="back" style="filter:invert(0)"></div>${LU('Menu_PartySetup', 'PARTY')}<div class="r"><img data-a="scores" src="/ui/sys_leaderboard_icon" alt=""><span data-a="connect" class="cn-ic" title="Connect a phone" aria-label="Connect a phone">${WIFI_SVG}</span></div></div>
-      <div class="o-center" style="justify-content:flex-start;top:195px"><div class="o-heavy" style="font-size:84px;letter-spacing:.09em">${players.length ? LU('IconSelect_AddIcon', 'PLACE A DECK TO JOIN') : 'JOIN ON YOUR PHONE'}</div></div>
+      <div class="o-center" style="justify-content:flex-start;top:195px"><div class="o-heavy" style="font-size:74px;letter-spacing:.09em">${players.length ? LU('IconSelect_AddIcon', 'PLACE A DECK TO JOIN') : 'PLAY LOCAL OR JOIN ON PHONES'}</div></div>
       <div class="o-slots" style="top:375px">${slotsHtml(state, { label, join })}</div>
       <div class="o-center" style="justify-content:flex-start;top:735px">
         <div class="o-heavy o-click" data-a="start" style="font-size:80px;pointer-events:auto">${LU('Party_HitButton', 'BEGIN: <sprite name="dropmix">')}</div>
@@ -969,19 +969,18 @@
   let cPrev = null, cTops = null, cOwners = null, cPlays = [], cPopSeen = null, cFlip = null, cFx = null, cFxSeen = null, cHandShow = 0, cFinShown = false;
   function clashLobby(state, m) {
     const red = m.red?.players || [], blue = m.blue?.players || [];
-    const named = (side, list) => list.length
-      ? `<div><div class="c-team" data-a="c-reroll" data-side="${side}" title="Tap for another icon" style="cursor:pointer;position:relative;margin:0 auto;width:150px;height:150px;-webkit-mask-image:url('/ui/${TEAM_ICON[side]}');mask-image:url('/ui/${TEAM_ICON[side]}')"></div><small>${list.map(esc).join(' & ').toUpperCase()}</small></div>` : null;
+    const named = (side, list) => `<div><div class="c-team" data-a="c-reroll" data-side="${side}" title="Tap for another icon" style="cursor:pointer;position:relative;margin:0 auto;width:150px;height:150px;-webkit-mask-image:url('/ui/${TEAM_ICON[side]}');mask-image:url('/ui/${TEAM_ICON[side]}')"></div><small>${(list.length ? list.map(esc).join(' & ') : side + ' (LOCAL)').toUpperCase()}</small></div>`;
     const label = k => k === 0 ? named('Red', red) : k === 4 ? named('Blue', blue) : null;
     const join = k => (k === 1 && !red.length) || (k === 3 && !blue.length);
     const ready = red.length && blue.length;
     setHtml(layer('c-base'), `<div class="o-dots"></div>
       <div class="o-topbar"><div class="l"><img data-a="mn-go" data-to="modes" src="/ui/sys_back" alt="back"></div>${LU('Menu_IconSelect', 'CLASH')}<div class="r"><span data-a="connect" class="cn-ic" title="Connect a phone" aria-label="Connect a phone">${WIFI_SVG}</span></div></div>
-      <div class="o-center" style="justify-content:flex-start;top:195px"><div class="o-heavy" style="font-size:84px;letter-spacing:.09em">${ready ? LU('IconSelect_HitButton', 'BEGIN: <sprite name="dropmix">') : 'JOIN A TEAM ON YOUR PHONE'}</div></div>
+      <div class="o-center" style="justify-content:flex-start;top:195px"><div class="o-heavy o-click" data-a="start" style="font-size:82px;letter-spacing:.09em;pointer-events:auto">${ready ? LU('IconSelect_HitButton', 'BEGIN: <sprite name="dropmix">') : 'VERSUS · TAP TO PLAY LOCAL'}</div></div>
       <div class="o-slots" style="top:375px">${slotsHtml(state, { label, join })}</div>
       <img src="/ui/shadow_clash_color" alt="" style="position:absolute;left:810px;top:350px;width:300px;pointer-events:none" onerror="this.remove()">
-      <div class="o-center" style="justify-content:flex-start;top:760px">
-        ${ready ? `<div class="o-heavy o-click" data-a="start" style="font-size:40px;letter-spacing:.14em;pointer-events:auto">TAP TO START</div>` : ''}
-        <div class="o-heavy" style="font-size:32px;letter-spacing:.14em;margin-top:12px;line-height:1.5">${LU('IconSelect_CardsClash', 'Solo team: 30\nTeam of two: 15 each')}</div></div>
+      <div class="o-center" style="justify-content:flex-start;top:755px">
+        <div class="o-heavy o-click" data-a="start" style="font-size:44px;letter-spacing:.14em;pointer-events:auto;padding:10px 36px;border-radius:999px;background:#fff;color:#08080c">${ready ? 'TAP TO START' : '▶ PLAY LOCAL 1v1'}</div>
+        <div class="o-heavy" style="font-size:30px;letter-spacing:.14em;margin-top:14px;line-height:1.45">${LU('IconSelect_CardsClash', 'Solo team: 30\nTeam of two: 15 each')}</div></div>
       ${drawer('clash', `${m.target || 21} POINTS`, m.timerLimit ? `${`0:${String(m.timerLimit).padStart(2, '0')}`.replace('0:60', '1:00')} TIMER` : LU('ClashSettings_NoTimerTitle', 'UNTIMED'), true,
         [{ a: 'c-score', stops: ['15', '21'], i: (m.target || 21) === 15 ? 0 : 1 }, { a: 'c-timer', stops: ['OFF', '0:15', '0:30', '1:00'], i: [0, 15, 30, 60].indexOf(m.timerLimit || 0) }])}`);
   }
@@ -2036,7 +2035,7 @@
     .cn-ic svg { pointer-events: none; }
     .col-wrap { position: absolute; left: 0; right: 0; top: 136px; height: 804px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
     .col-wrap::-webkit-scrollbar { display: none; }
-    .col-row { display: flex; width: max-content; min-width: 100%; gap: 64px; padding: 0 72px; height: 100%; align-items: flex-start; box-sizing: border-box; }
+    .col-row { display: flex; width: max-content; min-width: 100%; gap: 112px; padding: 0 72px; height: 100%; align-items: flex-start; box-sizing: border-box; }
     .col-stats { flex: none; width: 500px; padding-top: 8px; }
     .col-stats h3 { margin: 0; font-size: 34px; font-weight: 800; letter-spacing: .12em; } .col-stats h4 { margin: 0 0 28px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #b6b6c6; }
     .col-stats .st { display: flex; align-items: center; gap: 30px; margin-bottom: 38px; }
@@ -2045,7 +2044,7 @@
     .col-season { flex: none; display: flex; flex-direction: column; padding-top: 8px; }
     .col-season-h { width: 100%; height: 42px; margin-bottom: 2px; }
     .col-season-h span { display: inline-block; position: sticky; left: 72px; font-size: 32px; font-weight: 800; letter-spacing: .12em; color: #fff; white-space: nowrap; line-height: 40px; }
-    .col-season-grps { display: flex; gap: 56px; align-items: flex-start; }
+    .col-season-grps { display: flex; gap: 96px; align-items: flex-start; }
     .col-grp { flex: none; display: flex; flex-direction: column; min-width: max-content; }
     .col-grp-h { width: 100%; height: 40px; margin-bottom: 18px; }
     .col-grp-h span { display: inline-block; position: sticky; left: 72px; font-size: 30px; font-weight: 400; letter-spacing: .12em; color: #c4c4d4; white-space: nowrap; line-height: 38px; }
@@ -3438,7 +3437,7 @@
         const kinds = [...new Set(d.decks.map(x => x.kind))];
         const seasons = [];
         for (const k of kinds) {
-          const g = d.decks.filter(x => x.kind === k);
+          const g = d.decks.filter(x => x.kind === k).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
           const [h3, h4] = KIND[k] || [k.toUpperCase(), ''];
           let sec = seasons.length && seasons[seasons.length - 1].h3 === h3 ? seasons[seasons.length - 1] : null;
           if (!sec) { sec = { h3, groups: [] }; seasons.push(sec); }
@@ -5834,7 +5833,8 @@
     };
   }
   function syncDigitalCardsUi() {
-    const enabled = !!(settingsCache && settingsCache.digitalCards);
+    const isFreestyle = !window.__menu && !!(lastState && lastState.mode && lastState.mode.id === 'freestyle');
+    const enabled = !!(settingsCache && settingsCache.digitalCards && isFreestyle);
     let fab = document.getElementById('dc-fab');
     if (enabled) {
       ensureDcStyle();
@@ -7070,7 +7070,7 @@
         const isMuted = (vols[k] ?? 0.683) < 0.04;
         const isSolo = ttSoloSlot === k;
         if (!c) {
-          return `<div class="tt-slot empty" data-ttslot="${k}" style="--c:${GLOW[k][0]}66"><span>SLOT ${k + 1}</span>${settingsCache && settingsCache.digitalCards ? `<button class="tt-pick" data-tt="pick" data-k="${k}">+ PICK</button>` : ''}<div class="mvu"></div></div>`;
+          return `<div class="tt-slot empty" data-ttslot="${k}" style="--c:${GLOW[k][0]}66"><span>SLOT ${k + 1}</span>${isFree && settingsCache && settingsCache.digitalCards ? `<button class="tt-pick" data-tt="pick" data-k="${k}">+ PICK</button>` : ''}<div class="mvu"></div></div>`;
         }
         const dual = c.type === 'Wild' ? TT_WILD[k] : null;
         const pv = pVols[k] || [0.683, 0.683];
@@ -7263,6 +7263,202 @@
     requestAnimationFrame(frame);
   }
 
+  // ---- Local On-Screen Game Hand Dock (Clash/Versus, Party, Puzzle, Overdrive, Showdown) ----
+  let lpState = null, lpVer = -1, lpSelCid = null, lpCollapsed = false, lpClearMode = false, lpFetching = false;
+  const LP_SLOT_LEGAL = { Lead: [0], Loop: [0, 1, 2], Beat: [2, 3, 4], Bass: [4], Wild: [0, 1, 2, 3, 4], Fx: [0, 1, 2, 3, 4] };
+  const LP_SLOT_COL = ['#FFF100', '#EB0C6D', '#B266FF', '#00BFF3', '#50B048'];
+  function ensureLocalPlayStyle() {
+    if (document.getElementById('lp-style')) return;
+    const s = document.createElement('style'); s.id = 'lp-style';
+    s.textContent = `
+      #om-lp-dock{position:fixed;left:50%;bottom:max(8px,env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:8800;
+        width:min(980px,96vw);background:rgba(10,10,16,.93);border:1.5px solid var(--lp-ac,#00E5FF);border-radius:18px;
+        box-shadow:0 12px 44px rgba(0,0,0,.85),0 0 24px -6px var(--lp-ac,#00E5FF);padding:8px 10px 10px;box-sizing:border-box;
+        font-family:var(--o-avenir,system-ui,sans-serif);color:#fff;backdrop-filter:blur(12px);user-select:none;-webkit-user-select:none}
+      #om-lp-dock.min{width:auto;padding:7px 14px;border-radius:999px;cursor:pointer}
+      #om-lp-dock .lp-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:7px}
+      #om-lp-dock .lp-lbl{font:900 11px/1 inherit;letter-spacing:.14em;color:var(--lp-ac,#00E5FF);text-transform:uppercase;margin-right:auto;white-space:nowrap}
+      #om-lp-dock .lp-slots{display:flex;align-items:center;gap:5px}
+      #om-lp-dock .lp-sl{min-width:34px;height:30px;padding:0 8px;border-radius:8px;border:1.5px solid var(--sc,#fff);background:rgba(255,255,255,.07);
+        color:#fff;font:900 12px/1 inherit;cursor:pointer;transition:transform .1s,opacity .15s,background .15s}
+      #om-lp-dock .lp-sl.lit{background:var(--sc,#fff);color:#06060a;box-shadow:0 0 14px var(--sc,#fff)}
+      #om-lp-dock .lp-sl.dim{opacity:.24;pointer-events:none}
+      #om-lp-dock .lp-sl:active{transform:scale(.92)}
+      #om-lp-dock .lp-act{height:30px;padding:0 11px;border-radius:999px;border:1.5px solid rgba(255,255,255,.32);background:rgba(255,255,255,.1);
+        color:#fff;font:800 10.5px/1 inherit;letter-spacing:.1em;cursor:pointer;white-space:nowrap}
+      #om-lp-dock .lp-act.dm{background:linear-gradient(135deg,#EB0C6D,#FFF100 45%,#00BFF3);color:#06060a;border-color:#fff;font-weight:900}
+      #om-lp-dock .lp-act.on{background:#ff3b5c;border-color:#ff3b5c;color:#fff}
+      #om-lp-dock .lp-act:active{transform:scale(.93)}
+      #om-lp-dock .lp-cards{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+      #om-lp-dock .lp-cards::-webkit-scrollbar{display:none}
+      #om-lp-dock .lp-c{flex:none;width:96px;background:#141420;border:2px solid #ffffff22;border-radius:11px;overflow:hidden;cursor:pointer;
+        transition:transform .14s,border-color .14s,box-shadow .14s}
+      #om-lp-dock .lp-c.sel{border-color:#fff;transform:translateY(-5px);box-shadow:0 8px 20px var(--cc,#fff6)}
+      #om-lp-dock .lp-c .im{position:relative;width:100%;height:72px;background:#000}
+      #om-lp-dock .lp-c .im img{width:100%;height:100%;object-fit:cover;display:block}
+      #om-lp-dock .lp-c .tag{position:absolute;top:4px;right:4px;padding:2px 5px;border-radius:5px;background:rgba(0,0,0,.82);
+        font:900 9px/1 inherit;color:var(--cc,#fff);letter-spacing:.06em}
+      #om-lp-dock .lp-c .br{height:4px;background:var(--cb,#fff)}
+      #om-lp-dock .lp-c .tx{padding:4px 5px 5px}
+      #om-lp-dock .lp-c b{display:block;font:800 10px/1.15 inherit;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #om-lp-dock .lp-c span{display:block;font:600 9px/1.15 inherit;color:#a0a4b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      #om-lp-search{position:fixed;inset:0;z-index:9300;background:rgba(4,5,10,.9);display:flex;align-items:center;justify-content:center;padding:18px}
+      #om-lp-search .lps-box{width:min(760px,94vw);max-height:82vh;background:#10101a;border:2px solid #00E5FF;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;color:#fff;font-family:var(--o-avenir,sans-serif)}
+      #om-lp-search .lps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;overflow-y:auto}
+      #om-lp-search .lps-card{background:#181826;border:1.5px solid #ffffff28;border-radius:10px;overflow:hidden;cursor:pointer;text-align:left}
+      #om-lp-search .lps-card img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+      #om-lp-search .lps-card b{display:block;padding:5px 6px 6px;font:800 11px/1.2 inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      @media (max-width:600px){
+        #om-lp-dock .lp-c{width:82px}
+        #om-lp-dock .lp-c .im{height:60px}
+      }
+    `;
+    document.head.appendChild(s);
+  }
+  function renderLocalPlayDock() {
+    const m = (lastState && lastState.mode) || {};
+    const liveMode = !window.__menu && ['clash', 'party', 'lanes', 'overdrive', 'showdown'].includes(m.id)
+      && m.phase !== 'lobby' && m.phase !== 'over'
+      && !(m.id === 'showdown' && (m.phase === 'vote' || m.phase === 'reveal' || m.phase === 'matchup' || m.phase === 'switchdeck'));
+    let dock = document.getElementById('om-lp-dock');
+    let srch = document.getElementById('om-lp-search');
+    if (!liveMode || !lpState || !lpState.active) {
+      if (dock) dock.remove();
+      if (srch) srch.remove();
+      lpSelCid = null; lpClearMode = false;
+      return;
+    }
+    ensureLocalPlayStyle();
+    const hand = Array.isArray(lpState.hand) ? lpState.hand : [];
+    if (lpSelCid && !hand.some(c => c.cid === lpSelCid)) lpSelCid = null;
+    const selCard = hand.find(c => c.cid === lpSelCid) || null;
+    const legal = selCard ? (LP_SLOT_LEGAL[selCard.type] || [0, 1, 2, 3, 4]) : null;
+    const ac = lpState.accent || '#00E5FF';
+
+    if (!dock) {
+      dock = document.createElement('div'); dock.id = 'om-lp-dock';
+      document.body.appendChild(dock);
+      dock.onclick = async ev => {
+        const minHit = ev.target.closest('#om-lp-dock.min');
+        if (minHit) { lpCollapsed = false; haptic('tap'); renderLocalPlayDock(); return; }
+        const btn = ev.target.closest('[data-lpa]');
+        if (btn) {
+          const act = btn.dataset.lpa;
+          haptic('tap');
+          if (act === 'hide') { lpCollapsed = true; lpClearMode = false; renderLocalPlayDock(); return; }
+          if (act === 'clearmode') { lpClearMode = !lpClearMode; lpSelCid = null; renderLocalPlayDock(); return; }
+          if (act === 'draw') {
+            const r = await fetch('/api/local/draw', { method: 'POST' }).then(x => x.json()).catch(() => ({}));
+            if (r.error) showToast(r.error); else fetchLocalPlayState(true);
+            return;
+          }
+          if (act === 'dm') {
+            uiSfx('button_select');
+            const r = await fetch('/api/local/button', { method: 'POST' }).then(x => x.json()).catch(() => ({}));
+            if (r.error) showToast(r.error); else fetchLocalPlayState(true);
+            return;
+          }
+          if (act === 'slot') {
+            const pad = +btn.dataset.pad;
+            if (lpClearMode) {
+              lpClearMode = false;
+              const r = await fetch('/api/local/clear', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pad }) }).then(x => x.json()).catch(() => ({}));
+              if (r.error) showToast(r.error); else fetchLocalPlayState(true);
+              renderLocalPlayDock();
+              return;
+            }
+            if (!lpSelCid) { showToast('TAP A CARD IN YOUR HAND FIRST'); return; }
+            const cid = lpSelCid;
+            lpSelCid = null;
+            const r = await fetch('/api/local/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid, pad }) }).then(x => x.json()).catch(() => ({}));
+            if (r.error) { showToast(r.error); lpSelCid = cid; }
+            else { uiSfx('button_select'); fetchLocalPlayState(true); }
+            renderLocalPlayDock();
+            return;
+          }
+        }
+        const cardEl = ev.target.closest('[data-lpcid]');
+        if (cardEl) {
+          const cid = cardEl.dataset.lpcid;
+          haptic('tap');
+          lpClearMode = false;
+          if (lpSelCid === cid) {
+            // Second tap on selected card: quick-play to first legal slot!
+            const c = (lpState?.hand || []).find(x => x.cid === cid);
+            const slots = c ? (LP_SLOT_LEGAL[c.type] || [0, 1, 2, 3, 4]) : [0];
+            const pads = (lastState && lastState.pads) || [];
+            const emptyPref = slots.find(s => !pads[s]?.top);
+            const targetPad = emptyPref != null ? emptyPref : slots[0];
+            lpSelCid = null;
+            const r = await fetch('/api/local/play', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid, pad: targetPad }) }).then(x => x.json()).catch(() => ({}));
+            if (r.error) { showToast(r.error); lpSelCid = cid; }
+            else { uiSfx('button_select'); fetchLocalPlayState(true); }
+          } else {
+            lpSelCid = cid;
+          }
+          renderLocalPlayDock();
+        }
+      };
+    }
+
+    dock.style.setProperty('--lp-ac', ac);
+    dock.classList.toggle('min', lpCollapsed);
+    if (lpCollapsed) {
+      dock.innerHTML = `<span class="lp-lbl" style="margin:0">🃏 ${esc(lpState.turnLabel || 'HAND')} (${hand.length}) · TAP TO OPEN</span>`;
+    } else {
+      const dmLbl = m.id === 'showdown' ? '🔒 LOCK MIX' : m.id === 'clash' ? '🎡 DROPMIX' : '⚡ DROPMIX';
+      dock.innerHTML = `<div class="lp-bar">
+          <span class="lp-lbl">${esc(lpState.turnLabel || 'YOUR HAND')}${lpClearMode ? ' · TAP SLOT TO CLEAR' : selCard ? ' · TAP SLOT (OR CARD AGAIN)' : ''}</span>
+          <div class="lp-slots">${[0, 1, 2, 3, 4].map(i => {
+            const ok = lpClearMode || !legal || legal.includes(i);
+            const lit = lpClearMode || (!!legal && legal.includes(i));
+            return `<button type="button" class="lp-sl${lit ? ' lit' : ''}${ok ? '' : ' dim'}" data-lpa="slot" data-pad="${i}" style="--sc:${LP_SLOT_COL[i]}">${i + 1}</button>`;
+          }).join('')}</div>
+          ${lpState.canButton ? `<button type="button" class="lp-act dm" data-lpa="dm">${dmLbl}</button>` : ''}
+          ${lpState.canDraw ? `<button type="button" class="lp-act" data-lpa="draw">↻ DRAW</button>` : ''}
+          ${lpState.canClear ? `<button type="button" class="lp-act${lpClearMode ? ' on' : ''}" data-lpa="clearmode">✕ CLEAR</button>` : ''}
+          <button type="button" class="lp-act" data-lpa="hide">▾ HIDE</button>
+        </div>
+        <div class="lp-cards">${hand.length ? hand.map(c => {
+          const col = DC_COLORS[c.type] || '#fff';
+          const bar = c.type === 'Wild' ? DK_WILD_GRAD : col;
+          const tag = c.type === 'Wild' ? 'WILD' : c.type === 'Fx' ? 'FX' : `L${c.power || 1}`;
+          return `<div class="lp-c${lpSelCid === c.cid ? ' sel' : ''}" data-lpcid="${esc(c.cid)}" style="--cc:${col};--cb:${bar}">
+            <div class="im"><img src="/art/${encodeURIComponent(c.image)}" alt=""><span class="tag">${tag}</span></div>
+            <div class="br"></div>
+            <div class="tx"><b>${esc(c.name)}</b><span>${esc(c.artist || c.type)}</span></div>
+          </div>`;
+        }).join('') : `<div style="font:700 12px/1.4 inherit;color:#9a9ab0;padding:12px 6px">NO CARDS IN HAND — PLAY ON BOARD OR TAP DROPMIX</div>`}</div>`;
+    }
+
+    // Clash FX_0041 "Search your deck" picker
+    const sd = Array.isArray(lpState.searchDeck) && lpState.searchDeck.length ? lpState.searchDeck : null;
+    if (sd) {
+      if (!srch) { srch = document.createElement('div'); srch.id = 'om-lp-search'; document.body.appendChild(srch); }
+      srch.innerHTML = `<div class="lps-box"><div style="font:900 15px/1 inherit;letter-spacing:.12em;color:#00E5FF">SEARCH YOUR DECK · PICK 1 CARD</div>
+        <div class="lps-grid">${sd.map(c => `<div class="lps-card" data-lpscid="${esc(c.cid)}"><img src="/art/${encodeURIComponent(c.image)}" alt=""><b>${esc(c.name)}</b></div>`).join('')}</div></div>`;
+      srch.onclick = async ev => {
+        const hit = ev.target.closest('[data-lpscid]'); if (!hit) return;
+        haptic('tap');
+        await fetch('/api/local/search', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cid: hit.dataset.lpscid, pad: 0 }) }).catch(() => {});
+        fetchLocalPlayState(true);
+      };
+    } else if (srch) srch.remove();
+  }
+  function fetchLocalPlayState(force) {
+    const m = (lastState && lastState.mode) || {};
+    const liveMode = !window.__menu && ['clash', 'party', 'lanes', 'overdrive', 'showdown'].includes(m.id)
+      && m.phase !== 'lobby' && m.phase !== 'over';
+    if (!liveMode) { lpState = null; lpVer = -1; renderLocalPlayDock(); return; }
+    const v = lastState?.version ?? 0;
+    if (!force && v === lpVer) { renderLocalPlayDock(); return; }
+    if (lpFetching && !force) return;
+    lpVer = v; lpFetching = true;
+    fetch('/api/local/state').then(r => r.json()).then(d => {
+      lpFetching = false; lpState = d; renderLocalPlayDock();
+    }).catch(() => { lpFetching = false; });
+  }
+
   function drawPause() {
     let pz = document.getElementById('pz-layer');
     if (pauseOpen && !window.__menu && document.body.classList.contains('orig')) {
@@ -7282,6 +7478,7 @@
       if (window.__menu !== 'claim' && clOpenSent) { clOpenSent = false; post('/api/collection/claim', { open: false }); }   // left the screen: cards play again   // left the checker: cards play again
       syncDigitalCardsUi();
       syncTabletopUi();
+      fetchLocalPlayState(false);
       if (window.OMScreensaver) window.OMScreensaver.onState(state);
       const scrNow = window.__menu || '', midNow = (state.mode || {}).id || '';
       const cl = document.body.classList;

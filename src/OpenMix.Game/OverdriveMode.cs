@@ -152,7 +152,7 @@ public sealed class OverdriveMode : GameMode
     void RebuildLobbyDjs()
     {
         _djs.Clear();
-        var connected = T.PlayersByName.Values.Where(p => p.Status == PlayerStatus.Connected).Take(4).ToList();
+        var connected = T.PlayersByName.Values.Where(p => !p.IsLocal && p.Status == PlayerStatus.Connected).Take(4).ToList();
         int count = Math.Clamp(Math.Max(_localCount, connected.Count), 1, 4);
         for (int i = 0; i < count; i++)
         {

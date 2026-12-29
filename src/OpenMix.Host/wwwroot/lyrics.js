@@ -20,7 +20,8 @@
         padding:0 5vw;box-sizing:border-box;text-align:center;
         font-family:"DropMix Avenir",var(--o-avenir,system-ui,sans-serif);
         transition:opacity .28s ease}
-      #om-lyrics-bg.in-ss{z-index:9612;top:auto;bottom:clamp(108px,13vh,152px);height:auto}
+      #om-lyrics-bg.in-ss{z-index:9612;top:auto;bottom:clamp(132px,15.5vh,182px);height:auto}
+      body.fold-tall #om-lyrics-bg.in-ss{bottom:clamp(148px,16.5vh,196px)}
       #om-lyrics-bg.off{opacity:0}
 
       #om-lyrics-bg .ly-stack{display:flex;flex-direction:column;align-items:center;gap:3px;max-width:min(1260px,92vw);
@@ -124,14 +125,33 @@
     bgEl.classList.toggle('in-ss', inSs);
   }
 
-  // Place lyrics cleanly in the exact vertical zone right under the Freestyle song title (.f-ticker) and above .f-bar!
+  // Place lyrics cleanly in the exact vertical zone right under the Freestyle song title (.f-ticker) and above .f-bar,
+  // or on the Screensaver centered between .ss-meta (name/artist/genres) and .ss-dock (5-slot strip) with zero overlap!
   function syncPlacement(inSs) {
     if (!bgEl) return;
     if (inSs) {
+      const meta = document.querySelector('#om-ss .ss-meta');
+      const dock = document.querySelector('#om-ss .ss-dock');
+      if (meta && dock) {
+        const mr = meta.getBoundingClientRect();
+        const dr = dock.getBoundingClientRect();
+        if (dr.height > 10 && dr.top > mr.bottom + 24) {
+          const topPx = Math.round(mr.bottom + 8);
+          const availH = Math.max(36, Math.round(dr.top - topPx - 12));
+          bgEl.style.top = topPx + 'px';
+          bgEl.style.bottom = 'auto';
+          bgEl.style.height = availH + 'px';
+          const nextEl = bgEl.querySelector('#ly-next');
+          if (nextEl) nextEl.style.display = availH < 44 ? 'none' : '';
+          return;
+        }
+      }
       bgEl.style.top = '';
+      bgEl.style.bottom = '';
       bgEl.style.height = '';
       return;
     }
+    bgEl.style.bottom = '';
     const tk = document.querySelector('#ostage .f-ticker');
     const bar = document.querySelector('#ostage .f-bar');
     if (tk && bar) {

@@ -184,6 +184,8 @@ public sealed class ClashMode : GameMode
     }
 
     public string? TeamIcon(Side s) => S.Icon.GetValueOrDefault(s);
+    public Side CurrentSide => S.Current;
+    public string? SearchPlayerName => S.Search;
 
     ActionResult SearchPick(Player p, string? cid)
     {

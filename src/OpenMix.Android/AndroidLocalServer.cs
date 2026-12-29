@@ -1202,6 +1202,50 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
             return;
         }
 
+        if (method == "GET" && r == "local/state")
+        {
+            await WriteJsonAsync(ctx, _table.GetLocalPlayState());
+            return;
+        }
+        if (method == "POST" && r == "local/play")
+        {
+            var req = await ReadJsonAsync<DigitalPlayRequest>(ctx);
+            var res = _table.LocalPlay(req?.Cid ?? "", req?.Pad ?? -1);
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+        if (method == "POST" && r == "local/clear")
+        {
+            var req = await ReadJsonAsync<DigitalClearRequest>(ctx);
+            var res = _table.LocalClear(req?.Pad ?? -1);
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+        if (method == "POST" && r == "local/draw")
+        {
+            var res = _table.LocalDraw();
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+        if (method == "POST" && r == "local/button")
+        {
+            var res = _table.LocalButton();
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+        if (method == "POST" && r == "local/search")
+        {
+            var req = await ReadJsonAsync<DigitalPlayRequest>(ctx);
+            var res = _table.LocalSearch(req?.Cid ?? "");
+            if (res.Ok) await WriteJsonAsync(ctx, new { ok = true });
+            else await WriteJsonAsync(ctx, new { error = res.Error }, 400);
+            return;
+        }
+
         if (method == "POST" && r == "host")
         {
             var req = await ReadJsonAsync<HostRequest>(ctx) ?? new HostRequest(null, null);

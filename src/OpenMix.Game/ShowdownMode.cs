@@ -181,7 +181,7 @@ public sealed class ShowdownMode : GameMode
     void RebuildLobbyDjs()
     {
         _djs.Clear();
-        var connected = T.PlayersByName.Values.Where(p => p.Status == PlayerStatus.Connected).Take(8).ToList();
+        var connected = T.PlayersByName.Values.Where(p => !p.IsLocal && p.Status == PlayerStatus.Connected).Take(8).ToList();
         int count = Math.Clamp(Math.Max(_localCount, connected.Count), 2, 8);
         for (int i = 0; i < count; i++)
         {

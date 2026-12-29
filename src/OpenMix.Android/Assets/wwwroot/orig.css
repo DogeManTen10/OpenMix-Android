@@ -403,7 +403,7 @@ body.fold-tall .col-row {
   flex-direction: column;
   width: auto;
   min-width: 0;
-  gap: 44px;
+  gap: 58px;
   padding: 28px 64px 90px;
   height: auto;
   align-items: stretch;
@@ -453,7 +453,7 @@ body.fold-tall .col-season-h span {
 }
 body.fold-tall .col-season-grps {
   flex-direction: column;
-  gap: 42px;
+  gap: 52px;
   align-items: stretch;
 }
 body.fold-tall .col-grp {

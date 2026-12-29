@@ -1287,6 +1287,33 @@ app.MapPost("/api/decks", (DecksRequest req) =>
     return Results.Ok(DecksView());
 });
 
+app.MapGet("/api/local/state", () => Results.Ok(table.GetLocalPlayState()));
+app.MapPost("/api/local/play", (DigitalPlayRequest req) =>
+{
+    var r = table.LocalPlay(req.Cid ?? "", req.Pad);
+    return r.Ok ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error = r.Error });
+});
+app.MapPost("/api/local/clear", (DigitalClearRequest req) =>
+{
+    var r = table.LocalClear(req.Pad);
+    return r.Ok ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error = r.Error });
+});
+app.MapPost("/api/local/draw", () =>
+{
+    var r = table.LocalDraw();
+    return r.Ok ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error = r.Error });
+});
+app.MapPost("/api/local/button", () =>
+{
+    var r = table.LocalButton();
+    return r.Ok ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error = r.Error });
+});
+app.MapPost("/api/local/search", (DigitalPlayRequest req) =>
+{
+    var r = table.LocalSearch(req.Cid ?? "");
+    return r.Ok ? Results.Ok(new { ok = true }) : Results.BadRequest(new { error = r.Error });
+});
+
 app.MapPost("/api/host", (HostRequest req) =>
 {
     var args = req.Args ?? new Dictionary<string, string>();
