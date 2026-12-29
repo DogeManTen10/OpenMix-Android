@@ -55,22 +55,34 @@
   // Interactive OpenMix Web (PWA) preview gallery
   const webScreens = [
     {
-      label: "Freestyle + Studio",
+      label: "Freestyle",
       img: "assets/web-freestyle.jpg",
-      title: "Freestyle Stage & Studio Bar",
-      desc: "5 neon slots with slanted VU bars, pulsing wave ribbons, centered song ticker, and side-by-side BPM & Circle-of-Fifths Key sliders."
+      title: "Freestyle — Live 5-Card Stage",
+      desc: "5 full-bleed HD card slots with slanted VU bars, pulsing wave ribbons, and centered Artist — Song ticker."
+    },
+    {
+      label: "Tempo & Key",
+      img: "assets/web-studio.jpg",
+      title: "Studio — BPM & Circle-of-Fifths Key Sliders",
+      desc: "Side-by-side 70–150 BPM and 12-key Circle-of-Fifths sliders (Minor / Major) powered by the off-thread 44.1 kHz WSOLA engine."
     },
     {
       label: "Card Library",
       img: "assets/web-library.jpg",
       title: "Pinned-Header Card Library",
-      desc: "5 neon slot boxes, search & pack selector, color-outlined category/level pills locked at the top, and card tiles with power bars & instrument icons."
+      desc: "5 neon slot boxes, search & pack dropdown, and color-outlined filter pills pinned at the top while browsing 440+ cards."
     },
     {
       label: "Card Inspector",
       img: "assets/web-card-modal.jpg",
       title: "Centered Card Inspector & Stem Mixer",
-      desc: "Tap any card on the board for full art, metadata, SOLO/MUTE, single or dual Wild stem volume sliders, Match BPM & Key, Swap, and Remove."
+      desc: "Tap any card on the board for HD art, metadata, SOLO/MUTE, single or dual Wild volume sliders, Match BPM & Key, Swap, and Remove."
+    },
+    {
+      label: "Settings",
+      img: "assets/web-settings.jpg",
+      title: "Settings — Persistent Storage & Live Host",
+      desc: "Permanent non-evictable OPFS storage lock, 1-tap app update, Bluetooth board LED dimmer, local ZIP manager, and Live Host Web Remote."
     }
   ];
 

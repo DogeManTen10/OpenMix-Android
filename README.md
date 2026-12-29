@@ -69,11 +69,13 @@
 
 ### OpenMix Web (Zero-Install Offline PWA)
 <p align="center">
-  <img src="docs/assets/web-freestyle.jpg" alt="OpenMix Web Freestyle Stage and Studio Bar" width="97%" />
+  <img src="docs/assets/web-freestyle.jpg" alt="OpenMix Web Freestyle Stage" width="48%" />
+  <img src="docs/assets/web-studio.jpg" alt="OpenMix Web Studio Tempo and Circle-of-Fifths Key Bar" width="48%" />
 </p>
 <p align="center">
-  <img src="docs/assets/web-library.jpg" alt="OpenMix Web Pinned Card Library" width="48%" />
-  <img src="docs/assets/web-card-modal.jpg" alt="OpenMix Web Centered Card Inspector Modal" width="48%" />
+  <img src="docs/assets/web-library.jpg" alt="OpenMix Web Pinned Card Library" width="32%" />
+  <img src="docs/assets/web-card-modal.jpg" alt="OpenMix Web Centered Card Inspector Modal" width="32%" />
+  <img src="docs/assets/web-settings.jpg" alt="OpenMix Web Settings and Persistent Storage Lock" width="32%" />
 </p>
 
 ---
