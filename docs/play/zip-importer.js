@@ -85,6 +85,8 @@ function parseCardsCsv(text) {
   const iKey = idxOf('key');
   const iMode = idxOf('mode');
   const iTempo = idxOf('tempo', 'bpm');
+  const iRefKey = idxOf('refkey');
+  const iRefBpm = idxOf('refbpm');
   const iPower = idxOf('power', 'level');
   const iImage = idxOf('image', 'imagename');
   const iPack = idxOf('pack', 'playlist', 'set');
@@ -107,6 +109,8 @@ function parseCardsCsv(text) {
     const nativeBpm = Math.max(70, Math.min(150, Math.round(parseFloat(get(iTempo)) || 120)));
     const rawKey = get(iKey);
     const rawMode = get(iMode).toLowerCase();
+    const rawRefKey = get(iRefKey);
+    const rawRefBpm = parseFloat(get(iRefBpm)) || 120;
     const rawInstr = get(iInstr);
     const instruments = rawInstr ? rawInstr.split('|').map((x) => x.trim()).filter(Boolean) : [];
     cards.push({
@@ -117,7 +121,9 @@ function parseCardsCsv(text) {
       artist: get(iArtist) || 'Imported Pack',
       type,
       power,
-      bpm: 120,            // rendered audio loop reference BPM
+      bpm: rawRefBpm,      // rendered audio loop reference BPM (nativeBpm for 44.1kHz studio packs, 120 for legacy packs)
+      refBpm: rawRefBpm,
+      refKey: rawRefKey || 'C',
       nativeBpm,           // card's true native BPM (used when first card / Wild sets mix tempo!)
       key: rawKey || 'None',
       mode: rawMode || 'minor',
@@ -473,11 +479,11 @@ export async function importAssetZip(file, storage, onProgress) {
         c.audioKey = cidLow;
         c.hasRealAudio = true;
         c.hasStinger = audioKeysSeen.has(cidLow + '_stinger');
-        c.bpm = 120; // pre-rendered beat-locked reference BPM (nativeBpm preserved!)
+        c.bpm = c.refBpm || 120;
       } else if (audioKeysSeen.has(imgLow)) {
         c.audioKey = imgLow;
         c.hasRealAudio = true;
-        c.bpm = 120;
+        c.bpm = c.refBpm || 120;
       }
     }
   }

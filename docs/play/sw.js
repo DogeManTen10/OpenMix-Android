@@ -1,4 +1,4 @@
-const CACHE_NAME = 'openmix-web-pwa-v14';
+const CACHE_NAME = 'openmix-web-pwa-v15';
 const ASSETS = [
   './',
   './index.html',

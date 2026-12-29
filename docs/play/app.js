@@ -1249,48 +1249,64 @@ function populatePackDropdown() {
   const sel = $('selPackFilter');
   const packs = Array.from(new Set(allCards().map((c) => c.pack || 'Starter').filter(Boolean))).sort();
   const prev = cardFilter.pack;
-  sel.innerHTML = '<option value="all">ALL PACKS</option>' + packs.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+  sel.innerHTML = `<option value="all">ALL PACKS (${packs.length})</option>` + packs.map((p) => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
   sel.value = packs.includes(prev) ? prev : 'all';
   cardFilter.pack = sel.value;
 }
 
+const LIB_SLOT_META = [
+  { sub: 'Y / R', color: '#FFE11D' },
+  { sub: 'RED',   color: '#EB0C6D' },
+  { sub: 'R / B', color: '#EB0C6D' },
+  { sub: 'BLUE',  color: '#00BFF3' },
+  { sub: 'B / G', color: '#00BFF3' },
+];
+
 function renderCardsDrawer() {
   const slotBar = $('slotTargetBar');
   slotBar.innerHTML = '';
-  const autoBtn = document.createElement('button');
-  autoBtn.className = 'pill' + (drawerAutoSlot ? ' on' : '');
-  autoBtn.textContent = 'AUTO COLOR SLOT';
-  autoBtn.onclick = () => { drawerAutoSlot = true; renderCardsDrawer(); };
-  slotBar.appendChild(autoBtn);
-
   for (let i = 0; i < 5; i++) {
+    const sl = engine.slots[i];
+    const meta = LIB_SLOT_META[i];
+    const col = sl.card ? visualColorsForCardInSlot(sl.card, i).glow : meta.color;
+    const active = !drawerAutoSlot && i === selectedSlot;
     const b = document.createElement('button');
-    b.className = 'pill' + (!drawerAutoSlot && i === selectedSlot ? ' on' : '');
-    b.textContent = `SLOT ${i + 1}`;
+    b.type = 'button';
+    b.className = 'lib-slot-box' + (active ? ' active' : '');
+    b.style.setProperty('--sc', col);
+    b.innerHTML = `
+      <div class="lib-slot-num${sl.card ? ' filled' : ''}">${sl.card ? cardImgTag(sl.card, false, '') : (i + 1)}</div>
+      <div class="lib-slot-meta">
+        <div class="lib-slot-t">SLOT ${i + 1}</div>
+        <div class="lib-slot-sub">${sl.card ? escapeHtml(sl.card.name) : meta.sub}</div>
+      </div>`;
     b.onclick = () => { drawerAutoSlot = false; selectedSlot = i; renderCardsDrawer(); renderStage(); };
     slotBar.appendChild(b);
   }
 
+  $('btnAutoSlotMode').classList.toggle('on', drawerAutoSlot);
   $('btnFitsSlot').classList.toggle('on', cardFilter.fitsSlot);
   $('btnFitsSlot').textContent = `FITS SLOT ${selectedSlot + 1}`;
+  $('btnClearSearch').style.visibility = cardFilter.query ? 'visible' : 'hidden';
 
   const types = [
-    ['all', 'ALL'],
-    ['pack', `ZIP PACK (${packCards.length})`],
-    ['custom', `CUSTOM (${customCards.length})`],
-    ['lead', 'YELLOW'],
-    ['loop', 'RED'],
-    ['beat', 'BLUE'],
-    ['bass', 'GREEN'],
-    ['fx', 'FX'],
-    ['wild', 'WILD'],
+    ['all',    'ALL',    '#ffffff'],
+    ['wild',   'WILD',   '#d6dae6'],
+    ['lead',   'LEAD',   '#FFE11D'],
+    ['loop',   'LOOP',   '#EB0C6D'],
+    ['beat',   'BEAT',   '#00BFF3'],
+    ['bass',   'BASS',   '#50B048'],
+    ['fx',     'FX',     '#b8c0d4'],
+    ['custom', `CUSTOM (${customCards.length})`, '#C878FF'],
   ];
   const filterBar = $('typeFilterBar');
   filterBar.innerHTML = '';
-  for (const [k, label] of types) {
-    if (k === 'pack' && packCards.length === 0) continue;
+  for (const [k, label, col] of types) {
+    if (k === 'custom' && customCards.length === 0) continue;
     const b = document.createElement('button');
-    b.className = 'pill' + (cardFilter.type === k ? ' on' : '');
+    b.type = 'button';
+    b.className = 'lib-pill' + (cardFilter.type === k ? ' on' : '');
+    b.style.setProperty('--pc', col);
     b.textContent = label;
     b.onclick = () => { cardFilter.type = k; renderCardsDrawer(); };
     filterBar.appendChild(b);
@@ -1298,11 +1314,11 @@ function renderCardsDrawer() {
 
   const lvlBar = $('levelFilterBar');
   lvlBar.innerHTML = '';
-  for (const [lv, lbl] of [[0, 'ANY LVL'], [1, 'LVL 1'], [2, 'LVL 2'], [3, 'LVL 3']]) {
+  for (const [lv, lbl] of [[0, 'ALL LVL'], [1, 'L1'], [2, 'L2'], [3, 'L3']]) {
     const b = document.createElement('button');
-    b.className = 'pill' + (cardFilter.level === lv ? ' on' : '');
-    b.style.padding = '8px 13px';
-    b.style.fontSize = '12px';
+    b.type = 'button';
+    b.className = 'lib-pill sm' + (cardFilter.level === lv ? ' on' : '');
+    b.style.setProperty('--pc', '#00E5FF');
     b.textContent = lbl;
     b.onclick = () => { cardFilter.level = lv; renderCardsDrawer(); };
     lvlBar.appendChild(b);
@@ -1340,20 +1356,36 @@ function renderCardsDrawer() {
   // Render up to 160 cards cleanly for silky 60fps scrolling on mobile
   const slice = list.slice(0, 160);
   for (const card of slice) {
-    const col = TYPE_COLORS[card.type] || '#fff';
+    const col = TYPE_COLORS[card.type] || '#ffffff';
+    const barBg = card.type === 'wild'
+      ? 'linear-gradient(90deg, #FFF100 0%, #EB0C6D 35%, #00BFF3 70%, #50B048 100%)'
+      : col;
+    const pow = Math.max(1, Math.min(3, card.power || 1));
     const im = getCardInstrumentMeta(card);
+    const instIconsHtml = card.type === 'wild'
+      ? im.html
+      : `<span style="color:${col};display:inline-flex" title="${escapeHtml(im.label)}">${instrumentSvg(im.label)}</span>`;
+    const subBpm = card.nativeBpm || card.bpm || 120;
+    const subPack = (card.pack || 'Starter').toUpperCase();
+    const powBars = [1, 2, 3].map((n) => `<i class="${n <= pow ? 'on' : ''}"></i>`).join('');
+
     const el = document.createElement('div');
     el.className = 'pick-card';
-    el.style.borderColor = col + '66';
+    el.style.setProperty('--cc', col);
+    el.style.setProperty('--cc-bar', barBg);
     el.innerHTML = `
-      ${cardImgTag(card, false, '')}
+      <div class="pick-art-wrap">
+        ${cardImgTag(card, false, '')}
+        <div class="pick-pow-badge" title="Level ${pow}">${powBars}</div>
+      </div>
+      <div class="pick-color-bar"></div>
       <div class="pm">
-        <div class="pt">${escapeHtml(card.name)}</div>
-        <div class="pa">${escapeHtml(card.artist)}</div>
-        <div class="pm-foot">
-          <span class="ptag" style="background:${col}">${card.type.toUpperCase()} · L${card.power || 2}</span>
-          <span class="pinst" title="${escapeHtml(im.label)}">${im.html}</span>
+        <div class="pick-title-row">
+          <div class="pt">${escapeHtml(card.name)}</div>
+          <span class="pinst">${instIconsHtml}</span>
         </div>
+        <div class="pa">${escapeHtml(card.artist)}</div>
+        <div class="psub">${escapeHtml(subPack)} · ${subBpm} BPM</div>
       </div>`;
     el.onclick = async () => {
       // Auto-route digital Yellow/Red/Blue/Green cards to their matching color slot (unless user picked a valid explicit slot)!
@@ -1364,6 +1396,7 @@ function renderCardsDrawer() {
       }
       await engine.playCard(targetSlot, card);
       renderStage();
+      renderCardsDrawer();
       toast(`SLOT ${targetSlot + 1} · ${card.name}`);
       closeModal('modalCards');
     };
@@ -1378,7 +1411,11 @@ function renderCardsDrawer() {
 }
 
 $('cardSearchIn').oninput = (e) => { cardFilter.query = e.target.value; renderCardsDrawer(); };
+$('btnClearSearch').onclick = () => { cardFilter.query = ''; $('cardSearchIn').value = ''; renderCardsDrawer(); $('cardSearchIn').focus(); };
+$('btnAutoSlotMode').onclick = () => { drawerAutoSlot = !drawerAutoSlot; renderCardsDrawer(); };
 $('btnFitsSlot').onclick = () => { cardFilter.fitsSlot = !cardFilter.fitsSlot; renderCardsDrawer(); };
+$('btnLibRandomMix').onclick = async () => { await seedStarterMix(); renderCardsDrawer(); toast('🎲 RANDOM MIX!'); };
+$('btnLibClear').onclick = () => { engine.clearAll(); renderStage(); renderCardsDrawer(); toast('BOARD CLEARED'); };
 $('selPackFilter').onchange = (e) => { cardFilter.pack = e.target.value; renderCardsDrawer(); };
 $('selSortCards').onchange = (e) => { cardFilter.sort = e.target.value; renderCardsDrawer(); };
 
@@ -1866,6 +1903,18 @@ window.addEventListener('appinstalled', async () => {
   await refreshZipStats();
   toast(locked ? 'OPENMIX INSTALLED · STORAGE LOCKED FOREVER!' : 'OPENMIX INSTALLED!');
 });
+
+// ---- Strict Tab-Focus-Only Audio Playback ----
+// Immediately suspends Web Audio when the tab loses focus, is hidden, or Chrome opens on another tab!
+function syncAudioFocus() {
+  const inFocus = !document.hidden && document.hasFocus();
+  engine.setFocusActive(inFocus);
+}
+document.addEventListener('visibilitychange', syncAudioFocus);
+window.addEventListener('blur', () => engine.setFocusActive(false));
+window.addEventListener('focus', syncAudioFocus);
+window.addEventListener('pagehide', () => engine.setFocusActive(false));
+window.addEventListener('pageshow', syncAudioFocus);
 
 async function boot() {
   bootSplash(false);

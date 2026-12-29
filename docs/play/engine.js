@@ -349,18 +349,18 @@ function renderLoopRaw(synthKind, partName = '') {
   return { L, R, sampleRate: sr, bars, baseBpm: 120, isLoop: true };
 }
 
-// Downsample decoded AudioBuffer to 24 kHz (lossless for 24 kHz pack stems; 4-8x faster WSOLA!)
-// and snap beat-locked 120 BPM loops to exact bar frame counts so AAC trailing padding NEVER drifts!
+// Preserve full 44.1 kHz studio fidelity (never downsample 44.1/48 kHz audio down to muffled 24 kHz!)
+// and snap beat-locked loops to exact bar frame counts so AAC trailing padding NEVER drifts!
 function extractNormalizedPcm(audioBuf, baseBpm, snapBars, isLoop) {
   const srcSr = audioBuf.sampleRate;
-  const targetSr = srcSr > 24000 ? 24000 : srcSr;
+  const targetSr = srcSr > 44100 ? 44100 : srcSr;
   const ch0 = audioBuf.getChannelData(0);
   const ch1 = audioBuf.numberOfChannels > 1 ? audioBuf.getChannelData(1) : ch0;
 
   let bars = 4;
   let wantFrames = Math.max(64, Math.round(audioBuf.duration * targetSr));
   if (isLoop) {
-    const barSec = (60 / (baseBpm || 120)) * 4; // 2.0s at 120 BPM
+    const barSec = (60 / (baseBpm || 120)) * 4;
     bars = Math.max(1, Math.round(audioBuf.duration / barSec));
     if (snapBars) {
       wantFrames = Math.max(64, Math.round(bars * barSec * targetSr));
@@ -498,7 +498,9 @@ export class OpenMixEngine {
 
   ensureContext() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      if (this.ctx.state === 'suspended' && !this._focusSuspended && !document.hidden) {
+        this.ctx.resume().catch(() => {});
+      }
       return this.ctx;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -506,19 +508,20 @@ export class OpenMixEngine {
     this.ctx = ctx;
 
     this.masterGain = ctx.createGain();
-    this.masterGain.gain.value = 0.92;
+    this.masterGain.gain.value = 0.94;
 
     this.dropFilter = ctx.createBiquadFilter();
     this.dropFilter.type = 'lowpass';
     this.dropFilter.frequency.value = 20000;
     this.dropFilter.Q.value = 0.7;
 
+    // Gentle mastering limiter so vocals & drums stay punchy and transparent (no pumping!)
     this.compressor = ctx.createDynamicsCompressor();
-    this.compressor.threshold.value = -10;
-    this.compressor.knee.value = 14;
-    this.compressor.ratio.value = 4;
-    this.compressor.attack.value = 0.005;
-    this.compressor.release.value = 0.12;
+    this.compressor.threshold.value = -5;
+    this.compressor.knee.value = 10;
+    this.compressor.ratio.value = 2.5;
+    this.compressor.attack.value = 0.008;
+    this.compressor.release.value = 0.16;
 
     this.analyser = ctx.createAnalyser();
     this.analyser.fftSize = 256;
@@ -583,6 +586,26 @@ export class OpenMixEngine {
     return ((norm + 6) % 12) - 6; // [-6..+5] shortest shift from C
   }
 
+  // Shortest signed semitone shift from refKeyIndex -> targetKeyIndex in [-6..+5]
+  static semisDelta(refKeyIndex, targetKeyIndex) {
+    const r = ((refKeyIndex % 12) + 12) % 12;
+    const t = ((targetKeyIndex % 12) + 12) % 12;
+    return (((t - r) % 12) + 18) % 12 - 6;
+  }
+
+  getCardRefKeyIndex(card) {
+    if (!card) return 0;
+    if (card.refKey) {
+      const k = OpenMixEngine.parseKeyIndex(card.refKey);
+      if (k >= 0) return k;
+    }
+    return 0; // Legacy C-rendered ZIP packs & built-in synths
+  }
+
+  getCardRefBpm(card) {
+    return Number(card?.refBpm || card?.bpm || 120);
+  }
+
   getCirclePos() {
     return KEY_TO_CIRCLE[this.keyIndex] ?? 0;
   }
@@ -628,7 +651,7 @@ export class OpenMixEngine {
         if (!raw) {
           const ab = await blob.arrayBuffer();
           const decoded = await ctx.decodeAudioData(ab.slice(0));
-          raw = extractNormalizedPcm(decoded, card.bpm || 120, !!card.isPackCard, true);
+          raw = extractNormalizedPcm(decoded, this.getCardRefBpm(card), !!card.isPackCard, true);
           this._rawCache.set(rk, raw);
         }
         stems.push({ rawKey: rk, part, raw });
@@ -678,11 +701,12 @@ export class OpenMixEngine {
     return buf;
   }
 
-  async _prepareSlotStems(card, slotIndex, targetBpm, targetSemis) {
+  async _prepareSlotStems(card, slotIndex, targetBpm, targetKeyIndex) {
     const rawStems = await this._loadRawStemsForCard(card, slotIndex);
+    const refKey = this.getCardRefKeyIndex(card);
     const prepared = await Promise.all(rawStems.map(async (st) => {
       const pitched = this.isPartPitched(card, st.part);
-      const semis = pitched ? targetSemis : 0;
+      const semis = pitched ? OpenMixEngine.semisDelta(refKey, targetKeyIndex) : 0;
       const pitchRate = Math.pow(2, semis / 12);
       const tempoRatio = targetBpm / (st.raw.baseBpm || 120);
       const stretchFactor = pitchRate / tempoRatio;
@@ -698,7 +722,7 @@ export class OpenMixEngine {
     return prepared;
   }
 
-  async _prepareStinger(card, targetSemis) {
+  async _prepareStinger(card, targetKeyIndex) {
     const ctx = this.ensureContext();
     const rk = `stinger:${card.id}`;
     let raw = this._rawCache.get(rk);
@@ -715,8 +739,9 @@ export class OpenMixEngine {
     }
     if (!raw) return null;
 
-    // Stinger is already rendered at card.nativeBpm in key C -> stretch by pitchRate only so tempo stays exact & pitch matches card.key!
-    const semis = OpenMixEngine.parseKeyIndex(card.key) >= 0 ? targetSemis : 0;
+    // If ZIP rendered stinger in native key (refKey === card.key), semis === 0 -> ZERO WSOLA, 100% pure studio audio!
+    const refKey = this.getCardRefKeyIndex(card);
+    const semis = OpenMixEngine.parseKeyIndex(card.key) >= 0 ? OpenMixEngine.semisDelta(refKey, targetKeyIndex) : 0;
     const pitchRate = Math.pow(2, semis / 12);
     const buf = await this._getStretchedBuffer(rk, raw, pitchRate, false);
     return { buf, pitchRate, wallDur: buf.duration / pitchRate };
@@ -811,7 +836,7 @@ export class OpenMixEngine {
       // Switch master BPM, Key & Mode immediately to Wild card's native values
       this._applyCardMaster(card, true, true);
       const targetBpm = this.bpm;
-      const targetSemis = this.pitchSemis;
+      const targetKey = this.keyIndex;
 
       // Cancel any previous stinger
       if (this._activeStinger) {
@@ -819,8 +844,8 @@ export class OpenMixEngine {
         this._activeStinger = null;
       }
 
-      // Prepare stinger pitched to Wild's native key (~15ms)
-      const stinger = await this._prepareStinger(card, targetSemis);
+      // Prepare stinger pitched to Wild's native key (zero WSOLA on native-key studio packs!)
+      const stinger = await this._prepareStinger(card, targetKey);
       if (gen !== this._transitionGen || sl.card?.id !== card.id) return;
 
       const now = ctx.currentTime;
@@ -871,7 +896,7 @@ export class OpenMixEngine {
       const preppedList = await Promise.all(activeSlots.map(async (s) => ({
         slot: s,
         cardId: s.card.id,
-        prepared: await this._prepareSlotStems(s.card, s.index, targetBpm, targetSemis),
+        prepared: await this._prepareSlotStems(s.card, s.index, targetBpm, targetKey),
       })));
       if (gen !== this._transitionGen) return;
 
@@ -904,7 +929,7 @@ export class OpenMixEngine {
     sl.partVolumes = [0.85, 0.85];
     sl.partNames = card.type === 'wild' ? [...(WILD_SLOT_PART_NAMES[slotIndex] || ['lead'])] : [card.type || 'loop'];
 
-    const prepared = await this._prepareSlotStems(card, slotIndex, this.bpm, this.pitchSemis);
+    const prepared = await this._prepareSlotStems(card, slotIndex, this.bpm, this.keyIndex);
     if (sl.playGen !== myGen || sl.card?.id !== card.id) return;
 
     const startAt = ctx.currentTime + 0.03;
@@ -994,6 +1019,20 @@ export class OpenMixEngine {
     }
   }
 
+  setFocusActive(focused) {
+    this._focusSuspended = !focused;
+    if (!this.ctx) return;
+    if (!focused) {
+      if (this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (!this.paused) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    }
+  }
+
   setPaused(p) {
     const next = !!p;
     if (next === this.paused) return;
@@ -1049,7 +1088,7 @@ export class OpenMixEngine {
     if (!this.ctx || this.paused) return;
     const gen = ++this._retimeGen;
     const targetBpm = this.bpm;
-    const targetSemis = this.pitchSemis;
+    const targetKey = this.keyIndex;
 
     const targets = this.slots.filter((sl) => {
       if (!sl.card) return false;
@@ -1063,7 +1102,7 @@ export class OpenMixEngine {
     const preppedList = await Promise.all(targets.map(async (sl) => ({
       slot: sl,
       cardId: sl.card.id,
-      prepared: await this._prepareSlotStems(sl.card, sl.index, targetBpm, targetSemis),
+      prepared: await this._prepareSlotStems(sl.card, sl.index, targetBpm, targetKey),
     })));
     if (gen !== this._retimeGen || this.paused) return;
 

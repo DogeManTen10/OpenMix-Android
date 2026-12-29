@@ -1,23 +1,17 @@
-// OpenMix Web — Pitch-Preserving WSOLA Time-Stretch Web Worker
-// Ported from OpenMix.Audio.TimeStretch (WSOLA overlap-add with coarse-to-fine correlation)
-// Runs off the main thread so tempo (70-150 BPM) & key transposition stay silky 60fps.
+// OpenMix Web — High-Quality Normalized Cross-Correlation WSOLA Time-Stretch Worker
+// Uses energy-normalized correlation (NCC) + vocal-tuned 30ms window + fine sample alignment
+// to eliminate robotic/metallic phase warble on vocals and melodic stems.
 
-function correlateStrided(mono, cand, natural, cmp, step) {
-  let sc0 = 0, sc1 = 0, sc2 = 0, sc3 = 0;
-  const step2 = step * 2, step3 = step * 3, step4 = step * 4;
-  let j = 0;
-  const limit4 = cmp - step3;
-  for (; j < limit4; j += step4) {
-    sc0 += mono[cand + j] * mono[natural + j];
-    sc1 += mono[cand + j + step] * mono[natural + j + step];
-    sc2 += mono[cand + j + step2] * mono[natural + j + step2];
-    sc3 += mono[cand + j + step3] * mono[natural + j + step3];
+function nccStrided(mono, cand, natural, cmp, step) {
+  let dot = 0, eCand = 1e-9, eNat = 1e-9;
+  for (let j = 0; j < cmp; j += step) {
+    const a = mono[cand + j];
+    const b = mono[natural + j];
+    dot += a * b;
+    eCand += a * a;
+    eNat += b * b;
   }
-  let sc = (sc0 + sc1) + (sc2 + sc3);
-  for (; j < cmp; j += step) {
-    sc += mono[cand + j] * mono[natural + j];
-  }
-  return sc;
+  return dot / Math.sqrt(eCand * eNat);
 }
 
 function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
@@ -29,12 +23,12 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
     };
   }
 
-  // Analysis window ~46ms (even sample count), 50% Hann overlap
-  let win = Math.max(256, Math.floor(sampleRate * 0.046));
+  // ~30ms Hann window (vocal-optimal: avoids echo/flanging while keeping bass pitch clean)
+  let win = Math.max(256, Math.floor(sampleRate * 0.030));
   win -= win % 2;
-  const hopOut = win >> 1;
+  const hopOut = win >> 1; // 50% overlap (exact COLA for Hann window)
   const hopIn = hopOut / factor;
-  const tol = Math.max(32, win >> 2);
+  const tol = Math.max(64, Math.floor(sampleRate * 0.014)); // +/-14ms covers lowest bass period (~70 Hz)
 
   const want = Math.max(64, Math.round(frames * factor));
   const outFrames = want + win;
@@ -48,14 +42,15 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
     hann[i] = 0.5 - 0.5 * Math.cos(i * invWinM1);
   }
 
-  // Mono guide track for waveform-similarity correlation
   const mono = new Float32Array(frames);
   for (let f = 0; f < frames; f++) {
     mono[f] = 0.5 * (srcL[f] + srcR[f]);
   }
 
-  const coarseStep = frames > 24000 ? 16 : 8;
-  const cmpStep = frames > 24000 ? 8 : 4;
+  const isHiRate = sampleRate >= 36000;
+  const coarseStep = isHiRate ? 12 : 6;
+  const cmpStepCoarse = isHiRate ? 6 : 3;
+  const cmpStepFine = isHiRate ? 3 : 2;
   let prevIn = 0;
   let outPos = 0;
 
@@ -71,19 +66,20 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
       const natural = prevIn + hopOut;
       const lo = Math.max(0, target - tol);
       const hi = Math.min(frames - win - 1, target + tol);
-      const cmp = Math.min(win >> 1, frames - natural - 1);
-      if (cmp > 16 && lo <= hi && natural >= 0 && natural + cmp < frames) {
-        let bestScore = -1e30;
-        let coarseBest = lo;
+      const cmp = Math.min(hopOut, frames - natural - 1);
+      if (cmp > 24 && lo <= hi && natural >= 0 && natural + cmp < frames) {
+        let bestScore = -2;
+        let coarseBest = target;
         for (let cand = lo; cand <= hi; cand += coarseStep) {
-          const sc = correlateStrided(mono, cand, natural, cmp, cmpStep);
+          const sc = nccStrided(mono, cand, natural, cmp, cmpStepCoarse);
           if (sc > bestScore) { bestScore = sc; coarseBest = cand; }
         }
         const rLo = Math.max(lo, coarseBest - coarseStep);
         const rHi = Math.min(hi, coarseBest + coarseStep);
         best = coarseBest;
-        for (let cand = rLo; cand <= rHi; cand += 2) {
-          const sc = correlateStrided(mono, cand, natural, cmp, cmpStep);
+        bestScore = -2;
+        for (let cand = rLo; cand <= rHi; cand += 1) {
+          const sc = nccStrided(mono, cand, natural, cmp, cmpStepFine);
           if (sc > bestScore) { bestScore = sc; best = cand; }
         }
       }
@@ -100,7 +96,6 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
         norm[o] += w;
       }
     } else {
-      // Seamless circular wrap near end of loop
       for (let j = 0; j < maxJ; j++) {
         const w = hann[j];
         const o = outPos + j;
@@ -124,9 +119,9 @@ function wsolaStereo(srcL, srcR, factor, sampleRate, wrapSeamless) {
     resR[f] = outR[f] * n;
   }
 
-  // Tiny 4ms cosine crossfade at the loop seam so looping never clicks
+  // Smooth 4ms cosine crossfade at the loop seam
   if (wrapSeamless && want > 256) {
-    const fade = Math.min(96, want >> 4);
+    const fade = Math.min(Math.floor(sampleRate * 0.004), want >> 4);
     for (let i = 0; i < fade; i++) {
       const a = 0.5 - 0.5 * Math.cos((Math.PI * i) / fade);
       resL[i] = resL[i] * a + resL[want - fade + i] * (1 - a);

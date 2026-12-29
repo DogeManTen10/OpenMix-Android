@@ -138,34 +138,38 @@
     </div>
   </div>
 
-  <!-- Cards Library Drawer (with Search, Color, Level, Pack, Sort & Fits-Slot Filters) -->
+  <!-- Cards Library Drawer (matches Native OpenMix UI: 5 Neon Slot Boxes, Color Pills, Power Bars & Instruments) -->
   <div id="modalCards" class="overlay">
-    <div class="sheet">
-      <div class="sheet-hd">
-        <h2 id="cardsHeadTitle">CARD LIBRARY</h2>
-        <div style="display:flex;gap:6px">
-          <button id="btnOpenImportFromLib" class="pill on">+ IMPORT / ZIP</button>
-          <button class="pill" data-close="modalCards">DONE</button>
-        </div>
-      </div>
-      <div class="sheet-body">
-        <div id="slotTargetBar" class="filter-row"></div>
-        <div class="card-search-row">
-          <input id="cardSearchIn" type="search" placeholder="Search song, artist, pack, genre…" />
+    <div class="sheet cards-sheet">
+      <div class="sheet-body cards-sheet-body">
+        <div id="slotTargetBar" class="lib-slots-bar"></div>
+        <div class="lib-actions-bar">
+          <button id="btnAutoSlotMode" class="pill" title="Auto-place cards into matching color slot">AUTO SLOT</button>
           <button id="btnFitsSlot" class="pill" title="Show only cards matching selected slot">FITS SLOT</button>
+          <div style="flex:1"></div>
+          <button id="btnLibRandomMix" class="lib-act-btn">🎲 MIX</button>
+          <button id="btnLibClear" class="lib-act-btn">CLEAR</button>
+          <button id="btnOpenImportFromLib" class="lib-act-btn prism">+ ZIP</button>
+          <button class="lib-act-btn done" data-close="modalCards">DONE</button>
         </div>
-        <div id="typeFilterBar" class="filter-row"></div>
-        <div class="card-subfilters">
-          <div id="levelFilterBar" class="filter-row" style="padding:0"></div>
-          <select id="selPackFilter"><option value="all">ALL PACKS</option></select>
-          <select id="selSortCards">
+        <div class="lib-search-row">
+          <div class="lib-search-wrap">
+            <input id="cardSearchIn" type="text" placeholder="Search song, artist, pack, genre…" autocomplete="off" />
+            <button id="btnClearSearch" class="lib-search-x" type="button" title="Clear search">×</button>
+          </div>
+          <select id="selPackFilter" class="lib-pack-sel"><option value="all">ALL PACKS</option></select>
+        </div>
+        <div class="lib-filter-line">
+          <div id="typeFilterBar" class="lib-type-pills"></div>
+          <div id="levelFilterBar" class="lib-lvl-pills"></div>
+          <select id="selSortCards" class="lib-sort-sel">
             <option value="default">SORT: DEFAULT</option>
             <option value="name">TITLE A–Z</option>
             <option value="artist">ARTIST A–Z</option>
             <option value="bpm">BPM LOW→HIGH</option>
             <option value="power">POWER HIGH→LOW</option>
           </select>
-          <span id="cardCountLbl" style="margin-left:auto;font-size:11px;font-weight:800;color:var(--dim)"></span>
+          <span id="cardCountLbl" class="lib-count"></span>
         </div>
         <div id="cardGrid" class="card-grid"></div>
       </div>
