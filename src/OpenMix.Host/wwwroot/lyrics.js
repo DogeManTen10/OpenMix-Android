@@ -50,14 +50,23 @@
     document.head.appendChild(s);
   }
 
+  function isCustomCard(card) {
+    if (!card) return false;
+    if (card.isCustom === true) return true;
+    const cid = String(card.cid || '');
+    if (/^(remap_|custom_)/i.test(cid)) return true;
+    if (String(card.icon || '').toLowerCase() === 'custom_studio') return true;
+    return false;
+  }
+
   function hasVocal(card, pad) {
     if (!card) return false;
     const insts = Array.isArray(card.instruments) ? card.instruments.map(x => String(x).toLowerCase()) : [];
     const hasVoc = insts.includes('vocal');
     const hasSamp = insts.includes('sampler');
     // A Wild card only plays its Lead vocal stem on Slot 1 (pad 0)!
-    if (card.type === 'Wild') return pad === 0 && (hasVoc || hasSamp);
-    // Custom cards without instrument tags on Lead slot still try lyrics
+    if (card.type === 'Wild') return pad === 0 && (hasVoc || hasSamp || (isCustomCard(card) && !insts.length));
+    // Custom cards without instrument tags on Lead slot still count as custom vocal cards
     if (!insts.length && card.type === 'Lead') return true;
     return hasVoc || hasSamp;
   }
@@ -69,13 +78,15 @@
       .map((p, i) => ({ pad: i, card: p && p.top }))
       .filter(x => x.card && (vols[x.pad] == null || vols[x.pad] >= 0.04));
     if (!playing.length) return null;
-    // 1. Prioritize true Vocal Lead or Slot-1 Wild card
+    // Turn lyrics off whenever an unmuted custom vocal card is actively playing
+    if (playing.some(x => isCustomCard(x.card) && hasVocal(x.card, x.pad))) return null;
+    // 1. Prioritize true official Vocal Lead or Slot-1 Wild card
     const trueVocal = x => Array.isArray(x.card.instruments) && x.card.instruments.some(i => String(i).toLowerCase() === 'vocal');
-    return playing.find(x => x.card.type === 'Lead' && trueVocal(x))
-      || playing.find(x => x.card.type === 'Wild' && x.pad === 0 && trueVocal(x))
-      || playing.find(x => x.card.type === 'Lead' && hasVocal(x.card, x.pad))
-      || playing.find(x => x.card.type === 'Wild' && x.pad === 0 && hasVocal(x.card, x.pad))
-      || playing.find(x => hasVocal(x.card, x.pad))
+    return playing.find(x => !isCustomCard(x.card) && x.card.type === 'Lead' && trueVocal(x))
+      || playing.find(x => !isCustomCard(x.card) && x.card.type === 'Wild' && x.pad === 0 && trueVocal(x))
+      || playing.find(x => !isCustomCard(x.card) && x.card.type === 'Lead' && hasVocal(x.card, x.pad))
+      || playing.find(x => !isCustomCard(x.card) && x.card.type === 'Wild' && x.pad === 0 && hasVocal(x.card, x.pad))
+      || playing.find(x => !isCustomCard(x.card) && hasVocal(x.card, x.pad))
       || null;
   }
 
@@ -231,6 +242,12 @@
       beatSynced = false;
       currentText = '';
       lastRenderedIdx = -999;
+      if (bgEl) {
+        const cEl = bgEl.querySelector('#ly-cur');
+        const nEl = bgEl.querySelector('#ly-next');
+        if (cEl) cEl.textContent = '';
+        if (nEl) nEl.textContent = '';
+      }
       if (card && isEnabled()) loadLyricsFor(card);
     } else if (pick) {
       activePad = pick.pad;
