@@ -872,5 +872,183 @@
     rebuildUi();
   }
 
-  window.OMCardPrinter = { open, close, openPicker, closePicker, isOpen: () => !!(layer || pickerLayer) };
+  // ---- Custom Physical Card Deck Box Labels, Cassette J-Card & Binder Spine Printer (300 DPI) ----
+  async function openBoxLabels() {
+    ensureStyle();
+    close();
+    let decksData = [];
+    try {
+      const d = await fetch('/api/decks').then(r => r.json());
+      decksData = (d && d.decks) || [];
+    } catch {}
+    const customIcons = getCustomPackIcons();
+    const defPack = decksData.find(x => x.customPackId) || decksData.find(x => x.kind === 'Custom') || decksData[0] || { name: 'X-Ray', icon: 'custom:xray', cards: [] };
+    let cfg = {
+      tpl: 'tuck', // 'tuck' | 'jcard' | 'spine'
+      packIdx: Math.max(0, decksData.indexOf(defPack)),
+      title: String(defPack.name || 'MY PACK').toUpperCase(),
+      sub: `${(defPack.cards || []).length} CARDS · OPENMIX CUSTOM EDITION`,
+      icon: defPack.icon || 'custom:xray',
+      tracks: (defPack.cards || []).map(c => `${c.artist || 'Artist'} — ${c.name || 'Track'} (${c.type || 'Card'})`),
+    };
+    const drawRounded = (ctx, x, y, w, h, r) => { rr(ctx, x, y, w, h, r); };
+    const drawPrismBar = (ctx, x, y, w, h) => {
+      const g = ctx.createLinearGradient(x, y, x + w, y);
+      g.addColorStop(0, '#EB0C6D'); g.addColorStop(0.34, '#FFF100'); g.addColorStop(0.67, '#50B048'); g.addColorStop(1, '#00BFF3');
+      ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+    };
+    const getIconUrl = ic => {
+      if (!ic) return '';
+      if (String(ic).startsWith('custom:')) return customIconUrl(ic);
+      return `/ui/${encodeURIComponent(ic)}`;
+    };
+    const renderBox = async () => {
+      const cvs = layer && layer.querySelector('#bl-cvs');
+      if (!cvs) return;
+      const W = cfg.tpl === 'spine' ? 380 : cfg.tpl === 'jcard' ? 1240 : 1560;
+      const H = cfg.tpl === 'spine' ? 1320 : cfg.tpl === 'jcard' ? 1200 : 1080;
+      cvs.width = W; cvs.height = H;
+      const ctx = cvs.getContext('2d');
+      ctx.fillStyle = '#09090d';
+      ctx.fillRect(0, 0, W, H);
+      // Subtle dot grid
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let y = 16; y < H; y += 22) for (let x = 16; x < W; x += 22) { ctx.fillRect(x, y, 2, 2); }
+
+      const icImg = await loadImg(getIconUrl(cfg.icon));
+      const drawLogoBox = (x, y, w, h, r) => {
+        ctx.save();
+        drawRounded(ctx, x, y, w, h, r);
+        const gr = ctx.createLinearGradient(x, y, x + w, y + h);
+        gr.addColorStop(0, '#EB0C6D'); gr.addColorStop(0.34, '#FFF100'); gr.addColorStop(0.67, '#50B048'); gr.addColorStop(1, '#00BFF3');
+        ctx.fillStyle = gr; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke();
+        if (icImg) {
+          const pad = Math.min(w, h) * 0.14;
+          drawTintedIcon(ctx, icImg, x + pad, y + pad, w - pad * 2, h - pad * 2, '#09090d');
+        }
+        ctx.restore();
+      };
+
+      if (cfg.tpl === 'tuck') {
+        const fw = 744, fh = 1039;
+        // Front panel
+        drawPrismBar(ctx, 18, 18, fw, 16);
+        drawLogoBox(170, 120, 440, 440, 32);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+        ctx.font = '900 72px system-ui,sans-serif';
+        ctx.fillText(cfg.title.slice(0, 18), 18 + fw / 2, 690);
+        ctx.font = '700 28px system-ui,sans-serif'; ctx.fillStyle = '#b8b8c8';
+        ctx.fillText(cfg.sub.slice(0, 40), 18 + fw / 2, 745);
+        drawPrismBar(ctx, 18, fh - 12, fw, 14);
+        // Fold line
+        ctx.save(); ctx.setLineDash([14, 10]); ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(780, 18); ctx.lineTo(780, H - 18); ctx.stroke(); ctx.restore();
+        // Back panel tracklist
+        const bx = 798;
+        drawPrismBar(ctx, bx, 18, fw, 16);
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '900 40px system-ui,sans-serif';
+        ctx.fillText('TRACKLIST · ' + cfg.title.slice(0, 16), bx + 44, 104);
+        ctx.font = '700 26px system-ui,sans-serif';
+        const list = cfg.tracks.length ? cfg.tracks : ['Add custom cards to this pack in Settings → Card Remapper'];
+        list.slice(0, 22).forEach((line, i) => {
+          ctx.fillStyle = ['#FFF100', '#EB0C6D', '#00BFF3', '#50B048'][i % 4];
+          ctx.fillRect(bx + 44, 142 + i * 38, 8, 24);
+          ctx.fillStyle = '#e6e6f0';
+          ctx.fillText(line.slice(0, 44), bx + 64, 163 + i * 38);
+        });
+        ctx.fillStyle = '#7f7f90'; ctx.font = '800 22px system-ui,sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('OPENMIX CUSTOM DECK BOX · 63×88MM CARDS', bx + fw / 2, H - 48);
+      } else if (cfg.tpl === 'jcard') {
+        // Classic Cassette J-Card: Front + Spine + Flap
+        drawPrismBar(ctx, 20, 20, W - 40, 18);
+        drawLogoBox(70, 90, 520, 520, 28);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = '900 68px system-ui,sans-serif';
+        ctx.fillText(cfg.title.slice(0, 16), 70, 710);
+        ctx.font = '700 28px system-ui,sans-serif'; ctx.fillStyle = '#b4b4c4';
+        ctx.fillText(cfg.sub.slice(0, 36), 70, 760);
+        // Spine strip
+        ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+        ctx.strokeRect(660, 20, 150, H - 40); ctx.restore();
+        ctx.save(); ctx.translate(735, H / 2); ctx.rotate(-Math.PI / 2);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 54px system-ui,sans-serif';
+        ctx.fillText(cfg.title.slice(0, 20), 0, 18); ctx.restore();
+        // Inside flap tracklist
+        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '900 32px system-ui,sans-serif';
+        ctx.fillText('SIDE A / B', 845, 96);
+        ctx.font = '700 22px system-ui,sans-serif';
+        (cfg.tracks.length ? cfg.tracks : ['Custom Tracklist']).slice(0, 24).forEach((t, i) => {
+          ctx.fillStyle = '#e0e0ea';
+          ctx.fillText(`${String(i + 1).padStart(2, '0')}. ${t.slice(0, 26)}`, 845, 144 + i * 38);
+        });
+      } else {
+        // Tall Binder Spine Label
+        drawPrismBar(ctx, 20, 20, W - 40, 20);
+        drawLogoBox(70, 80, 240, 240, 24);
+        ctx.save(); ctx.translate(W / 2, 740); ctx.rotate(Math.PI / 2);
+        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 88px system-ui,sans-serif';
+        ctx.fillText(cfg.title.slice(0, 16), 0, 28); ctx.restore();
+        ctx.fillStyle = '#b4b4c4'; ctx.textAlign = 'center'; ctx.font = '800 28px system-ui,sans-serif';
+        ctx.fillText(`${cfg.tracks.length} CARDS`, W / 2, H - 72);
+        drawPrismBar(ctx, 20, H - 40, W - 40, 20);
+      }
+    };
+
+    layer = document.createElement('div');
+    layer.id = 'om-cp-layer';
+    const drawUi = () => {
+      layer.innerHTML = `<div class="cp-hd">
+        <b>BOX &amp; SPINE LABEL PRINTER · 300 DPI</b>
+        <button class="cp-btn pri" id="bl-dl">⬇ DOWNLOAD PNG</button>
+        <button class="cp-btn" id="bl-close">✕ CLOSE</button>
+      </div>
+      <div class="cp-main">
+        <div class="cp-left"><canvas id="bl-cvs" style="max-height:70vh;max-width:92vw;border-radius:12px"></canvas>
+          <div class="cp-opts">
+            <button class="cp-btn${cfg.tpl === 'tuck' ? ' on' : ''}" data-blt="tuck">TUCK BOX (F+B)</button>
+            <button class="cp-btn${cfg.tpl === 'jcard' ? ' on' : ''}" data-blt="jcard">CASSETTE J-CARD</button>
+            <button class="cp-btn${cfg.tpl === 'spine' ? ' on' : ''}" data-blt="spine">BINDER SPINE</button>
+          </div>
+        </div>
+        <div class="cp-right">
+          <div class="cp-sec">LOAD FROM COLLECTION PACK</div>
+          <div class="cp-fld"><select id="bl-pack">${decksData.map((dk, i) => `<option value="${i}"${i === cfg.packIdx ? ' selected' : ''}>${dk.kind === 'Custom' ? '★ ' : ''}${esc(dk.name)} (${(dk.cards || []).length})</option>`).join('')}</select></div>
+          <div class="cp-fld"><label>LABEL TITLE</label><input id="bl-ttl" value="${esc(cfg.title)}"></div>
+          <div class="cp-fld"><label>SUBTITLE</label><input id="bl-sub" value="${esc(cfg.sub)}"></div>
+          <div class="cp-sec">PICK PACK LOGO (${customIcons.length} CUSTOM LOGOS)</div>
+          <div class="cp-packs">${customIcons.map(ci => `<div class="cp-pk${cfg.icon === ci.id ? ' on' : ''}" data-blic="${esc(ci.id)}"><img src="${customIconUrl(ci.id)}" style="width:28px;height:28px;object-fit:contain" alt=""><span>${esc(ci.name)}</span></div>`).join('')}</div>
+          <div class="cp-tip">Prints crisp at 300 DPI with dashed fold guides and full auto-populated pack tracklists.</div>
+        </div>
+      </div>`;
+      layer.querySelector('#bl-close').onclick = close;
+      layer.querySelector('#bl-dl').onclick = () => {
+        const cvs = layer.querySelector('#bl-cvs'); if (!cvs) return;
+        const a = document.createElement('a');
+        a.download = `OpenMix_${cfg.tpl}_${cfg.title.replace(/[^a-z0-9]+/gi, '_')}.png`;
+        a.href = cvs.toDataURL('image/png'); a.click();
+        window.OMToast?.('LABEL PNG SAVED!');
+      };
+      layer.querySelectorAll('[data-blt]').forEach(b => { b.onclick = () => { cfg.tpl = b.dataset.blt; drawUi(); }; });
+      layer.querySelector('#bl-pack').onchange = ev => {
+        const idx = Number(ev.target.value);
+        const dk = decksData[idx]; if (!dk) return;
+        cfg.packIdx = idx;
+        cfg.title = String(dk.name || '').toUpperCase();
+        cfg.sub = `${(dk.cards || []).length} CARDS · ${dk.kind === 'Custom' ? 'OPENMIX CUSTOM PACK' : 'DROPMIX PACK'}`;
+        cfg.icon = dk.icon || 'custom:xray';
+        cfg.tracks = (dk.cards || []).map(c => `${c.artist || 'Artist'} — ${c.name || 'Track'} (${c.type || 'Card'})`);
+        drawUi();
+      };
+      layer.querySelector('#bl-ttl').oninput = ev => { cfg.title = ev.target.value.toUpperCase(); renderBox(); };
+      layer.querySelector('#bl-sub').oninput = ev => { cfg.sub = ev.target.value; renderBox(); };
+      layer.querySelectorAll('[data-blic]').forEach(p => {
+        p.onclick = () => { cfg.icon = p.dataset.blic; drawUi(); };
+      });
+      renderBox();
+    };
+    document.body.appendChild(layer);
+    drawUi();
+  }
+
+  window.OMCardPrinter = { open, close, openPicker, closePicker, openBoxLabels, isOpen: () => !!(layer || pickerLayer) };
 })();

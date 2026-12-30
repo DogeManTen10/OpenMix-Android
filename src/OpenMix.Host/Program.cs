@@ -723,6 +723,9 @@ string discordClientId = "1585841639275102230";
 string discordWebhookUrl = "";
 bool liveLyrics = true;
 bool chameleonColors = false;
+bool ambientEdgeFrame = false;
+bool spatialAudio = false;
+bool windowsMediaKeys = true;
 var pcMediaBridge = new OpenMix.Host.WindowsMediaBridge();
 var pcWebhookHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
 var pcHandoffHttp = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
@@ -798,6 +801,9 @@ try
         if (sr.TryGetProperty("discordClientId", out var dcid) && dcid.GetString() is { Length: > 0 } dcs) discordClientId = dcs.Trim();
         if (sr.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) discordWebhookUrl = dwus.Trim();
         if (sr.TryGetProperty("liveLyrics", out var llv)) liveLyrics = llv.GetBoolean();
+        if (sr.TryGetProperty("ambientEdgeFrame", out var aefv)) ambientEdgeFrame = aefv.GetBoolean();
+        if (sr.TryGetProperty("spatialAudio", out var spav)) spatialAudio = spav.GetBoolean();
+        if (sr.TryGetProperty("windowsMediaKeys", out var wmkv)) windowsMediaKeys = wmkv.GetBoolean();
         if (sr.TryGetProperty("boardLedDimmer", out var bldv)) { boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0); BoardLights.Dimmer = boardLedDimmer; }
         if (sr.TryGetProperty("boardAutoWake", out var bawv)) boardAutoWake = bawv.GetBoolean();
         if (sr.TryGetProperty("autoSyncProfile", out var aspv)) autoSyncProfile = aspv.GetBoolean();
@@ -808,6 +814,7 @@ try
 catch { }
 ApplyWindowsAppIcon(appIcon);
 dualSenseSpeaker.Enabled = padSpeakerSfx;
+pcMediaBridge.SetEnabled(windowsMediaKeys);
 discordRpc.Configure(discordRpcEnabled, discordClientId);
 void ApplySettings()
 {
@@ -853,7 +860,7 @@ object SettingsView() => new
     isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, padSpeakerAvailable = dualSenseSpeaker.Available, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl, discordConnected = discordRpc.Connected,
     handoffPeerCount = pcPeers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 24),
-    liveLyrics, chameleonColors,
+    liveLyrics, chameleonColors, ambientEdgeFrame, spatialAudio, windowsMediaKeys, cardParallax = false,
     dualBoardMode, board2Connected = board2Status.State == "connected", board2Name = board2Status.Name ?? "", board2Battery = board2Status.Battery,
     boardLedDimmer, boardAutoWake, hasSPen = false,
     autoSyncProfile, lastProfileSyncUtc, lastProfileSyncSummary,
@@ -962,6 +969,9 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
     if (req.DiscordWebhookUrl is string dwu) discordWebhookUrl = dwu.Trim();
     if (req.DiscordRpc is not null || req.DiscordClientId is not null) discordRpc.Configure(discordRpcEnabled, discordClientId);
     if (req.LiveLyrics is bool llb) liveLyrics = llb;
+    if (req.AmbientEdgeFrame is bool aefb) ambientEdgeFrame = aefb;
+    if (req.SpatialAudio is bool spab) spatialAudio = spab;
+    if (req.WindowsMediaKeys is bool wmkb) { windowsMediaKeys = wmkb; pcMediaBridge.SetEnabled(windowsMediaKeys); if (windowsMediaKeys) table.Touch(); }
     if (req.ChameleonColors is bool chb) chameleonColors = chb;
     if (req.DualBoardMode is bool dbm2) { dualBoardMode = dbm2; EnsureBoard2Loop(); }
     if (req.BoardLedDimmer is double bld) { boardLedDimmer = Math.Clamp(bld, 0.0, 1.0); BoardLights.Dimmer = boardLedDimmer; }
@@ -978,7 +988,7 @@ app.MapPost("/api/settings", (SettingsRequest req) =>
             digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
             vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
             dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl,
-            liveLyrics, chameleonColors, dualBoardMode, boardLedDimmer, boardAutoWake, autoSyncProfile, settingsUpdatedUtc,
+            liveLyrics, chameleonColors, ambientEdgeFrame, spatialAudio, windowsMediaKeys, dualBoardMode, boardLedDimmer, boardAutoWake, autoSyncProfile, settingsUpdatedUtc,
         }));
     }
     catch { }
@@ -1786,7 +1796,7 @@ object BuildProfileExportPayload()
                 digitalCards, bgColor, bgUseM3, cardBoxScale, cardBoxHeight,
                 vocalBoostDb, bassBoostDb, classicDropMixMode, uiStyle, appIcon,
                 dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl,
-                liveLyrics, chameleonColors, dualBoardMode, boardLedDimmer, boardAutoWake, autoSyncProfile, settingsUpdatedUtc,
+                liveLyrics, chameleonColors, ambientEdgeFrame, spatialAudio, windowsMediaKeys, dualBoardMode, boardLedDimmer, boardAutoWake, autoSyncProfile, settingsUpdatedUtc,
             }));
         }
         catch { }
@@ -2578,7 +2588,7 @@ void PushDiscordPresence()
             if (File.Exists(cust)) return cust;
         }
         string stem = Path.GetFileNameWithoutExtension(c.ImageName);
-        foreach (var d in new[] { Path.Combine(root, "assets_raw", "card_art_hd"), Path.Combine(root, "assets_raw", "card_art_png"), Path.Combine(root, "art_unpacked") })
+        foreach (var d in new[] { Path.Combine(root, "cardassets", "card_hd"), Path.Combine(root, "assets_raw", "card_art_hd"), Path.Combine(root, "assets_raw", "card_art_png"), Path.Combine(root, "art_unpacked") })
         {
             foreach (var ext in new[] { ".png", ".jpg", ".webp" })
             {
@@ -4986,6 +4996,7 @@ record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Remi
     bool? AdaptiveTriggers = null, bool? PadSpeakerSfx = null,
     bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordWebhookUrl = null,
     bool? LiveLyrics = null, bool? ChameleonColors = null,
+    bool? AmbientEdgeFrame = null, bool? SpatialAudio = null, bool? WindowsMediaKeys = null,
     bool? DualBoardMode = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? AutoSyncProfile = null);
 record SlotSwapRequest(int From, int To);
 record ProfileSyncedSettings(bool? DigitalCards, bool? LiveLyrics, bool? ClassicDropMixMode, string? UiStyle, bool? Reminders, string? ControllerRumble, double? BoardLedDimmer);

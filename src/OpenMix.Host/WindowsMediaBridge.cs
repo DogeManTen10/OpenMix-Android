@@ -19,6 +19,22 @@ public sealed class WindowsMediaBridge : IDisposable
     private string _lastHash = "";
     private string _lastArtPath = "";
     private bool _disposed;
+    private bool _enabled = true;
+
+    public bool Enabled => _enabled;
+
+    public void SetEnabled(bool enabled)
+    {
+        if (_disposed || _enabled == enabled) return;
+        _enabled = enabled;
+        try
+        {
+            _smtc.IsEnabled = enabled;
+            if (!enabled) _smtc.PlaybackStatus = MediaPlaybackStatus.Stopped;
+            _lastHash = "";
+        }
+        catch { }
+    }
 
     public event Action? OnPlay;
     public event Action? OnPause;
@@ -59,7 +75,7 @@ public sealed class WindowsMediaBridge : IDisposable
 
     public void Update(bool playing, string title, string artist, string album, string? artFilePath)
     {
-        if (_disposed) return;
+        if (_disposed || !_enabled) return;
         string t = string.IsNullOrWhiteSpace(title) ? "OpenMix" : title;
         string a = string.IsNullOrWhiteSpace(artist) ? "Freestyle" : artist;
         string al = string.IsNullOrWhiteSpace(album) ? "OpenMix" : album;
