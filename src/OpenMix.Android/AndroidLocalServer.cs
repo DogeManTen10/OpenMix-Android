@@ -353,6 +353,8 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         _walkthrough = walkthrough;
         _remaps = remaps;
         _customPacks = new CustomPackStore(root);
+        _remaps.SetCustomPackStore(_customPacks);
+        Views.PackNameFor = c => c.Cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase) ? PackNameFor(c) : null;
         _boardStatus = boardStatus;
         _boardOn = boardOn;
         _getBoard = getBoard;
@@ -1458,6 +1460,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         {
             var req = await ReadJsonAsync<CustomPackSaveRequest>(ctx);
             var p = _customPacks.Upsert(req?.Id, req?.Name ?? "My Pack", req?.Icon ?? "om_custom", req?.Color);
+            _remaps.InvalidateCache();
             _table.Touch();
             _ = Task.Run(() => SyncProfileWithPeersAsync(null, _cts?.Token ?? CancellationToken.None));
             await WriteJsonAsync(ctx, new { ok = true, pack = p, packs = _customPacks.All() });
@@ -1467,6 +1470,7 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         {
             var req = await ReadJsonAsync<CustomPackDeleteRequest>(ctx);
             bool ok = !string.IsNullOrWhiteSpace(req?.Id) && _customPacks.Delete(req.Id);
+            if (ok) _remaps.InvalidateCache();
             _table.Touch();
             await WriteJsonAsync(ctx, new { ok, packs = _customPacks.All() });
             return;
@@ -4500,7 +4504,19 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
 
     private string PackNameFor(Card? c)
     {
-        if (c == null || string.IsNullOrWhiteSpace(c.Icon)) return "";
+        if (c == null) return "";
+        if (c.Cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase))
+        {
+            var pkId = _remaps.GetCustomPackIdByCid(c.Cid);
+            if (!string.IsNullOrWhiteSpace(pkId))
+            {
+                if (_customPacks.Get(pkId) is { } cp) return cp.Name;
+                var official = _decks.Decks.FirstOrDefault(x => string.Equals(x.Icon, pkId, StringComparison.OrdinalIgnoreCase));
+                if (official != null) return official.Name;
+            }
+            if (string.Equals(c.Icon, "om_custom", StringComparison.OrdinalIgnoreCase)) return "Custom Cards";
+        }
+        if (string.IsNullOrWhiteSpace(c.Icon)) return "";
         var d = _decks.Decks.FirstOrDefault(x => string.Equals(x.Icon, c.Icon, StringComparison.OrdinalIgnoreCase));
         return d?.Name ?? c.Icon;
     }
@@ -5686,6 +5702,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
     private (int Packs, int Remaps, int Mixes, bool SettingsApplied) ApplyProfileImportPayload(ProfileImportPayload payload, string defaultOrigin)
     {
         int pMerged = payload.CustomPacks is { Length: > 0 } ? _customPacks.MergeMany(payload.CustomPacks) : 0;
+        if (pMerged > 0) _remaps.InvalidateCache();
         int rMerged = payload.Remaps is { Length: > 0 } ? _remaps.MergeMany(payload.Remaps) : 0;
         int mMerged = payload.Mixes is { Length: > 0 } ? _mixes.MergeMany(payload.Mixes, defaultOrigin) : 0;
         if (payload.ActiveDecks is { Length: > 0 } dks)

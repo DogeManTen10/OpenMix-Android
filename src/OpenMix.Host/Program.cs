@@ -48,6 +48,7 @@ var db = CardDatabase.LoadCsv(cardsCsv);
 var table = new Table(db.Cards) { OrphanGrace = TimeSpan.FromSeconds(opt.GraceSeconds) };
 var remaps = new OpenMix.Host.CardRemapStore(root);
 var customPacks = new OpenMix.Host.CustomPackStore(root);
+remaps.SetCustomPackStore(customPacks);
 string customArtDir = Path.Combine(root, "custom_art");
 string customAudioDir = Path.Combine(root, "custom_audio");
 bool remapperOpen = false;
@@ -1773,6 +1774,7 @@ object BuildProfileExportPayload()
 (int Packs, int Remaps, int Mixes, bool SettingsApplied) ApplyProfileImportPayload(ProfileImportPayload payload, string defaultOrigin)
 {
     int pMerged = payload.CustomPacks is { Length: > 0 } ? customPacks.MergeMany(payload.CustomPacks) : 0;
+    if (pMerged > 0) remaps.InvalidateCache();
     int rMerged = payload.Remaps is { Length: > 0 } ? remaps.MergeMany(payload.Remaps) : 0;
     int mMerged = payload.Mixes is { Length: > 0 } ? mixes.MergeMany(payload.Mixes, defaultOrigin) : 0;
     if (payload.ActiveDecks is { Length: > 0 } dks)
@@ -3197,6 +3199,7 @@ app.MapGet("/api/custompacks", () => Results.Ok(new { packs = customPacks.All() 
 app.MapPost("/api/custompacks/save", (CustomPackSaveRequest req) =>
 {
     var p = customPacks.Upsert(req.Id, req.Name ?? "My Pack", req.Icon ?? "om_custom", req.Color);
+    remaps.InvalidateCache();
     table.Touch();
     _ = Task.Run(() => SyncProfileWithPeersAsync(null));
     return Results.Ok(new { ok = true, pack = p, packs = customPacks.All() });
@@ -3204,6 +3207,7 @@ app.MapPost("/api/custompacks/save", (CustomPackSaveRequest req) =>
 app.MapPost("/api/custompacks/delete", (CustomPackDeleteRequest req) =>
 {
     bool ok = !string.IsNullOrWhiteSpace(req.Id) && customPacks.Delete(req.Id);
+    if (ok) remaps.InvalidateCache();
     table.Touch();
     return Results.Ok(new { ok, packs = customPacks.All() });
 });
@@ -4505,7 +4509,23 @@ app.Lifetime.ApplicationStopping.Register(() =>
 });
 
 // ---- Full Ecosystem Sync: Wear OS (Pixel Watch) & Phone DJ Remote API + UDP :5051 Auto-Discovery ----
-string PcPackNameFor(Card? c) => c == null || string.IsNullOrEmpty(c.Icon) ? "" : (decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, c.Icon, StringComparison.OrdinalIgnoreCase))?.Name ?? c.Icon);
+string PcPackNameFor(Card? c)
+{
+    if (c == null) return "";
+    if (c.Cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase))
+    {
+        var pkId = remaps.GetCustomPackIdByCid(c.Cid);
+        if (!string.IsNullOrWhiteSpace(pkId))
+        {
+            if (customPacks.Get(pkId) is { } cp) return cp.Name;
+            var official = decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, pkId, StringComparison.OrdinalIgnoreCase));
+            if (official != null) return official.Name;
+        }
+        if (string.Equals(c.Icon, "om_custom", StringComparison.OrdinalIgnoreCase)) return "Custom Cards";
+    }
+    return string.IsNullOrEmpty(c.Icon) ? "" : (decks.Decks.FirstOrDefault(d => string.Equals(d.Icon, c.Icon, StringComparison.OrdinalIgnoreCase))?.Name ?? c.Icon);
+}
+Views.PackNameFor = c => c.Cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase) ? PcPackNameFor(c) : null;
 static string PcFormatGenres(string[]? gs) => gs == null || gs.Length == 0 ? "" : string.Join(" · ", gs.Select(g => (g.StartsWith("genre_", StringComparison.OrdinalIgnoreCase) ? g[6..] : g).Replace('_', ' ').ToUpperInvariant()));
 app.MapGet("/api/wear/vu", () => vu?.Now() ?? new { levels = new float[5], beat = 0.0 });
 app.MapGet("/api/wear/library", () => new
@@ -5095,7 +5115,7 @@ sealed class Options
 static class Views
 {
     public record CardV(string Cid, string Name, string Artist, string Type, string Image, string Key, string Mode, float Bpm, int Power, string? Fx,
-        string[] Instruments, string Icon, string? Num, string? Print, string? Ability, string? Picto, string[]? Genres = null, string? Year = null, string? Illustrator = null, string? Credits = null, int NumBars = 8);
+        string[] Instruments, string Icon, string? Num, string? Print, string? Ability, string? Picto, string[]? Genres = null, string? Year = null, string? Illustrator = null, string? Credits = null, int NumBars = 8, string? PackName = null);
     /// <summary>Printed details (print ID, "NN/15") from the set CSVs, for the physical-card look on phones.</summary>
     public static Dictionary<string, (string print, int index, int count)> Print = new();
     public record PadV(int Pad, CardV? Top, string? Source, string? PlayedBy, int Stack, string? Owner, bool Silenced, bool Valid);
@@ -5108,6 +5128,7 @@ static class Views
     public static Func<object?> WalkState = () => null;
     public static Func<object?> GateState = () => null;
     public static Func<string> ModeId = () => "";
+    public static Func<Card, string?> PackNameFor = _ => null;
 
     public static CardV Of(Card c) => new(c.Cid, c.Name, c.Artist, c.Type.ToString(), c.ImageName,
         c.Key.ToString(), c.Mode.ToString(), c.Tempo, c.Power,
@@ -5122,7 +5143,7 @@ static class Views
         c.Type == CardType.Fx && c.ScreenText.StartsWith("fx_") ? "fxp_" + c.ScreenText[3..] : null,   // official pictogram (assets_raw/obb_ui)
         c.Genres.Length > 0 ? c.Genres.Select(g => g.StartsWith("genre_") ? g[6..] : g).ToArray() : null,
         c.Year.Length > 0 ? c.Year : null, c.Illustrator.Length > 0 ? c.Illustrator : null, c.Credits.Length > 0 ? c.Credits : null,
-        c.NumBars > 0 ? c.NumBars : 8);
+        c.NumBars > 0 ? c.NumBars : 8, PackNameFor(c));
 
     public static StateV Of(Table.Snapshot s) => new(
         s.Version, s.You,

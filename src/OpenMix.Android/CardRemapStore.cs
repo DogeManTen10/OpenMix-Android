@@ -154,6 +154,30 @@ internal sealed class CardRemapStore
     private readonly Dictionary<ulong, CardRemap> _byUid = new();
     private readonly HashSet<ushort> _ctis = new();
     private readonly Dictionary<ulong, Card> _resolvedCache = new();
+    private CustomPackStore? _customPacks;
+
+    public void SetCustomPackStore(CustomPackStore store)
+    {
+        lock (_lock)
+        {
+            _customPacks = store;
+            _resolvedCache.Clear();
+        }
+    }
+
+    public void InvalidateCache()
+    {
+        lock (_lock) _resolvedCache.Clear();
+    }
+
+    /// <summary>Returns the assigned CustomPack id (or official deck icon) for a remapped card Cid like "remap_...".</summary>
+    public string? GetCustomPackIdByCid(string? cid)
+    {
+        if (string.IsNullOrWhiteSpace(cid) || !cid.StartsWith("remap_", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!ulong.TryParse(cid[6..], NumberStyles.HexNumber, null, out var u)) return null;
+        lock (_lock)
+            return _byUid.TryGetValue(u, out var r) ? r.CustomPack : null;
+    }
 
     private static readonly JsonSerializerOptions JsonOpts = new(JsonSerializerDefaults.Web) { WriteIndented = true };
 
@@ -462,7 +486,15 @@ internal sealed class CardRemapStore
         if (remap.OriginalCti != 0)
             effective = effective with { Cti = remap.OriginalCti };
         if (hasCustomEdits)
-            effective = effective with { Cid = $"remap_{remap.Uid}", Illustrator = "" };
+        {
+            string icon = "om_custom";
+            if (!string.IsNullOrWhiteSpace(remap.CustomPack))
+            {
+                var pk = remap.CustomPack.Trim();
+                icon = _customPacks?.Get(pk)?.Icon ?? pk;
+            }
+            effective = effective with { Cid = $"remap_{remap.Uid}", Illustrator = "", Icon = icon };
+        }
 
         return effective;
     }

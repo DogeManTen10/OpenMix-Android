@@ -438,13 +438,14 @@
   function renderCardInfoOverlay(state, opts) {
     const showRemap = !(opts && opts.showRemap === false);
     const vols = (state && state.mix && state.mix.volumes) || [];
-    const fi = fInfo && state && state.pads && state.pads[fInfo.slot]?.top?.cid === fInfo.card.cid ? fInfo.card : null;
+    const liveTop = fInfo && state && state.pads && state.pads[fInfo.slot]?.top;
+    const fi = liveTop && liveTop.cid === fInfo.card.cid ? liveTop : null;
     if (!fi) fInfo = null;
     const KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
     setHtml(layer('f-info'), fi ? `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div><div class="f-info" data-a="f-info-x">
         <img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""><div class="tx"><b>${esc(fi.name).toUpperCase()}</b><span>${esc(fi.artist).toUpperCase()}</span>
         <div class="row"><img src="/ui/${CARD_SPR[fi.type] || 'sys_wild_card'}" alt=""> ${esc(fi.type === 'Fx' ? 'FX' : fi.type).toUpperCase()} · LEVEL ${fi.power || '—'}</div>
-        ${fi.icon ? `<div class="row"><i style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i> ${esc(DECK_NAME[fi.icon] || ((OM_CUSTOM_PACK_ICONS.find(x => x.id === fi.icon) || {}).name) || fi.icon).toUpperCase()}</div>` : ''}
+        ${fi.icon || fi.packName ? `<div class="row">${fi.icon ? `<i style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i> ` : ''}${esc(fi.packName || DECK_NAME[fi.icon] || ((OM_CUSTOM_PACK_ICONS.find(x => x.id === fi.icon) || {}).name) || fi.icon).toUpperCase()}</div>` : ''}
         ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
         <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
         ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
