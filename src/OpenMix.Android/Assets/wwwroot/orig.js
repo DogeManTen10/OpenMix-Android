@@ -2545,7 +2545,14 @@
     .pz .b.dim2 { opacity: .35; cursor: default; }
     .pz .x { position: absolute; left: 1755px; top: 93px; width: 72px; height: 72px; border-radius: 50%; background: #fff; display: grid; place-items: center; cursor: pointer; }
     .pz .x img { width: 54px; filter: brightness(0); }
-    .st-list { position: absolute; left: 90px; right: 90px; top: 132px; bottom: 20px; overflow: hidden; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto auto; column-gap: 78px; row-gap: 10px; align-content: stretch; }
+    .st-list { position: absolute; left: 90px; right: 90px; top: 132px; bottom: 20px; overflow: hidden; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr auto auto; row-gap: 10px; align-content: stretch; }
+    .st-vp { position: relative; min-width: 0; min-height: 0; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+    .st-vp.single { cursor: default; }
+    .st-vp.dragging { cursor: grabbing; }
+    .st-vp img { -webkit-user-drag: none; user-drag: none; pointer-events: none; }
+    .st-track { display: flex; width: 100%; height: 100%; will-change: transform; transition: transform .34s cubic-bezier(.22, .9, .24, 1); }
+    .st-track.dragging { transition: none; }
+    .st-page { flex: 0 0 100%; width: 100%; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 78px; align-content: stretch; box-sizing: border-box; }
     .st-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow: hidden; }
     .st-pager { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 20px; padding: 6px 0 2px; }
     .st-pg-btn { padding: 12px 28px; border-radius: 999px; border: 2px solid #ffffff40; background: rgba(255,255,255,.08); color: #fff; font: 900 26px/1 inherit; letter-spacing: .12em; cursor: pointer; transition: transform .12s, background .15s, border-color .15s; }
@@ -3537,7 +3544,6 @@
       st.isDesktop ? `<div class="st-row link" data-a="st-online">ONLINE ROOM<div class="rt">SHARE LINK ${arr}</div></div>` : '',
       `<div class="st-row link" data-a="st-lyrics">LIVE LYRICS<div class="rt${st.liveLyrics === false ? ' st-val-off' : ' st-val-on'}">${st.liveLyrics === false ? 'OFF' : 'ON'}</div></div>`,
       `<div class="st-row link" data-a="st-printer">CARD PRINTER<div class="rt">63×88MM ${arr}</div></div>`,
-      `<div class="st-row link" data-a="st-boxlabels">BOX &amp; SPINE PRINTER<div class="rt">LABELS ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-arscan">AR CARD SCANNER<div class="rt">CAMERA ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-stemquiz">STEM QUIZ GAME<div class="rt">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-edgeframe">AMBIENT EDGE FRAME<div class="rt${st.ambientEdgeFrame ? ' st-val-on' : ' st-val-off'}">${st.ambientEdgeFrame ? 'ON' : 'OFF'}</div></div>`,
@@ -3569,22 +3575,24 @@
     const perPage = perCol * 2;
     const totalPages = Math.max(1, Math.ceil(allRows.length / perPage));
     settingsPage = Math.max(0, Math.min(totalPages - 1, settingsPage));
-    const slice = allRows.slice(settingsPage * perPage, (settingsPage + 1) * perPage);
-    const half = Math.min(perCol, Math.ceil(slice.length / 2));
-    const leftRows = slice.slice(0, half);
-    const rightRows = slice.slice(half, perPage);
+    const pagesHtml = Array.from({ length: totalPages }, (_, pi) => {
+      const slice = allRows.slice(pi * perPage, (pi + 1) * perPage);
+      const half = Math.min(perCol, Math.ceil(slice.length / 2));
+      const leftRows = slice.slice(0, half);
+      const rightRows = slice.slice(half, perPage);
+      return `<div class="st-page" data-st-p="${pi}" aria-hidden="${pi === settingsPage ? 'false' : 'true'}"><div class="st-col">${leftRows.join('')}</div><div class="st-col">${rightRows.join('')}</div></div>`;
+    }).join('');
 
     const pagerHtml = totalPages > 1 ? `<div class="st-pager">
-        <button class="st-pg-btn${settingsPage <= 0 ? ' dis' : ''}" data-a="st-page" data-p="${settingsPage - 1}">◀ PREV</button>
+        <button class="st-pg-btn${settingsPage <= 0 ? ' dis' : ''}" data-a="st-page" data-st-nav="prev" data-p="${Math.max(0, settingsPage - 1)}">◀ PREV</button>
         <div class="st-pg-dots">${Array.from({ length: totalPages }, (_, i) => `<span class="st-pg-dot${i === settingsPage ? ' on' : ''}" data-a="st-page" data-p="${i}"></span>`).join('')}</div>
         <span class="st-pg-lbl">PAGE ${settingsPage + 1} / ${totalPages}</span>
-        <button class="st-pg-btn${settingsPage >= totalPages - 1 ? ' dis' : ''}" data-a="st-page" data-p="${settingsPage + 1}">NEXT ▶</button>
+        <button class="st-pg-btn${settingsPage >= totalPages - 1 ? ' dis' : ''}" data-a="st-page" data-st-nav="next" data-p="${Math.min(totalPages - 1, settingsPage + 1)}">NEXT ▶</button>
       </div>` : '';
 
-    return `<div class="o-dots"></div>${topbar(`SETTINGS${totalPages > 1 ? ` · ${settingsPage + 1}/${totalPages}` : ''}`, backBtn('main'), '')}
+    return `<div class="o-dots"></div>${topbar(`<span class="st-tb-title">SETTINGS${totalPages > 1 ? ` · ${settingsPage + 1}/${totalPages}` : ''}</span>`, backBtn('main'), '')}
       <div class="st-list" data-st-total="${totalPages}">
-        <div class="st-col">${leftRows.join('')}</div>
-        <div class="st-col">${rightRows.join('')}</div>
+        <div class="st-vp${totalPages <= 1 ? ' single' : ''}"><div class="st-track" style="transform:translate3d(${-settingsPage * 100}%,0,0)">${pagesHtml}</div></div>
         ${pagerHtml}
         <div class="st-foot">
           <div class="st-links">
@@ -3619,35 +3627,120 @@
       el.onpointermove = e => { if (el._drag) { e.stopPropagation(); set(e.clientX); } };
       el.onpointerup = e => { if (!el._drag) return; e.stopPropagation(); el._drag = false; set(e.clientX, true); haptic('tap'); uiSfx('slider_'); };
     });
-    // Horizontal swipe left/right anywhere on Settings to switch pages (ignores slider drags!)
+    // Smooth swipeable (mobile touch) + draggable (PC mouse) horizontal carousel for Settings pages
     const stList = stage.querySelector('.st-list');
-    if (stList && !stList._swipeBound) {
+    const vp = stList && stList.querySelector('.st-vp');
+    const track = stList && stList.querySelector('.st-track');
+    const applySettingsPage = (next, opts) => {
+      const total = Math.max(1, Number(stList && stList.dataset.stTotal) || 1);
+      const clamped = Math.max(0, Math.min(total - 1, next));
+      const changed = clamped !== settingsPage;
+      settingsPage = clamped;
+      if (track) {
+        track.classList.remove('dragging');
+        track.style.transform = `translate3d(${-clamped * 100}%,0,0)`;
+      }
+      if (stList) {
+        stList.querySelectorAll('.st-page').forEach((pg, i) => pg.setAttribute('aria-hidden', i === clamped ? 'false' : 'true'));
+        const prevBtn = stList.querySelector('[data-st-nav="prev"]');
+        const nextBtn = stList.querySelector('[data-st-nav="next"]');
+        if (prevBtn) { prevBtn.classList.toggle('dis', clamped <= 0); prevBtn.dataset.p = String(Math.max(0, clamped - 1)); }
+        if (nextBtn) { nextBtn.classList.toggle('dis', clamped >= total - 1); nextBtn.dataset.p = String(Math.min(total - 1, clamped + 1)); }
+        stList.querySelectorAll('.st-pg-dot').forEach((d, i) => d.classList.toggle('on', i === clamped));
+        const lbl = stList.querySelector('.st-pg-lbl');
+        if (lbl) lbl.textContent = `PAGE ${clamped + 1} / ${total}`;
+      }
+      const tb = stage.querySelector('.st-tb-title');
+      if (tb) tb.textContent = `SETTINGS${total > 1 ? ` · ${clamped + 1}/${total}` : ''}`;
+      if (changed && (!opts || !opts.silent)) {
+        haptic('light');
+        uiSfx('button_select');
+      }
+    };
+    window.__setSettingsPage = applySettingsPage;
+    if (stList && vp && track && !stList._swipeBound) {
       stList._swipeBound = true;
-      let sx = null, sy = null, swipedAt = 0;
-      const onStart = (x, y, tgt) => {
-        if (tgt && tgt.closest && tgt.closest('[data-sl]')) { sx = null; return; }
-        sx = x; sy = y;
+      let activeId = null, sx = 0, sy = 0, lastX = 0, lastT = 0, vx = 0, dx = 0, locked = false, swipedAt = 0, wheelLock = 0;
+      const stageScale = () => {
+        const r = vp.getBoundingClientRect();
+        return (r.width > 0 && vp.offsetWidth > 0) ? (r.width / vp.offsetWidth) : 1;
       };
-      const onEnd = (x, y) => {
-        if (sx == null) return;
-        const dx = x - sx, dy = y - sy;
-        sx = sy = null;
-        if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-          const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
-          if (total <= 1) return;
-          const next = dx < 0 ? Math.min(total - 1, settingsPage + 1) : Math.max(0, settingsPage - 1);
-          if (next !== settingsPage) {
-            swipedAt = Date.now();
-            settingsPage = next;
-            haptic('light');
-            uiSfx('button_select');
-            window.OrigUI.render(lastState);
-          }
+      const endDrag = (e, cancelled) => {
+        if (activeId == null || (e && e.pointerId !== activeId)) return;
+        const pid = activeId;
+        activeId = null;
+        try { if (vp.hasPointerCapture && vp.hasPointerCapture(pid)) vp.releasePointerCapture(pid); } catch {}
+        vp.classList.remove('dragging');
+        track.classList.remove('dragging');
+        stList._dragging = false;
+        if (!locked) { dx = 0; vx = 0; return; }
+        swipedAt = Date.now();
+        const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
+        const w = vp.getBoundingClientRect().width || 1;
+        const sc = stageScale();
+        const distThresh = Math.min(180 * sc, w * 0.16);
+        const flick = !cancelled && Math.abs(vx) > 0.35 && Math.abs(dx) > 36 * sc;
+        let next = settingsPage;
+        if (!cancelled && (Math.abs(dx) > distThresh || flick)) {
+          next = dx < 0 ? Math.min(total - 1, settingsPage + 1) : Math.max(0, settingsPage - 1);
         }
+        dx = 0; vx = 0; locked = false;
+        applySettingsPage(next);
       };
-      stList.addEventListener('pointerdown', e => onStart(e.clientX, e.clientY, e.target), { passive: true });
-      stList.addEventListener('pointerup', e => onEnd(e.clientX, e.clientY), { passive: true });
-      stList.addEventListener('click', e => { if (Date.now() - swipedAt < 260) { e.stopPropagation(); e.preventDefault(); } }, true);
+      vp.addEventListener('dragstart', e => e.preventDefault());
+      vp.addEventListener('pointerdown', e => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        if (e.target && e.target.closest && e.target.closest('[data-sl]')) return;
+        const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
+        if (total <= 1) return;
+        activeId = e.pointerId;
+        sx = lastX = e.clientX;
+        sy = e.clientY;
+        lastT = performance.now();
+        vx = 0; dx = 0; locked = false;
+      });
+      vp.addEventListener('pointermove', e => {
+        if (activeId == null || e.pointerId !== activeId) return;
+        const curDx = e.clientX - sx;
+        const curDy = e.clientY - sy;
+        if (!locked) {
+          if (Math.abs(curDx) < 8 && Math.abs(curDy) < 8) return;
+          if (Math.abs(curDy) > Math.abs(curDx) * 1.1) { activeId = null; return; }
+          locked = true;
+          stList._dragging = true;
+          vp.classList.add('dragging');
+          track.classList.add('dragging');
+          try { vp.setPointerCapture(e.pointerId); } catch {}
+        }
+        if (e.cancelable) e.preventDefault();
+        const now = performance.now();
+        const dt = Math.max(1, now - lastT);
+        vx = 0.6 * vx + 0.4 * ((e.clientX - lastX) / dt);
+        lastX = e.clientX; lastT = now;
+        dx = curDx;
+        const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
+        const atEdge = (settingsPage === 0 && dx > 0) || (settingsPage >= total - 1 && dx < 0);
+        const localDx = (atEdge ? dx * 0.28 : dx) / stageScale();
+        track.style.transform = `translate3d(calc(${-settingsPage * 100}% + ${localDx.toFixed(1)}px),0,0)`;
+      });
+      vp.addEventListener('pointerup', e => endDrag(e, false));
+      vp.addEventListener('pointercancel', e => endDrag(e, true));
+      vp.addEventListener('lostpointercapture', e => endDrag(e, false));
+      vp.addEventListener('wheel', e => {
+        const total = Math.max(1, Number(stList.dataset.stTotal) || 1);
+        if (total <= 1) return;
+        const horiz = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+        if (Math.abs(horiz) < 18) return;
+        const now = Date.now();
+        if (now < wheelLock) return;
+        e.preventDefault();
+        wheelLock = now + 380;
+        const next = horiz > 0 ? Math.min(total - 1, settingsPage + 1) : Math.max(0, settingsPage - 1);
+        if (next !== settingsPage) applySettingsPage(next);
+      }, { passive: false });
+      stList.addEventListener('click', e => {
+        if (Date.now() - swipedAt < 340) { e.stopPropagation(); e.preventDefault(); }
+      }, true);
     }
   }
 
@@ -3781,7 +3874,7 @@
     }
     const root = layer('mn-root');
     if (scr === 'decks') html += `<div class="col-slots">${menuSlots(state)}</div>`;
-    if (root._h !== html) {
+    if (root._h !== html && !(scr === 'settings' && root.querySelector('.st-list')?._dragging)) {
       const oldCw = root.querySelector('.col-wrap');
       const sx = oldCw ? oldCw.scrollLeft : 0, sy = oldCw ? oldCw.scrollTop : 0;
       setHtml(root, html);
@@ -3789,7 +3882,7 @@
       if (cw) { if (sx) cw.scrollLeft = sx; if (sy) cw.scrollTop = sy; }
     }
     const cw = root.querySelector('.col-wrap');
-    if (scr === 'settings' && !stage.querySelector('[data-sl]')?._drag) bindSliders();
+    if (scr === 'settings' && !stage.querySelector('[data-sl]')?._drag && !root.querySelector('.st-list')?._dragging) bindSliders();
     if (scr === 'mixes') bindMixRows(root);
     if (cw && !cw._wheel) { cw._wheel = true; cw.addEventListener('wheel', e => { if (!document.body.classList.contains('fold-tall') && !document.body.classList.contains('ui-hyper')) { cw.scrollLeft += e.deltaY + e.deltaX; e.preventDefault(); } }, { passive: false }); }
   }
@@ -4851,10 +4944,6 @@
         haptic('tap');
         window.OMCardPrinter?.openPicker?.();
       }
-      else if (a === 'st-boxlabels') {
-        haptic('tap');
-        window.OMCardPrinter?.openBoxLabels?.();
-      }
       else if (a === 'st-arscan') {
         haptic('tap');
         window.OMExtras?.openArScanner?.();
@@ -4918,10 +5007,14 @@
       else if (a === 'st-page') {
         const p = Number(e.target.closest('[data-p]')?.dataset.p);
         if (!Number.isNaN(p) && p >= 0) {
-          settingsPage = p;
-          haptic('tap');
-          uiSfx('button_select');
-          window.OrigUI.render(lastState);
+          if (stage.querySelector('.st-track') && window.__setSettingsPage) {
+            window.__setSettingsPage(p);
+          } else {
+            settingsPage = p;
+            haptic('tap');
+            uiSfx('button_select');
+            window.OrigUI.render(lastState);
+          }
         }
       }
       else if (a === 'st-triggers') {
