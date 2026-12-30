@@ -465,6 +465,8 @@ builder.WebHost.ConfigureKestrel(k =>
     k.Limits.MinResponseDataRate = null;
     k.Limits.KeepAliveTimeout = TimeSpan.FromMinutes(15);
     k.Limits.RequestHeadersTimeout = TimeSpan.FromMinutes(2);
+    // Allow large uncompressed .wav uploads in the Card Remapper
+    k.Limits.MaxRequestBodySize = 200L * 1024 * 1024;
 });
 builder.Services.ConfigureHttpJsonOptions(o =>
 {
@@ -3277,26 +3279,54 @@ app.MapPost("/api/remaps/upload-art", async (UploadFileRequest req) =>
     }
     catch (Exception ex) { return Results.BadRequest(new { error = "Art upload failed: " + ex.Message }); }
 });
-app.MapPost("/api/remaps/upload-audio", async (UploadFileRequest req) =>
+app.MapPost("/api/remaps/upload-audio", async (HttpRequest httpReq) =>
 {
-    if (string.IsNullOrWhiteSpace(req.DataBase64)) return Results.BadRequest(new { error = "No audio data provided." });
+    string? tempPath = null;
     try
     {
         Directory.CreateDirectory(customAudioDir);
-        var rawExt = Path.GetExtension(req.FileName ?? "").ToLowerInvariant();
-        if (rawExt is not (".ogg" or ".wav")) return Results.BadRequest(new { error = "Please upload an .ogg or .wav audio file." });
-        var stem = string.Concat(Path.GetFileNameWithoutExtension(req.FileName ?? "custom")
+        string contentType = httpReq.ContentType ?? "";
+        string fileName = httpReq.Query["fileName"].ToString();
+        tempPath = Path.Combine(customAudioDir, $".tmp_{Guid.NewGuid():N}.bin");
+
+        if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
+        {
+            var req = await httpReq.ReadFromJsonAsync<UploadFileRequest>(json);
+            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64))
+                return Results.BadRequest(new { error = "No audio data provided." });
+            if (string.IsNullOrWhiteSpace(fileName)) fileName = req.FileName ?? "custom";
+            var b64 = req.DataBase64;
+            int comma = b64.IndexOf(',');
+            if (comma >= 0) b64 = b64[(comma + 1)..];
+            await File.WriteAllBytesAsync(tempPath, Convert.FromBase64String(b64));
+        }
+        else
+        {
+            await using var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
+            await httpReq.Body.CopyToAsync(fs);
+            if (fs.Length == 0) return Results.BadRequest(new { error = "No audio data provided." });
+        }
+
+        // Prefer true magic-byte format detection so mislabeled or extensionless WAV/OGG files always save cleanly
+        var sniffExt = SampleCache.SniffAudioExtension(tempPath);
+        var rawExt = Path.GetExtension(fileName ?? "").ToLowerInvariant();
+        if (rawExt == ".wave") rawExt = ".wav";
+        string finalExt = sniffExt ?? (rawExt is ".ogg" or ".wav" ? rawExt : "");
+        if (finalExt is not (".ogg" or ".wav"))
+            return Results.BadRequest(new { error = "Please upload a valid .wav or .ogg audio file." });
+
+        var probe = SampleCache.ProbeAudioFile(tempPath);
+        var stem = string.Concat(Path.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(fileName) ? "custom" : fileName)
             .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_'));
         if (stem.Length > 32) stem = stem[..32];
         if (stem.Length == 0) stem = "custom";
-        var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{rawExt}";
-        var b64 = req.DataBase64;
-        int comma = b64.IndexOf(',');
-        if (comma >= 0) b64 = b64[(comma + 1)..];
-        await File.WriteAllBytesAsync(Path.Combine(customAudioDir, savedName), Convert.FromBase64String(b64));
-        return Results.Ok(new { ok = true, file = savedName });
+        var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{finalExt}";
+        File.Move(tempPath, Path.Combine(customAudioDir, savedName), true);
+        tempPath = null;
+        return Results.Ok(new { ok = true, file = savedName, format = probe.Format, sampleRate = probe.SampleRate, channels = probe.Channels, duration = Math.Round(probe.DurationSec, 2) });
     }
     catch (Exception ex) { return Results.BadRequest(new { error = "Audio upload failed: " + ex.Message }); }
+    finally { try { if (tempPath != null && File.Exists(tempPath)) File.Delete(tempPath); } catch { } }
 });
 
 // Two-way Remap Sync endpoints (whitelisted for LAN peers so PC & Mobile sync seamlessly)

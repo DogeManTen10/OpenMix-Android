@@ -2732,34 +2732,62 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
         if (method == "POST" && r == "remaps/upload-audio")
         {
-            var req = await ReadJsonAsync<UploadFileRequest>(ctx);
-            if (req == null || string.IsNullOrWhiteSpace(req.DataBase64))
-            {
-                await WriteJsonAsync(ctx, new { error = "No audio data provided." }, 400);
-                return;
-            }
+            string? tempPath = null;
             try
             {
                 Directory.CreateDirectory(_customAudioDir);
-                var rawExt = IOPath.GetExtension(req.FileName ?? "").ToLowerInvariant();
-                if (rawExt is not (".ogg" or ".wav"))
+                string contentType = ctx.Request.ContentType ?? "";
+                string fileName = ctx.Request.QueryString["fileName"] ?? "";
+                tempPath = IOPath.Combine(_customAudioDir, $".tmp_{Guid.NewGuid():N}.bin");
+
+                if (contentType.Contains("application/json", StringComparison.OrdinalIgnoreCase))
                 {
-                    await WriteJsonAsync(ctx, new { error = "Please upload an .ogg or .wav audio file." }, 400);
+                    var req = await ReadJsonAsync<UploadFileRequest>(ctx);
+                    if (req == null || string.IsNullOrWhiteSpace(req.DataBase64))
+                    {
+                        await WriteJsonAsync(ctx, new { error = "No audio data provided." }, 400);
+                        return;
+                    }
+                    if (string.IsNullOrWhiteSpace(fileName)) fileName = req.FileName ?? "custom";
+                    var b64 = req.DataBase64;
+                    int comma = b64.IndexOf(',');
+                    if (comma >= 0) b64 = b64[(comma + 1)..];
+                    await File.WriteAllBytesAsync(tempPath, Convert.FromBase64String(b64), ct);
+                }
+                else
+                {
+                    await using var fs = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
+                    await ctx.Request.InputStream.CopyToAsync(fs, 65536, ct);
+                    if (fs.Length == 0)
+                    {
+                        await WriteJsonAsync(ctx, new { error = "No audio data provided." }, 400);
+                        return;
+                    }
+                }
+
+                // Prefer magic-byte format detection so mislabeled or extensionless WAV/OGG files always save cleanly
+                var sniffExt = SampleCache.SniffAudioExtension(tempPath);
+                var rawExt = IOPath.GetExtension(fileName ?? "").ToLowerInvariant();
+                if (rawExt == ".wave") rawExt = ".wav";
+                string finalExt = sniffExt ?? (rawExt is ".ogg" or ".wav" ? rawExt : "");
+                if (finalExt is not (".ogg" or ".wav"))
+                {
+                    await WriteJsonAsync(ctx, new { error = "Please upload a valid .wav or .ogg audio file." }, 400);
                     return;
                 }
-                var stem = string.Concat(IOPath.GetFileNameWithoutExtension(req.FileName ?? "custom")
+
+                var probe = SampleCache.ProbeAudioFile(tempPath);
+                var stem = string.Concat(IOPath.GetFileNameWithoutExtension(string.IsNullOrWhiteSpace(fileName) ? "custom" : fileName)
                     .Select(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_'));
                 if (stem.Length > 32) stem = stem[..32];
                 if (stem.Length == 0) stem = "custom";
-                var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{rawExt}";
-                var b64 = req.DataBase64;
-                int comma = b64.IndexOf(',');
-                if (comma >= 0) b64 = b64[(comma + 1)..];
-                var bytes = Convert.FromBase64String(b64);
-                await File.WriteAllBytesAsync(IOPath.Combine(_customAudioDir, savedName), bytes, ct);
-                await WriteJsonAsync(ctx, new { ok = true, file = savedName });
+                var savedName = $"{stem}_{Guid.NewGuid().ToString("N")[..6]}{finalExt}";
+                File.Move(tempPath, IOPath.Combine(_customAudioDir, savedName), true);
+                tempPath = null;
+                await WriteJsonAsync(ctx, new { ok = true, file = savedName, format = probe.Format, sampleRate = probe.SampleRate, channels = probe.Channels, duration = Math.Round(probe.DurationSec, 2) });
             }
             catch (Exception ex) { await WriteJsonAsync(ctx, new { error = "Audio upload failed: " + ex.Message }, 400); }
+            finally { try { if (tempPath != null && File.Exists(tempPath)) File.Delete(tempPath); } catch { } }
             return;
         }
         if (method == "GET" && r == "remaps/export")

@@ -737,11 +737,19 @@ public sealed class MixEngine
         {
             Array.Copy(proc.Data, stereo, frames * 2);
         }
+        else if (proc.Channels > 2)
+        {
+            for (int i = 0; i < frames; i++)
+            {
+                stereo[i * 2] = proc.Data[i * proc.Channels];
+                stereo[i * 2 + 1] = proc.Data[i * proc.Channels + 1];
+            }
+        }
         else if (proc.Channels > 0)
         {
             for (int i = 0; i < frames; i++)
             {
-                float v = proc.Data[i * proc.Channels];
+                float v = proc.Data[i];
                 stereo[i * 2] = v;
                 stereo[i * 2 + 1] = v;
             }
@@ -769,11 +777,19 @@ public sealed class MixEngine
         {
             Array.Copy(proc.Data, loop, copyFrames * 2);
         }
+        else if (proc.Channels > 2)
+        {
+            for (int i = 0; i < copyFrames; i++)
+            {
+                loop[i * 2] = proc.Data[i * proc.Channels];
+                loop[i * 2 + 1] = proc.Data[i * proc.Channels + 1];
+            }
+        }
         else if (proc.Channels > 0)
         {
             for (int i = 0; i < copyFrames; i++)
             {
-                float v = proc.Data[i * proc.Channels];
+                float v = proc.Data[i];
                 loop[i * 2] = v;
                 loop[i * 2 + 1] = v;
             }

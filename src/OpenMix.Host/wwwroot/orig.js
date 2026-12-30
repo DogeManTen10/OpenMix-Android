@@ -6756,8 +6756,8 @@
           ${rmDraft.customImage ? `<button class="rm-btn" id="rm-clr-art">CLEAR ART</button>` : ''}
           ${!isWildUi && rmDraft.customAudioFile ? `<button class="rm-btn" id="rm-clr-audio">CLEAR AUDIO</button>` : ''}
           <input id="rm-file-art" type="file" accept="image/*" style="display:none">
-          <input id="rm-file-audio" type="file" accept="audio/ogg,audio/wav,.ogg,.wav,*/*" style="display:none">
-          <input id="rm-file-wild" type="file" accept="audio/ogg,audio/wav,.ogg,.wav,*/*" style="display:none">
+          <input id="rm-file-audio" type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,audio/ogg,.wav,.wave,.ogg,*/*" style="display:none">
+          <input id="rm-file-wild" type="file" accept="audio/wav,audio/x-wav,audio/wave,audio/vnd.wave,audio/ogg,.wav,.wave,.ogg,*/*" style="display:none">
         </div>
         ${isWildUi ? `<div class="rm-wild">
           ${[
@@ -6872,20 +6872,39 @@
     right.querySelectorAll('[data-rmwclr]').forEach(btn => {
       btn.onclick = () => { rmDraft[btn.dataset.rmwclr] = ''; renderRemapper(); };
     });
+    const uploadRemapAudio = async (file, onDone) => {
+      try {
+        const res = await fetch('/api/remaps/upload-audio?fileName=' + encodeURIComponent(file.name || 'custom.wav'), {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: file,
+        });
+        const text = await res.text();
+        let j = {};
+        try { j = text ? JSON.parse(text) : {}; } catch {}
+        if (!res.ok || !j.ok) {
+          rmStatus = j.error || `Upload failed (HTTP ${res.status})`;
+          renderRemapper();
+          return;
+        }
+        onDone(j);
+      } catch (err) {
+        rmStatus = 'Upload failed: ' + (err && err.message ? err.message : 'network error');
+        renderRemapper();
+      }
+    };
     const wildInp = right.querySelector('#rm-file-wild');
     if (wildInp) wildInp.onchange = ev => {
       const f = ev.target.files && ev.target.files[0]; if (!f || !rmWildTargetKey) return;
       const key = rmWildTargetKey;
-      const rd = new FileReader();
-      rd.onload = () => {
-        rmStatus = key === 'customTransitionFile' ? 'Uploading transition…' : 'Uploading Wild stem…'; renderRemapper();
-        post('/api/remaps/upload-audio', { fileName: f.name, dataBase64: rd.result }).then(r => r.json()).then(j => {
-          if (j.ok) { rmDraft[key] = j.file; rmDraft.customType = 'Wild'; rmStatus = 'Uploaded! Tap SAVE WILD CARD when ready.'; }
-          else rmStatus = j.error || 'Upload failed';
-          renderRemapper();
-        });
-      };
-      rd.readAsDataURL(f);
+      rmStatus = key === 'customTransitionFile' ? 'Uploading transition…' : 'Uploading Wild stem…'; renderRemapper();
+      uploadRemapAudio(f, j => {
+        rmDraft[key] = j.file; rmDraft.customType = 'Wild';
+        const info = j.format ? ` (${j.format}${j.duration ? ' · ' + j.duration + 's' : ''})` : '';
+        rmStatus = `Uploaded${info}! Tap SAVE WILD CARD when ready.`;
+        renderRemapper();
+      });
+      ev.target.value = '';
     };
     const clrArt = right.querySelector('#rm-clr-art'); if (clrArt) clrArt.onclick = () => { rmDraft.customImage = ''; renderRemapper(); };
     const clrAud = right.querySelector('#rm-clr-audio'); if (clrAud) clrAud.onclick = () => { rmDraft.customAudioFile = ''; renderRemapper(); };
@@ -6904,16 +6923,14 @@
     };
     right.querySelector('#rm-file-audio').onchange = ev => {
       const f = ev.target.files && ev.target.files[0]; if (!f) return;
-      const rd = new FileReader();
-      rd.onload = () => {
-        rmStatus = 'Uploading audio…'; renderRemapper();
-        post('/api/remaps/upload-audio', { fileName: f.name, dataBase64: rd.result }).then(r => r.json()).then(j => {
-          if (j.ok) { rmDraft.customAudioFile = j.file; rmDraft.customType = pt; rmStatus = 'Audio uploaded! Tap SAVE.'; }
-          else rmStatus = j.error || 'Upload failed';
-          renderRemapper();
-        });
-      };
-      rd.readAsDataURL(f);
+      rmStatus = 'Uploading audio…'; renderRemapper();
+      uploadRemapAudio(f, j => {
+        rmDraft.customAudioFile = j.file; rmDraft.customType = pt;
+        const info = j.format ? ` (${j.format}${j.sampleRate ? ' · ' + (j.sampleRate / 1000).toFixed(1).replace(/\.0$/, '') + 'kHz' : ''}${j.duration ? ' · ' + j.duration + 's' : ''})` : '';
+        rmStatus = `Audio uploaded${info}! Tap SAVE.`;
+        renderRemapper();
+      });
+      ev.target.value = '';
     };
     right.querySelector('#rm-save').onclick = () => {
       const packSel = right.querySelector('#rm-in-pack');

@@ -104,9 +104,57 @@ public sealed class SampleCache
 
     public static PcmSample DecodeFile(string path) => Decode(path);
 
+    /// <summary>Inspects magic bytes at the start of an audio file (or buffer) and returns ".wav", ".ogg", or null.</summary>
+    public static string? SniffAudioExtension(ReadOnlySpan<byte> header)
+    {
+        if (header.Length >= 12)
+        {
+            bool isRiff = header[0] == 'R' && header[1] == 'I' && header[2] == 'F' && header[3] == 'F';
+            bool isRf64 = header[0] == 'R' && header[1] == 'F' && header[2] == '6' && header[3] == '4';
+            bool isWave = header[8] == 'W' && header[9] == 'A' && header[10] == 'V' && header[11] == 'E';
+            if ((isRiff || isRf64) && isWave) return ".wav";
+        }
+        if (header.Length >= 4 && header[0] == 'O' && header[1] == 'g' && header[2] == 'g' && header[3] == 'S')
+            return ".ogg";
+        return null;
+    }
+
+    public static string? SniffAudioExtension(string path)
+    {
+        try
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            Span<byte> hdr = stackalloc byte[16];
+            int n = fs.Read(hdr);
+            return SniffAudioExtension(hdr[..n]);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>Validates a WAV or OGG file without holding full decoded PCM in memory.</summary>
+    public static (string Format, int SampleRate, int Channels, double DurationSec) ProbeAudioFile(string path)
+    {
+        var sniff = SniffAudioExtension(path);
+        bool isWav = sniff == ".wav" || (sniff == null && (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".wave", StringComparison.OrdinalIgnoreCase)));
+        if (isWav)
+        {
+            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var info = ParseWavHeaders(fs);
+            long frames = info.Channels > 0 && info.BytesPerSample > 0 ? info.DataBytes / ((long)info.Channels * info.BytesPerSample) : 0;
+            if (frames <= 0) throw new InvalidDataException("WAV file contains no audio data.");
+            return ("WAV", info.SampleRate, info.Channels, frames / (double)info.SampleRate);
+        }
+        using var vr = new VorbisReader(path);
+        if (vr.SampleRate <= 0 || vr.Channels <= 0 || vr.TotalTime.TotalSeconds <= 0)
+            throw new InvalidDataException("OGG file contains no readable audio.");
+        return ("OGG", vr.SampleRate, vr.Channels, vr.TotalTime.TotalSeconds);
+    }
+
     static PcmSample Decode(string path)
     {
-        if (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) return DecodeWav(path);
+        var sniff = SniffAudioExtension(path);
+        if (sniff == ".wav" || (sniff == null && (path.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".wave", StringComparison.OrdinalIgnoreCase))))
+            return DecodeWav(path);
         using var vr = new VorbisReader(path);
         int ch = vr.Channels;
         long totalFrames = vr.TotalSamples;
@@ -163,42 +211,153 @@ public sealed class SampleCache
         return new PcmSample { Data = data, Channels = ch, SampleRate = vr.SampleRate };
     }
 
-    /// <summary>RIFF/WAVE: PCM 8/16/24/32-bit or IEEE float.</summary>
-    public static PcmSample DecodeWav(string path)
+    sealed record WavInfo(int Format, int Channels, int SampleRate, int BitsPerSample, int BytesPerSample, long DataOffset, long DataBytes);
+
+    static WavInfo ParseWavHeaders(FileStream fs)
     {
-        var b = File.ReadAllBytes(path);
-        int pos = 12, fmt = 1, ch = 1, rate = 44100, bits = 16;
-        float[]? data = null;
-        while (pos + 8 <= b.Length)
+        long fileLen = fs.Length;
+        if (fileLen < 12) throw new InvalidDataException("WAV file is too small or truncated.");
+        Span<byte> hdr = stackalloc byte[12];
+        fs.Position = 0;
+        if (fs.Read(hdr) < 12) throw new InvalidDataException("Could not read WAV header.");
+        bool isRiff = hdr[0] == 'R' && hdr[1] == 'I' && hdr[2] == 'F' && hdr[3] == 'F';
+        bool isRf64 = hdr[0] == 'R' && hdr[1] == 'F' && hdr[2] == '6' && hdr[3] == '4';
+        bool isWave = hdr[8] == 'W' && hdr[9] == 'A' && hdr[10] == 'V' && hdr[11] == 'E';
+        if ((!isRiff && !isRf64) || !isWave)
+            throw new InvalidDataException("File is not a valid RIFF/RF64 WAVE audio file.");
+
+        int fmt = 0, ch = 0, rate = 0, bits = 0;
+        long dataOffset = -1, dataBytes = 0, rf64DataBytes = -1;
+        Span<byte> chHdr = stackalloc byte[8];
+        Span<byte> fmtBuf = stackalloc byte[64];
+        Span<byte> dsBuf = stackalloc byte[28];
+
+        long pos = 12;
+        while (pos + 8 <= fileLen)
         {
-            string id = System.Text.Encoding.ASCII.GetString(b, pos, 4);
-            int len = BitConverter.ToInt32(b, pos + 4); int body = pos + 8;
-            if (id == "fmt ")
+            fs.Position = pos;
+            if (fs.Read(chHdr) < 8) break;
+            string id = System.Text.Encoding.ASCII.GetString(chHdr[..4]);
+            uint ulen = BitConverter.ToUInt32(chHdr[4..]);
+            long body = pos + 8;
+            long avail = Math.Max(0L, fileLen - body);
+            long chunkLen = (id == "data" && (ulen == 0xFFFFFFFFu || ulen == 0))
+                ? (rf64DataBytes > 0 ? Math.Min(rf64DataBytes, avail) : avail)
+                : Math.Min((long)ulen, avail);
+
+            if (id == "ds64" && chunkLen >= 24)
             {
-                fmt = BitConverter.ToUInt16(b, body); ch = BitConverter.ToUInt16(b, body + 2);
-                rate = BitConverter.ToInt32(b, body + 4); bits = BitConverter.ToUInt16(b, body + 14);
-                if (fmt == 0xFFFE && len >= 26) fmt = BitConverter.ToUInt16(b, body + 24);   // WAVE_FORMAT_EXTENSIBLE
+                int rd = fs.Read(dsBuf[..Math.Min(dsBuf.Length, (int)chunkLen)]);
+                if (rd >= 16) rf64DataBytes = BitConverter.ToInt64(dsBuf[8..16]);
+            }
+            else if (id == "fmt " && chunkLen >= 16)
+            {
+                int rd = fs.Read(fmtBuf[..Math.Min(fmtBuf.Length, (int)chunkLen)]);
+                fmt = BitConverter.ToUInt16(fmtBuf[..2]);
+                ch = BitConverter.ToUInt16(fmtBuf[2..4]);
+                rate = BitConverter.ToInt32(fmtBuf[4..8]);
+                bits = BitConverter.ToUInt16(fmtBuf[14..16]);
+                if (fmt == 0xFFFE && rd >= 26)
+                    fmt = BitConverter.ToUInt16(fmtBuf[24..26]); // WAVE_FORMAT_EXTENSIBLE SubFormat GUID head
             }
             else if (id == "data")
             {
-                len = Math.Min(len, b.Length - body);
-                int bps = bits / 8, n = len / bps; data = new float[n];
-                for (int i = 0; i < n; i++)
-                {
-                    int o = body + i * bps;
-                    data[i] = (fmt, bits) switch
-                    {
-                        (3, 32) => BitConverter.ToSingle(b, o),
-                        (_, 8) => (b[o] - 128) / 128f,
-                        (_, 16) => BitConverter.ToInt16(b, o) / 32768f,
-                        (_, 24) => ((b[o] | b[o + 1] << 8 | (sbyte)b[o + 2] << 16)) / 8388608f,
-                        (_, 32) => BitConverter.ToInt32(b, o) / 2147483648f,
-                        _ => 0,
-                    };
-                }
+                dataOffset = body;
+                dataBytes = chunkLen;
+                if (fmt != 0) break;
             }
-            pos = body + len + (len & 1);
+
+            long step = (id == "data" && ulen == 0xFFFFFFFFu)
+                ? avail
+                : (long)ulen + (ulen & 1);
+            if (step < 0 || body + step <= pos) break;
+            pos = body + step;
         }
-        return new PcmSample { Data = data ?? Array.Empty<float>(), Channels = ch, SampleRate = rate };
+
+        if (fmt == 0 || ch <= 0 || rate <= 0)
+            throw new InvalidDataException("WAV file is missing a valid format header.");
+        if (dataOffset < 0 || dataBytes <= 0)
+            throw new InvalidDataException("WAV file contains no audio data chunk.");
+
+        bool supported = (fmt == 1 && bits is 8 or 16 or 24 or 32)
+            || (fmt == 3 && bits is 32 or 64)
+            || (fmt is 6 or 7 && bits == 8);
+        if (!supported)
+            throw new InvalidDataException($"Unsupported WAV encoding (format {fmt}, {bits}-bit). Export as PCM 16/24/32-bit or IEEE float WAV.");
+
+        return new WavInfo(fmt, ch, rate, bits, bits / 8, dataOffset, dataBytes);
+    }
+
+    static float DecodeALaw(byte a)
+    {
+        a ^= 0x55;
+        int t = (a & 0x0F) << 4;
+        int seg = (a & 0x70) >> 4;
+        if (seg == 0) t += 8;
+        else if (seg == 1) t += 0x108;
+        else t = (t + 0x108) << (seg - 1);
+        return ((a & 0x80) != 0 ? t : -t) / 32768f;
+    }
+
+    static float DecodeMuLaw(byte u)
+    {
+        u = (byte)~u;
+        int t = ((u & 0x0F) << 3) + 0x84;
+        t <<= (u & 0x70) >> 4;
+        return ((u & 0x80) != 0 ? (0x84 - t) : (t - 0x84)) / 32768f;
+    }
+
+    /// <summary>RIFF/RF64 WAVE: PCM 8/16/24/32-bit, IEEE float 32/64-bit, WAVE_FORMAT_EXTENSIBLE, A-law, or mu-law.</summary>
+    public static PcmSample DecodeWav(string path)
+    {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        var info = ParseWavHeaders(fs);
+        int bps = info.BytesPerSample;
+        long totalSamplesLong = info.DataBytes / bps;
+        // Align down to whole frames
+        if (info.Channels > 1) totalSamplesLong -= totalSamplesLong % info.Channels;
+        if (totalSamplesLong <= 0) throw new InvalidDataException("WAV file contains no audio samples.");
+        if (totalSamplesLong > int.MaxValue / 2) throw new InvalidDataException("WAV file is too large to load into memory.");
+
+        int totalSamples = (int)totalSamplesLong;
+        var data = new float[totalSamples];
+        fs.Position = info.DataOffset;
+
+        int bufBytes = Math.Max(bps * 1024, (65536 / (bps * Math.Max(1, info.Channels))) * bps * Math.Max(1, info.Channels));
+        var buf = new byte[bufBytes];
+        int written = 0;
+        long bytesLeft = totalSamplesLong * bps;
+
+        while (bytesLeft > 0 && written < totalSamples)
+        {
+            int toRead = (int)Math.Min(buf.Length, bytesLeft);
+            int got = fs.Read(buf, 0, toRead);
+            if (got <= 0) break;
+            // Ensure whole samples if short read
+            int usable = got - (got % bps);
+            if (usable <= 0) break;
+            int n = Math.Min(usable / bps, totalSamples - written);
+            for (int i = 0; i < n; i++)
+            {
+                int o = i * bps;
+                data[written + i] = (info.Format, info.BitsPerSample) switch
+                {
+                    (3, 32) => BitConverter.ToSingle(buf, o),
+                    (3, 64) => (float)BitConverter.ToDouble(buf, o),
+                    (6, 8) => DecodeALaw(buf[o]),
+                    (7, 8) => DecodeMuLaw(buf[o]),
+                    (_, 8) => (buf[o] - 128) / 128f,
+                    (_, 16) => BitConverter.ToInt16(buf, o) / 32768f,
+                    (_, 24) => (buf[o] | (buf[o + 1] << 8) | ((sbyte)buf[o + 2] << 16)) / 8388608f,
+                    (_, 32) => BitConverter.ToInt32(buf, o) / 2147483648f,
+                    _ => 0f,
+                };
+            }
+            written += n;
+            bytesLeft -= usable;
+            if (usable < got) fs.Position -= (got - usable);
+        }
+        if (written != data.Length) Array.Resize(ref data, written);
+        return new PcmSample { Data = data, Channels = info.Channels, SampleRate = info.SampleRate };
     }
 }
