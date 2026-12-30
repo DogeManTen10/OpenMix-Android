@@ -1,11 +1,9 @@
 // OpenMix Extras Suite — DropMix-styled interactive modules:
-//  1. #14 Mobile-Exclusive Card Art Parallax Depth (Collection big/expanded card view only, folded & unfolded)
-//  2. #20 Screen-Edge Ambient Spectrum Frame (Setting toggle, zero click blocking)
-//  3. 3D Flip "Album Cover Back" Liner Notes (credits, Camelot wheel, best partner cards, local play count)
-//  4. AR Tabletop Card Scanner (rear camera / webcam viewfinder + live compatibility halo)
-//  5. Spatial 3D Head-Tracked Audio Stage (interactive 3D slot orbit + Web Audio HRTF PannerNode + gyro head-track)
-//  6. "Reverse-Engineer This Song" Stem Quiz (1 isolated stem at a time, reveals every 5s, 4 choices)
-//  7. Animated Cassette / Reel-to-Reel Saved Mix Player (spinning BPM-locked spools stamped with mix & slot colors)
+//  1. #20 Screen-Edge Ambient Spectrum Frame (rounded Pixel Fold perimeter glow, Setting toggle)
+//  2. 3D Flip "Album Cover Back" Liner Notes (credits, Camelot wheel, best partner cards, local play count)
+//  3. AR Tabletop Card Scanner (rear camera / webcam viewfinder + live compatibility halo)
+//  4. Spatial 3D Head-Tracked Audio Stage (interactive 3D slot orbit + Web Audio HRTF PannerNode + gyro head-track)
+//  5. "Reverse-Engineer This Song" Stem Quiz (1 isolated stem at a time, reveals every 5s, 4 choices)
 (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const SLOT_COL = ['#FFF100', '#EB0C6D', '#B266FF', '#00BFF3', '#50B048'];
@@ -98,24 +96,22 @@
       .omx-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
       .omx-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:999px;background:#17171f;border:1px solid rgba(255,255,255,.2);font:800 10.5px/1 inherit;letter-spacing:.08em}
 
-      /* #20 Screen-Edge Ambient Spectrum Frame */
-      #om-edge-frame{position:fixed;inset:0;z-index:8350;pointer-events:none;box-sizing:border-box;display:none;
-        border:0 solid transparent;transition:opacity .25s ease}
+      /* #20 Screen-Edge Ambient Spectrum Frame — true rounded perimeter hugging Pixel Fold corners */
+      #om-edge-frame{position:fixed;inset:0;z-index:8350;pointer-events:none;box-sizing:border-box;display:none;overflow:hidden;
+        --ef-r:0px;--ef-w:4px;--ef-g:linear-gradient(135deg,#FFF100,#EB0C6D,#00BFF3,#50B048)}
       #om-edge-frame.on{display:block}
-      #om-edge-frame i{position:absolute;display:block;pointer-events:none;will-change:opacity,transform}
-      #om-edge-frame .ef-t{left:0;right:0;top:0;height:4px}
-      #om-edge-frame .ef-b{left:0;right:0;bottom:0;height:4px}
-      #om-edge-frame .ef-l{top:0;bottom:0;left:0;width:4px}
-      #om-edge-frame .ef-r{top:0;bottom:0;right:0;width:4px}
-
-      /* #14 Mobile-Exclusive Card Art Parallax Depth (Collection Big Mode ONLY) */
-      #dk-zoom .dz-art.px-on{perspective:980px;transform-style:preserve-3d;overflow:visible}
-      #dk-zoom .dz-art .dz-px-card{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .14s ease-out;border-radius:inherit}
-      #dk-zoom .dz-art.px-on .dz-px-sheen{position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;mix-blend-mode:screen;opacity:.55;
-        background:radial-gradient(circle at var(--px-gx,50%) var(--px-gy,50%),rgba(255,255,255,.55) 0%,rgba(0,229,255,.18) 22%,rgba(235,12,109,.12) 44%,transparent 68%)}
-      #dk-zoom .dz-art.px-on .dz-px-depth-img{transform:translateZ(26px) scale(1.045)!important;filter:drop-shadow(0 18px 28px rgba(0,0,0,.65))}
+      body.ef-mobile #om-edge-frame{--ef-r:34px;--ef-w:5px}
+      body.ef-mobile.fold-tall #om-edge-frame{--ef-r:26px;--ef-w:5px}
+      #om-edge-frame .ef-ring,
+      #om-edge-frame .ef-glow{position:fixed;inset:0;border-radius:var(--ef-r);pointer-events:none;box-sizing:border-box;
+        padding:var(--ef-w);background:var(--ef-g);
+        -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+        -webkit-mask-composite:xor;mask-composite:exclude;will-change:opacity,background}
+      #om-edge-frame .ef-glow{padding:calc(var(--ef-w) + 5px);filter:blur(10px);opacity:.42}
 
       /* 3D Flip "Album Cover Back" Liner Notes inside #dk-zoom */
+      #dk-zoom .dz-art{perspective:980px;transform-style:preserve-3d}
+      #dk-zoom .dz-art .dz-px-card{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.16,1,.3,1);border-radius:inherit}
       #dk-zoom .dz-flip-btn{position:absolute;top:12px;right:12px;padding:6px 12px;border-radius:999px;border:1.5px solid rgba(255,255,255,.42);
         background:rgba(10,10,16,.88);color:#fff;font:900 10.5px/1 inherit;letter-spacing:.12em;cursor:pointer;z-index:8}
       body.fold-tall #dk-zoom .dz-flip-btn{position:fixed;top:18px;right:74px;left:auto;padding:10px 14px;font-size:12px}
@@ -174,36 +170,19 @@
       .sq-pip i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#EB0C6D,#FFF100,#50B048,#00BFF3);transition:width .2s linear}
       .sq-pip.done i{width:100%}
 
-      /* Animated Cassette / Reel-to-Reel Saved Mix Player */
-      @keyframes omx-spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
-      .cs-shell{position:relative;width:min(540px,92vw);aspect-ratio:16/10;margin:0 auto;border-radius:18px;background:linear-gradient(160deg,#23232c,#0e0e14);border:3px solid rgba(255,255,255,.24);padding:20px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 24px 64px #000}
-      .cs-label{background:#f4f1ea;color:#111;border-radius:10px;padding:12px 16px;position:relative;overflow:hidden;box-shadow:inset 0 -3px 0 rgba(0,0,0,.15)}
-      .cs-stripes{display:flex;height:8px;margin:-12px -16px 10px}
-      .cs-stripes i{flex:1}
-      .cs-window{position:relative;flex:1;margin:14px 36px;border-radius:12px;background:#07070b;border:2px solid rgba(255,255,255,.2);display:flex;align-items:center;justify-content:space-around;overflow:hidden}
-      .cs-spool{width:86px;height:86px;border-radius:50%;border:6px solid #2b221a;background:repeating-conic-gradient(#d8d8e0 0 18deg,#111 18deg 60deg);display:grid;place-items:center;animation:omx-spin var(--sp,3.2s) linear infinite}
-      .cs-spool::after{content:"";width:26px;height:26px;border-radius:50%;background:#0a0a0e;border:3px solid #fff}
-      .cs-shell.paused .cs-spool,.r2r-reel.paused{animation-play-state:paused}
-      .r2r-deck{display:flex;align-items:center;justify-content:center;gap:26px;padding:18px 10px;background:#101016;border:2px solid rgba(255,255,255,.18);border-radius:16px}
-      .r2r-reel{width:min(180px,36vw);aspect-ratio:1/1;border-radius:50%;background:radial-gradient(circle,#fff 0 14%,#1b1b22 15% 22%,#c9cdd6 23% 92%,#111 93%);border:4px solid #fff;box-shadow:0 12px 32px #000;position:relative;animation:omx-spin var(--sp,4.2s) linear infinite}
-      .r2r-reel i{position:absolute;left:50%;top:50%;width:30%;height:14%;border-radius:99px;background:#121218;transform-origin:left center;margin-top:-7%}
-      .r2r-reel i:nth-child(1){transform:rotate(0deg) translateX(48%)}
-      .r2r-reel i:nth-child(2){transform:rotate(120deg) translateX(48%)}
-      .r2r-reel i:nth-child(3){transform:rotate(240deg) translateX(48%)}
       @media (max-height:540px){
         .omx-box{padding:10px 14px;gap:8px;max-height:96vh}
-        .cs-shell{width:min(420px,78vw);padding:12px}
-        .cs-spool{width:60px;height:60px}
-        .r2r-reel{width:128px}
       }`;
     document.head.appendChild(s);
   }
 
-  // ---- #20 Screen-Edge Ambient Spectrum Frame ----
+  // ---- #20 Screen-Edge Ambient Spectrum Frame (Rounded Perimeter Accurate to Pixel Fold) ----
   let edgeRaf = null;
   function syncAmbientEdge() {
     ensureStyles();
-    const on = !!(getSt().ambientEdgeFrame);
+    const st = getSt();
+    const on = !!(st.ambientEdgeFrame);
+    document.body.classList.toggle('ef-mobile', !st.isDesktop);
     let el = document.getElementById('om-edge-frame');
     if (!on) {
       if (el) el.classList.remove('on');
@@ -213,12 +192,14 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'om-edge-frame';
-      el.innerHTML = '<i class="ef-t"></i><i class="ef-b"></i><i class="ef-l"></i><i class="ef-r"></i>';
+      el.innerHTML = '<div class="ef-glow"></div><div class="ef-ring"></div>';
       document.body.appendChild(el);
     }
     el.classList.add('on');
     if (edgeRaf) return;
-    const tEl = el.querySelector('.ef-t'), bEl = el.querySelector('.ef-b'), lEl = el.querySelector('.ef-l'), rEl = el.querySelector('.ef-r');
+    const ringEl = el.querySelector('.ef-ring');
+    const glowEl = el.querySelector('.ef-glow');
+    let phase = 0;
     const loop = () => {
       if (!getSt().ambientEdgeFrame) { el.classList.remove('on'); edgeRaf = null; return; }
       const na = window.__neoAudio || { shown: [0, 0, 0, 0, 0], beatPulse: 0 };
@@ -228,43 +209,35 @@
         const tp = pads[i] && pads[i].top && pads[i].top.type;
         return tp === 'Wild' ? '#FFFFFF' : (TYPE_COL[tp] || SLOT_COL[i]);
       });
-      const bass = Math.min(1, (shown[4] || 0) * 1.3 + (na.beatPulse || 0) * 0.45);
-      const mid = Math.min(1, ((shown[1] || 0) + (shown[2] || 0) + (shown[3] || 0)) / 2.2);
-      const high = Math.min(1, (shown[0] || 0) * 1.3 + (na.beatPulse || 0) * 0.25);
-      const gH = `linear-gradient(90deg,${cols.join(',')})`;
-      const gV = `linear-gradient(180deg,${cols[0]},${cols[2]},${cols[4]})`;
-      const opTop = (0.28 + high * 0.72).toFixed(2);
-      const opBot = (0.28 + bass * 0.72).toFixed(2);
-      const opSide = (0.24 + mid * 0.76).toFixed(2);
-      tEl.style.background = gH; tEl.style.opacity = opTop; tEl.style.boxShadow = `0 0 ${Math.round(8 + high * 18)}px ${cols[0]}`;
-      bEl.style.background = gH; bEl.style.opacity = opBot; bEl.style.boxShadow = `0 0 ${Math.round(8 + bass * 20)}px ${cols[4]}`;
-      lEl.style.background = gV; lEl.style.opacity = opSide; lEl.style.boxShadow = `0 0 ${Math.round(8 + mid * 16)}px ${cols[1]}`;
-      rEl.style.background = gV; rEl.style.opacity = opSide; rEl.style.boxShadow = `0 0 ${Math.round(8 + mid * 16)}px ${cols[3]}`;
+      const avg = (shown[0] + shown[1] + shown[2] + shown[3] + shown[4]) / 5;
+      const energy = Math.min(1, avg * 1.45 + (na.beatPulse || 0) * 0.42);
+      phase = (phase + 0.55 + energy * 1.6) % 360;
+      const grad = `conic-gradient(from ${phase.toFixed(1)}deg at 50% 50%, ${cols[0]}, ${cols[1]}, ${cols[2]}, ${cols[3]}, ${cols[4]}, ${cols[0]})`;
+      el.style.setProperty('--ef-g', grad);
+      // Accurate corner radius for Pixel Fold (folded outer vs unfolded inner) vs flat desktop monitor
+      const vw = window.innerWidth, vh = window.innerHeight;
+      const isMobile = !getSt().isDesktop;
+      const isUnfolded = document.body.classList.contains('fold-tall');
+      const rPx = !isMobile ? 0 : (isUnfolded ? Math.round(Math.min(vw, vh) * 0.032) : Math.round(Math.min(vw, vh) * 0.095));
+      el.style.setProperty('--ef-r', rPx + 'px');
+      el.style.setProperty('--ef-w', (isMobile ? (4.5 + energy * 2.5) : (4 + energy * 2)).toFixed(1) + 'px');
+      if (ringEl) ringEl.style.opacity = (0.42 + energy * 0.58).toFixed(2);
+      if (glowEl) glowEl.style.opacity = (0.18 + energy * 0.55).toFixed(2);
       edgeRaf = requestAnimationFrame(loop);
     };
     edgeRaf = requestAnimationFrame(loop);
   }
 
-  // ---- #14 Mobile-Exclusive Card Art Parallax Depth + 3D Flip Liner Notes ----
-  let activeOrientCleanup = null;
+  // ---- 3D Flip "Album Cover Back" Liner Notes inside #dk-zoom ----
   function attachZoomFeatures(z, artEl, imgEl, card, deckObj, allCards, onPickPartner) {
     ensureStyles();
-    if (activeOrientCleanup) { try { activeOrientCleanup(); } catch {} activeOrientCleanup = null; }
-    const st = getSt();
-    const isMobile = !st.isDesktop;
-    const parallaxEnabled = isMobile && (st.cardParallax !== false);
-
-    // Wrap img + sheen + back face inside a 3D flip container
+    // Wrap img + back face inside a 3D flip container
     if (!artEl.querySelector('.dz-px-card')) {
       const wrap = document.createElement('div');
       wrap.className = 'dz-px-card';
       const front = document.createElement('div');
       front.className = 'dz-face-front';
       if (imgEl && imgEl.parentElement === artEl) front.appendChild(imgEl);
-      const sheen = document.createElement('div');
-      sheen.className = 'dz-px-sheen';
-      front.appendChild(sheen);
-      // Move play badge inside front face so it flips cleanly
       const playBadge = artEl.querySelector('.dz-play');
       if (playBadge) front.appendChild(playBadge);
 
@@ -302,48 +275,6 @@
       };
       (z.querySelector('.dz-wrap') || z).appendChild(fb);
     }
-
-    // Apply #14 Parallax strictly on mobile when setting is ON (both folded & unfolded!)
-    artEl.classList.toggle('px-on', parallaxEnabled);
-    if (imgEl) imgEl.classList.toggle('dz-px-depth-img', parallaxEnabled);
-    if (!parallaxEnabled) return;
-
-    const pxCard = artEl.querySelector('.dz-px-card');
-    let rx = 0, ry = 0, gx = 50, gy = 50, raf = 0;
-    const paint = () => {
-      raf = 0;
-      if (!pxCard || artEl.classList.contains('flipped')) return;
-      pxCard.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
-      artEl.style.setProperty('--px-gx', gx.toFixed(1) + '%');
-      artEl.style.setProperty('--px-gy', gy.toFixed(1) + '%');
-    };
-    const queue = (nrx, nry, ngx, ngy) => {
-      rx = Math.max(-14, Math.min(14, nrx));
-      ry = Math.max(-14, Math.min(14, nry));
-      gx = Math.max(0, Math.min(100, ngx));
-      gy = Math.max(0, Math.min(100, ngy));
-      if (!raf) raf = requestAnimationFrame(paint);
-    };
-    const onOrient = ev => {
-      if (ev.beta == null || ev.gamma == null) return;
-      const g = Math.max(-28, Math.min(28, ev.gamma));
-      const b = Math.max(-28, Math.min(28, ev.beta - 38));
-      queue(-b * 0.42, g * 0.48, 50 + g * 1.4, 50 + b * 1.4);
-    };
-    const onMove = ev => {
-      const r = artEl.getBoundingClientRect();
-      if (!r.width || !r.height) return;
-      const nx = (ev.clientX - r.left) / r.width;
-      const ny = (ev.clientY - r.top) / r.height;
-      queue((0.5 - ny) * 18, (nx - 0.5) * 18, nx * 100, ny * 100);
-    };
-    window.addEventListener('deviceorientation', onOrient, true);
-    artEl.addEventListener('pointermove', onMove, { passive: true });
-    activeOrientCleanup = () => {
-      window.removeEventListener('deviceorientation', onOrient, true);
-      artEl.removeEventListener('pointermove', onMove);
-      if (raf) cancelAnimationFrame(raf);
-    };
   }
 
   function buildLinerNotesHtml(c, deckObj, allCards) {
@@ -679,72 +610,6 @@
     nextRound();
   }
 
-  // ---- Animated Cassette / Reel-to-Reel Saved Mix Player ----
-  function openCassettePlayer(mixObj, pads) {
-    ensureStyles();
-    document.getElementById('om-cs-layer')?.remove();
-    const x = mixObj || {};
-    const list = (pads || []).slice(0, 10);
-    let skin = 'cassette'; // 'cassette' | 'reel'
-    const el = document.createElement('div');
-    el.id = 'om-cs-layer';
-    el.className = 'omx-ov';
-    const close = () => el.remove();
-    const draw = () => {
-      const st = getState();
-      const bpm = Math.round((st.mix && st.mix.tempo) || x.tempo || 120);
-      const keyLbl = (st.mix && st.mix.key) ? `${st.mix.key} ${st.mix.minor ? 'MIN' : 'MAJ'}` : (x.key || 'FREE');
-      const paused = !!st.paused;
-      const spinSec = Math.max(1.2, Math.min(6.0, 360 / Math.max(60, bpm))).toFixed(2) + 's';
-      const stripeCols = list.length ? list.map((p, i) => {
-        const tp = p && p.top && p.top.type;
-        return tp === 'Wild' ? '#fff' : (TYPE_COL[tp] || SLOT_COL[i % 5]);
-      }) : SLOT_COL;
-      el.innerHTML = `<div class="omx-box" style="width:min(640px,95vw)">
-        <div class="omx-hd"><b>${skin === 'cassette' ? 'CASSETTE DECK' : 'REEL-TO-REEL DECK'}</b>
-          <div style="display:flex;gap:6px">
-            <button class="omx-btn${skin === 'cassette' ? ' on' : ''}" data-sk="cassette">CASSETTE</button>
-            <button class="omx-btn${skin === 'reel' ? ' on' : ''}" data-sk="reel">REEL</button>
-            <button class="omx-btn pri" id="cs-x">CLOSE</button>
-          </div>
-        </div>
-        ${skin === 'cassette' ? `<div class="cs-shell${paused ? ' paused' : ''}" style="--sp:${spinSec}">
-          <div class="cs-label">
-            <div class="cs-stripes">${stripeCols.map(c => `<i style="background:${c}"></i>`).join('')}</div>
-            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
-              <b style="font:900 18px/1.1 inherit;letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc((x.name || 'SAVED MIX').toUpperCase())}</b>
-              <span style="font:900 11px/1 monospace;white-space:nowrap">${bpm} BPM · ${esc(keyLbl)}</span>
-            </div>
-            <div style="font:700 10px/1.3 inherit;color:#444;margin-top:4px">${list.filter(p => p && p.top).length} TRACKS · OPENMIX ${list.length > 5 ? '10-SLOT ' : ''}HIGH-BIAS TYPE II</div>
-          </div>
-          <div class="cs-window"><div class="cs-spool"></div><div class="cs-spool" style="animation-duration:calc(var(--sp) * 1.15)"></div></div>
-          <div style="text-align:center;font:800 10px/1 inherit;letter-spacing:.18em;color:#8e8e9e">OPENMIX STEREO CASSETTE · ${paused ? 'PAUSED' : 'PLAYING'}</div>
-        </div>` : `<div class="r2r-deck" style="--sp:${spinSec}">
-          <div class="r2r-reel${paused ? ' paused' : ''}"><i></i><i></i><i></i></div>
-          <div style="text-align:center;min-width:110px">
-            <div style="font:900 14px/1.2 inherit">${esc((x.name || 'SAVED MIX').toUpperCase())}</div>
-            <div style="font:800 11px/1.4 monospace;color:#b4b4c4;margin-top:4px">${bpm} BPM<br>${esc(keyLbl)}</div>
-            <div style="display:flex;gap:3px;justify-content:center;margin-top:8px">${stripeCols.map(c => `<i style="width:10px;height:18px;border-radius:2px;background:${c}"></i>`).join('')}</div>
-          </div>
-          <div class="r2r-reel${paused ? ' paused' : ''}" style="animation-duration:calc(var(--sp) * 1.08)"><i></i><i></i><i></i></div>
-        </div>`}
-        <div style="display:flex;gap:8px;justify-content:center">
-          <button class="omx-btn pri" id="cs-pp">${paused ? '▶ PLAY' : '⏸ PAUSE'}</button>
-          <button class="omx-btn" id="cs-dm">DROPMIX BUTTON</button>
-        </div>
-      </div>`;
-      el.querySelector('#cs-x').onclick = close;
-      el.onclick = ev => { if (ev.target === el) close(); };
-      el.querySelectorAll('[data-sk]').forEach(b => { b.onclick = () => { skin = b.dataset.sk; draw(); }; });
-      el.querySelector('#cs-pp').onclick = () => {
-        if (window.OMPost) window.OMPost('/api/pause', { on: !getState().paused }).then(() => setTimeout(draw, 140));
-      };
-      el.querySelector('#cs-dm').onclick = () => { if (window.OMPost) window.OMPost('/api/button', {}); };
-    };
-    document.body.appendChild(el);
-    draw();
-  }
-
   window.OMExtras = {
     syncAmbientEdge,
     attachZoomFeatures,
@@ -752,7 +617,6 @@
     openArScanner,
     openSpatialStage,
     openStemQuiz,
-    openCassettePlayer,
   };
   // Boot ambient edge check once settings load
   setTimeout(syncAmbientEdge, 900);

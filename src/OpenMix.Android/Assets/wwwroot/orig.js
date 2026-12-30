@@ -2331,7 +2331,7 @@
     if (!top.contains(document.activeElement)) {
       setHtml(top, topbar(x.isDefault ? esc(x.name).toUpperCase() : `<input class="mx-name" value="${esc(x.name)}" maxlength="40" spellcheck="false" data-id="${x.id}">`,
         `<img data-a="mx-back" src="/ui/sys_back" alt="back" class="mn-top-ic">`,
-        `${canUseVisualizer() ? `<span data-a="ss-open" class="mx-exp" title="Visualizer Screensaver"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg></span>` : ''}<span data-a="mx-tape" class="mx-exp" title="Cassette / Reel-to-Reel Player"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="38" height="26" rx="4"/><circle cx="16" cy="24" r="4.5"/><circle cx="32" cy="24" r="4.5"/><path d="M16 28.5h16"/></svg></span><span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
+        `${canUseVisualizer() ? `<span data-a="ss-open" class="mx-exp" title="Visualizer Screensaver"><svg viewBox="0 0 48 48" width="52" height="52" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="10" width="36" height="24" rx="5"/><path d="M16 40h16M16 24v-5M24 27V17M32 24v-7"/></svg></span>` : ''}<span data-a="mx-export" class="mx-exp" title="Export to Downloads/OpenMix (.wav + mix file)">${EXPORT_SVG}</span>${x.isDefault ? '' : `<img data-a="mx-trash" src="/ui/sys_delete" class="mn-top-ic" alt="delete">`}`));
       const inp = top.querySelector('.mx-name');
       if (inp) {
         const commit = () => { const v = inp.value.trim(); if (v && v !== x.name) post('/api/mixes/rename', { id: inp.dataset.id, name: v }).then(() => { mixesCache = null; }); else inp.value = x.name; };
@@ -3541,7 +3541,6 @@
       `<div class="st-row link" data-a="st-arscan">AR CARD SCANNER<div class="rt">CAMERA ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-stemquiz">STEM QUIZ GAME<div class="rt">PLAY ${arr}</div></div>`,
       `<div class="st-row link" data-a="st-edgeframe">AMBIENT EDGE FRAME<div class="rt${st.ambientEdgeFrame ? ' st-val-on' : ' st-val-off'}">${st.ambientEdgeFrame ? 'ON' : 'OFF'}</div></div>`,
-      !st.isDesktop ? `<div class="st-row link" data-a="st-parallax">CARD PARALLAX DEPTH<div class="rt${st.cardParallax === false ? ' st-val-off' : ' st-val-on'}">${st.cardParallax === false ? 'OFF' : 'ON'}</div></div>` : '',
       `<div class="st-row link" data-a="st-spatial">SPATIAL 3D AUDIO<div class="rt${st.spatialAudio ? ' st-val-on' : ' st-val-off'}">${st.spatialAudio ? 'ON' : 'OFF'} ${arr}</div></div>`,
       st.isDesktop ? `<div class="st-row link" data-a="st-winmedia">WINDOWS MEDIA KEYS<div class="rt${st.windowsMediaKeys === false ? ' st-val-off' : ' st-val-on'}">${st.windowsMediaKeys === false ? 'OFF' : 'ON'}</div></div>` : '',
       `<div class="st-row link" data-a="st-remap">CARD REMAPPER<div class="rt">${st.remapCount ? `${st.remapCount} SWAPPED ` : ''}${arr}</div></div>`,
@@ -4876,16 +4875,6 @@
           window.OrigUI.render(lastState);
         });
       }
-      else if (a === 'st-parallax') {
-        const next = !(settingsCache && settingsCache.cardParallax !== false);
-        if (settingsCache) settingsCache.cardParallax = next;
-        haptic('tap');
-        post('/api/settings', { cardParallax: next }).then(r => r.json()).then(d => {
-          settingsCache = d;
-          showToast('CARD PARALLAX DEPTH: ' + (next ? 'ON' : 'OFF'));
-          window.OrigUI.render(lastState);
-        });
-      }
       else if (a === 'st-spatial') {
         haptic('tap');
         window.OMExtras?.openSpatialStage?.();
@@ -4899,10 +4888,6 @@
           showToast('WINDOWS MEDIA KEYS: ' + (next ? 'ON' : 'OFF'));
           window.OrigUI.render(lastState);
         });
-      }
-      else if (a === 'mx-tape') {
-        haptic('tap');
-        window.OMExtras?.openCassettePlayer?.(m.mix || {}, (lastState && lastState.pads) || []);
       }
       else if (a === 'st-videorec') {
         haptic('heavy');
@@ -5699,7 +5684,7 @@
         if (c.type === 'Wild' && c.cid) {
           post('/api/cards/prewarm?cid=' + encodeURIComponent(c.cid), {}).catch(() => {});
         }
-        // Attach #14 Mobile-Exclusive Card Art Parallax (big Collection mode only, folded & unfolded) + 3D Flip Liner Notes!
+        // Attach 3D Flip "Album Cover Back" Liner Notes inside Collection Big/Expanded Card View
         window.OMExtras?.attachZoomFeatures?.(z, artEl, imgEl, c, deckObj, cards, newIdx => {
           if (newIdx >= 0 && newIdx < cards.length) { idx = newIdx; stopDeckPreview(); setImmersive(false); drawZoom(); }
         });

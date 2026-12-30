@@ -872,7 +872,7 @@
     rebuildUi();
   }
 
-  // ---- Custom Physical Card Deck Box Labels, Cassette J-Card & Binder Spine Printer (300 DPI) ----
+  // ---- Custom Physical Card Deck Box Labels & Binder Spine Printer (300 DPI) ----
   async function openBoxLabels() {
     ensureStyle();
     close();
@@ -884,7 +884,7 @@
     const customIcons = getCustomPackIcons();
     const defPack = decksData.find(x => x.customPackId) || decksData.find(x => x.kind === 'Custom') || decksData[0] || { name: 'X-Ray', icon: 'custom:xray', cards: [] };
     let cfg = {
-      tpl: 'tuck', // 'tuck' | 'jcard' | 'spine'
+      tpl: 'tuck', // 'tuck' | 'spine'
       packIdx: Math.max(0, decksData.indexOf(defPack)),
       title: String(defPack.name || 'MY PACK').toUpperCase(),
       sub: `${(defPack.cards || []).length} CARDS · OPENMIX CUSTOM EDITION`,
@@ -905,8 +905,8 @@
     const renderBox = async () => {
       const cvs = layer && layer.querySelector('#bl-cvs');
       if (!cvs) return;
-      const W = cfg.tpl === 'spine' ? 380 : cfg.tpl === 'jcard' ? 1240 : 1560;
-      const H = cfg.tpl === 'spine' ? 1320 : cfg.tpl === 'jcard' ? 1200 : 1080;
+      const W = cfg.tpl === 'spine' ? 380 : 1560;
+      const H = cfg.tpl === 'spine' ? 1320 : 1080;
       cvs.width = W; cvs.height = H;
       const ctx = cvs.getContext('2d');
       ctx.fillStyle = '#09090d';
@@ -959,28 +959,6 @@
         });
         ctx.fillStyle = '#7f7f90'; ctx.font = '800 22px system-ui,sans-serif'; ctx.textAlign = 'center';
         ctx.fillText('OPENMIX CUSTOM DECK BOX · 63×88MM CARDS', bx + fw / 2, H - 48);
-      } else if (cfg.tpl === 'jcard') {
-        // Classic Cassette J-Card: Front + Spine + Flap
-        drawPrismBar(ctx, 20, 20, W - 40, 18);
-        drawLogoBox(70, 90, 520, 520, 28);
-        ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = '900 68px system-ui,sans-serif';
-        ctx.fillText(cfg.title.slice(0, 16), 70, 710);
-        ctx.font = '700 28px system-ui,sans-serif'; ctx.fillStyle = '#b4b4c4';
-        ctx.fillText(cfg.sub.slice(0, 36), 70, 760);
-        // Spine strip
-        ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
-        ctx.strokeRect(660, 20, 150, H - 40); ctx.restore();
-        ctx.save(); ctx.translate(735, H / 2); ctx.rotate(-Math.PI / 2);
-        ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.font = '900 54px system-ui,sans-serif';
-        ctx.fillText(cfg.title.slice(0, 20), 0, 18); ctx.restore();
-        // Inside flap tracklist
-        ctx.textAlign = 'left'; ctx.fillStyle = '#fff'; ctx.font = '900 32px system-ui,sans-serif';
-        ctx.fillText('SIDE A / B', 845, 96);
-        ctx.font = '700 22px system-ui,sans-serif';
-        (cfg.tracks.length ? cfg.tracks : ['Custom Tracklist']).slice(0, 24).forEach((t, i) => {
-          ctx.fillStyle = '#e0e0ea';
-          ctx.fillText(`${String(i + 1).padStart(2, '0')}. ${t.slice(0, 26)}`, 845, 144 + i * 38);
-        });
       } else {
         // Tall Binder Spine Label
         drawPrismBar(ctx, 20, 20, W - 40, 20);
@@ -1006,7 +984,6 @@
         <div class="cp-left"><canvas id="bl-cvs" style="max-height:70vh;max-width:92vw;border-radius:12px"></canvas>
           <div class="cp-opts">
             <button class="cp-btn${cfg.tpl === 'tuck' ? ' on' : ''}" data-blt="tuck">TUCK BOX (F+B)</button>
-            <button class="cp-btn${cfg.tpl === 'jcard' ? ' on' : ''}" data-blt="jcard">CASSETTE J-CARD</button>
             <button class="cp-btn${cfg.tpl === 'spine' ? ' on' : ''}" data-blt="spine">BINDER SPINE</button>
           </div>
         </div>

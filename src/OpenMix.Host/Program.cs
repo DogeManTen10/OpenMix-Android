@@ -860,7 +860,7 @@ object SettingsView() => new
     isDesktop = true, appIcon, dropBeatMode, vinylCrate3D, controllerRumble, controllerLightbar, adaptiveTriggers, padSpeakerSfx, padSpeakerAvailable = dualSenseSpeaker.Available, remapCount = remaps.Count,
     discordRpc = discordRpcEnabled, discordClientId, discordWebhookUrl, discordConnected = discordRpc.Connected,
     handoffPeerCount = pcPeers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 24),
-    liveLyrics, chameleonColors, ambientEdgeFrame, spatialAudio, windowsMediaKeys, cardParallax = false,
+    liveLyrics, chameleonColors, ambientEdgeFrame, spatialAudio, windowsMediaKeys,
     dualBoardMode, board2Connected = board2Status.State == "connected", board2Name = board2Status.Name ?? "", board2Battery = board2Status.Battery,
     boardLedDimmer, boardAutoWake, hasSPen = false,
     autoSyncProfile, lastProfileSyncUtc, lastProfileSyncSummary,

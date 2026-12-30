@@ -224,7 +224,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
     private string _discordRedirectUri = DiscordSocialAndroidRpc.OAuthRedirectUri;
     private string _discordWebhookUrl = "";
     private bool _liveLyrics = true;
-    private bool _cardParallax = true;
     private bool _ambientEdgeFrame = false;
     private bool _spatialAudio = false;
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _lyricsCache = new(StringComparer.OrdinalIgnoreCase);
@@ -652,7 +651,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (r.TryGetProperty("discordRedirectUri", out var dru) && dru.GetString() is { Length: > 0 } drus) _discordRedirectUri = drus.Trim();
                 if (r.TryGetProperty("discordWebhookUrl", out var dwu) && dwu.GetString() is string dwus) _discordWebhookUrl = dwus.Trim();
                 if (r.TryGetProperty("liveLyrics", out var llv)) _liveLyrics = llv.GetBoolean();
-            if (r.TryGetProperty("cardParallax", out var cpv)) _cardParallax = cpv.GetBoolean();
             if (r.TryGetProperty("ambientEdgeFrame", out var aefv)) _ambientEdgeFrame = aefv.GetBoolean();
             if (r.TryGetProperty("spatialAudio", out var spav)) _spatialAudio = spav.GetBoolean();
                 if (r.TryGetProperty("boardLedDimmer", out var bldv)) _boardLedDimmer = Math.Clamp(bldv.GetDouble(), 0.0, 1.0);
@@ -805,7 +803,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 discordRedirectUri = _discordRedirectUri,
                 discordWebhookUrl = _discordWebhookUrl,
                 liveLyrics = _liveLyrics,
-                cardParallax = _cardParallax,
                 ambientEdgeFrame = _ambientEdgeFrame,
                 spatialAudio = _spatialAudio,
                 dualBoardMode = _dualBoardMode,
@@ -902,7 +899,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
         discordConnected = _discordSdk.Connected,
         handoffPeerCount = _peers.Values.Count(p => (DateTime.UtcNow - p.LastSeenUtc).TotalSeconds < 22),
         liveLyrics = _liveLyrics,
-        cardParallax = _cardParallax,
         ambientEdgeFrame = _ambientEdgeFrame,
         spatialAudio = _spatialAudio,
         windowsMediaKeys = false,
@@ -1270,7 +1266,6 @@ internal sealed class AndroidLocalServer : IDisposable, IAutoDjMediaHost, IOpenM
                 if (req.DiscordRpc is not null || req.DiscordClientId is not null || req.DiscordRedirectUri is not null)
                     _discordSdk.Configure(_discordRpc, _discordClientId, _discordRedirectUri);
                 if (req.LiveLyrics is bool llb) _liveLyrics = llb;
-                if (req.CardParallax is bool cpb) _cardParallax = cpb;
                 if (req.AmbientEdgeFrame is bool aefb) _ambientEdgeFrame = aefb;
                 if (req.SpatialAudio is bool spab) _spatialAudio = spab;
                 if (req.DualBoardMode is bool dualb)
@@ -5616,7 +5611,7 @@ h2{{margin:0 0 10px;color:{(ok ? "#39FF9E" : "#FF6B81")}}}p{{color:#cfd6ec;line-
         }
     }
 
-    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null, bool? DualBoardMode = null, bool? AutoSyncProfile = null, bool? CardParallax = null, bool? AmbientEdgeFrame = null, bool? SpatialAudio = null);
+    private sealed record SettingsRequest(double? Music, double? Effects, double? Crowd, bool? Reminders, string? Language, bool? DigitalCards, string? BgColor, bool? BgUseM3, double? CardBoxScale, int? CardBoxHeight, string? AppIcon, bool? Haptics, bool? KeepAwake, bool? BatteryNotif, double? VocalBoostDb, double? BassBoostDb = null, bool? TvAudioOutput = null, bool? ClassicDropMixMode = null, string? UiStyle = null, bool? DropBeatMode = null, bool? VinylCrate3D = null, string? ControllerRumble = null, bool? DiscordRpc = null, string? DiscordClientId = null, string? DiscordRedirectUri = null, string? DiscordWebhookUrl = null, string? AutoWallpaperMode = null, bool? LiveLyrics = null, bool? ChameleonColors = null, double? BoardLedDimmer = null, bool? BoardAutoWake = null, bool? SPenAirActions = null, bool? DualBoardMode = null, bool? AutoSyncProfile = null, bool? AmbientEdgeFrame = null, bool? SpatialAudio = null);
     private sealed record SlotSwapRequest(int From, int To);
     private sealed record ProfileSyncedSettings(bool? DigitalCards, bool? LiveLyrics, bool? ClassicDropMixMode, string? UiStyle, bool? Reminders, string? ControllerRumble, double? BoardLedDimmer);
     private sealed record ProfileImportPayload(string? DeviceName, bool IsDesktop, CustomPackDef[]? CustomPacks, CardRemap[]? Remaps, Snapshot[]? Mixes, string[]? ActiveDecks, long SettingsUpdatedUtc, ProfileSyncedSettings? Settings, string[]? CustomArtFiles, string[]? CustomAudioFiles);
