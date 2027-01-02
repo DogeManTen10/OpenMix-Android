@@ -215,7 +215,7 @@ body.fold-tall .f-ticker {
 body.fold-tall .f-info {
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%) scale(1.06);
+  transform: translate(-50%, -50%) scale(1.04);
   transform-origin: center center;
 }
 body.fold-tall .p-tiles {

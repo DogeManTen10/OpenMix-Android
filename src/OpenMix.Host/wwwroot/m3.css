@@ -497,13 +497,16 @@ body.ui-m3 .col-tile .ct { color: var(--m3-pri); font-weight: 700; }
 
 /* ---- 8. Settings (with Animated Squiggly Sliders!), Mixes, Inspector & Modals ---- */
 body.ui-m3 .f-info {
-  background: var(--m3-surf-c) !important;
-  border: 2.5px solid color-mix(in srgb, var(--m3-pri) 26%, transparent) !important;
-  border-radius: 52px !important; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72) !important;
+  background: var(--fi-border, var(--m3-pri)) !important;
+  border: 0 !important;
+  border-radius: 44px !important; box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72) !important;
   animation: m3-pop .46s var(--m3-spring) both;
 }
-body.ui-m3 .f-info .art { border-radius: 34px !important; border: 0; }
-body.ui-m3 .fi-btn { border-radius: 999px !important; border: 0 !important; background: var(--m3-surf-top) !important; color: var(--m3-on-surf) !important; }
+body.ui-m3 .f-info .fi-inner { border-radius: 38px !important; background: var(--m3-surf-c) !important; }
+body.ui-m3 .f-info .fi-right { background: var(--m3-surf-c) !important; }
+body.ui-m3 .f-info .fi-acts { background: var(--m3-surf-top) !important; }
+body.ui-m3 .f-info .art { border-radius: 0 !important; border: 0; }
+body.ui-m3 .fi-btn { border-radius: 999px !important; border: 0 !important; background: var(--m3-surf-c) !important; color: var(--m3-on-surf) !important; }
 body.ui-m3 .fi-btn.on { background: var(--m3-pri) !important; color: var(--m3-on-pri) !important; }
 body.ui-m3 .fi-btn:active { border-radius: 14px !important; transform: scale(0.88) !important; }
 

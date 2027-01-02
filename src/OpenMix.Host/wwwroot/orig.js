@@ -378,13 +378,28 @@
     .o-slot .vol.vol-dual .vh .ln { left: -4px; right: -4px; background: var(--vc); box-shadow: 0 0 16px 3px var(--vc); }
     .o-slot .vol.vol-dual .vh .vlbl { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); padding: 4px 12px; border-radius: 99px; background: #000c; border: 2px solid var(--vc); color: #fff; font: 800 22px/1 var(--o-avenir); letter-spacing: .1em; white-space: nowrap; }
     .o-slot.dragv { cursor: ns-resize; touch-action: none; }
-    .f-info { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1200px; max-height: 820px; overflow-y: auto; display: flex; align-items: center; gap: 44px; padding: 38px 44px; box-sizing: border-box; background: #181920; border: 3px solid #ffffffcc; border-radius: 22px; box-shadow: 0 24px 70px #000c; cursor: pointer; }
-    .f-info .art { width: 440px; height: 440px; flex: none; object-fit: cover; border-radius: 16px; box-shadow: 0 12px 32px #000a; }
-    .f-info .tx { display: flex; flex-direction: column; gap: 15px; min-width: 0; flex: 1; }
-    .f-info b { font-size: 48px; font-weight: 800; letter-spacing: .05em; line-height: 1.1; white-space: normal; word-break: normal; overflow-wrap: break-word; } .f-info span { font-size: 32px; letter-spacing: .09em; color: #bbb; white-space: normal; word-break: normal; overflow-wrap: break-word; }
-    .f-info .row { display: flex; align-items: center; gap: 14px; font-size: 28px; letter-spacing: .1em; } .f-info .row img { height: 44px; }
-    .f-info .row i { width: 44px; height: 44px; background: #fff; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
-    .f-info .fxr { font-size: 26px; text-transform: uppercase; } .f-info .sm { font-size: 22px; color: #8c92a4; }
+    .f-info { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 1440px; max-width: calc(100% - 120px); height: 730px; max-height: 82%; padding: 7px; box-sizing: border-box; background: var(--fi-border, #fff); border: 0; border-radius: 6px; box-shadow: 0 30px 96px #000e; overflow: visible; display: block; cursor: default; }
+    .f-info .fi-x { position: absolute; right: -30px; top: -30px; width: 74px; height: 74px; border-radius: 50%; background: var(--fi-close-bg, #fff); color: var(--fi-close-fg, #111); border: 0; padding: 0; display: grid; place-items: center; cursor: pointer; z-index: 6; box-shadow: 0 8px 24px #000a; transition: transform .12s cubic-bezier(.22, 1, .36, 1); }
+    .f-info .fi-x:active { transform: scale(.9); }
+    .f-info .fi-x svg { width: 38px; height: 38px; stroke: currentColor; stroke-width: 5.2; stroke-linecap: round; }
+    .f-info .fi-inner { width: 100%; height: 100%; display: flex; background: #141418; border-radius: 2px; overflow: hidden; }
+    .f-info .fi-art { flex: 0 0 49%; height: 100%; background: #0b0b0e; overflow: hidden; position: relative; }
+    .f-info .art { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; box-shadow: none; }
+    .f-info .fi-right { flex: 1 1 51%; min-width: 0; height: 100%; display: flex; flex-direction: column; background: #141418; }
+    .f-info .fi-hd { flex: none; padding: 28px 38px 20px; text-align: center; font-size: 38px; font-weight: 500; letter-spacing: .16em; color: #f4f4f8; border-bottom: 2px solid rgba(255,255,255,.42); text-transform: uppercase; }
+    .f-info .fi-rows { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 4px 40px 10px; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.5) transparent; }
+    .f-info .fi-rows::-webkit-scrollbar { width: 6px; }
+    .f-info .fi-rows::-webkit-scrollbar-thumb { background: rgba(255,255,255,.5); border-radius: 99px; }
+    .f-info .fi-kv { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 76px; padding: 14px 0; border-bottom: 1.5px solid rgba(255,255,255,.16); box-sizing: border-box; }
+    .f-info .fi-kv:last-child { border-bottom: 0; }
+    .f-info .fi-k { flex: none; font-size: 26px; font-weight: 800; letter-spacing: .09em; color: #fff; text-transform: uppercase; }
+    .f-info .fi-v { min-width: 0; font-size: 26px; font-weight: 500; letter-spacing: .07em; color: #dcdce4; text-align: right; text-transform: uppercase; display: flex; align-items: center; justify-content: flex-end; gap: 12px; flex-wrap: wrap; line-height: 1.2; word-break: break-word; }
+    .f-info .fi-v .fi-inst-ic { width: 42px; height: 42px; display: inline-block; flex: none; background: var(--ic, #fff); -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .f-info .fi-v .fi-pack-ic { width: 38px; height: 38px; display: inline-block; flex: none; background: #e8e8f0; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+    .f-info .fi-lvl-ic { width: 32px; height: 32px; flex: none; display: inline-block; }
+    .f-info .fi-fx { font-size: 23px; color: #e2e8f8; line-height: 1.25; }
+    .f-info .fi-acts { flex: none; display: flex; gap: 14px; padding: 16px 40px 20px; margin-top: 0; border-top: 1.5px solid rgba(255,255,255,.16); background: #101014; }
+    .f-info .fi-acts .fi-btn { flex: 1; text-align: center; }
   </style>`);
 
   let tickerCard = null, lastTops = null, volDrag = null, fInfo = null, studioDrag = null;
@@ -436,25 +451,89 @@
 
   let fMutedAll = false, fVolBeforeMute = 1.0, fSoloSlot = -1;
   function renderCardInfoOverlay(state, opts) {
-    const showRemap = !(opts && opts.showRemap === false);
     const vols = (state && state.mix && state.mix.volumes) || [];
     const liveTop = fInfo && state && state.pads && state.pads[fInfo.slot]?.top;
     const fi = liveTop && liveTop.cid === fInfo.card.cid ? liveTop : null;
     if (!fi) fInfo = null;
     const KEYN = { C: 'C', Cs: 'Db', D: 'D', Ds: 'Eb', E: 'E', F: 'F', Fs: 'Gb', G: 'G', Gs: 'Ab', A: 'A', As: 'Bb', B: 'B' };
-    setHtml(layer('f-info'), fi ? `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div><div class="f-info" data-a="f-info-x">
-        <img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""><div class="tx"><b>${esc(fi.name).toUpperCase()}</b><span>${esc(fi.artist).toUpperCase()}</span>
-        <div class="row"><img src="/ui/${CARD_SPR[fi.type] || 'sys_wild_card'}" alt=""> ${esc(fi.type === 'Fx' ? 'FX' : fi.type).toUpperCase()} · LEVEL ${fi.power || '—'}</div>
-        ${fi.icon || fi.packName ? `<div class="row">${fi.icon ? `<i style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i> ` : ''}${esc(fi.packName || DECK_NAME[fi.icon] || ((OM_CUSTOM_PACK_ICONS.find(x => x.id === fi.icon) || {}).name) || fi.icon).toUpperCase()}</div>` : ''}
-        ${fi.key && fi.key !== 'None' ? `<div class="row">${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'} · ${Math.round(fi.bpm || 0)} BPM</div>` : ''}
-        <div class="row">${(fi.instruments || []).filter((x, i, a) => a.indexOf(x) === i).map(x => `<i style="-webkit-mask-image:url('/ui/instrument_${String(x).toLowerCase()}');mask-image:url('/ui/instrument_${String(x).toLowerCase()}')"></i>`).join('')}</div>
-        ${fi.fx ? `<div class="row fxr">${fxTags(fi.fx)}</div>` : ''}
-        ${(fi.genres || []).length || fi.year ? `<div class="row sm" style="font-size:21px;color:#bbb">${(fi.genres || []).map(g => esc(g).toUpperCase()).join(' · ')}${fi.year ? ` · ${esc(fi.year)}` : ''}</div>` : ''}
-        ${(() => { const p = [fi.print, fi.num].filter(Boolean).join(' '); const art = fi.illustrator ? `ART: ${fi.illustrator.toUpperCase()}` : ''; const line = [p, art].filter(Boolean).join(' · '); return line ? `<div class="row sm">${esc(line)}</div>` : ''; })()}
-        <div class="fi-acts">
-          <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
-          <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
-        </div></div></div></div>` : '');
+    const TYPE_THEME = {
+      Wild: {
+        border: 'conic-gradient(from 35deg, #EB0C6D 0deg 72deg, #9B51E0 112deg, #00BFF3 160deg, #50B048 212deg, #FFF100 278deg, #FF9900 326deg, #EB0C6D 360deg)',
+        closeBg: '#EB0C6D', closeFg: '#FFFFFF',
+      },
+      Lead: { border: '#FFF100', closeBg: '#FFF100', closeFg: '#111114' },
+      Loop: { border: '#EB0C6D', closeBg: '#EB0C6D', closeFg: '#FFFFFF' },
+      Beat: { border: '#00BFF3', closeBg: '#00BFF3', closeFg: '#081218' },
+      Bass: { border: '#50B048', closeBg: '#50B048', closeFg: '#FFFFFF' },
+      Fx:   { border: '#FFFFFF', closeBg: '#FFFFFF', closeFg: '#111114' },
+    };
+    const INST_COL = {
+      vocal: '#FFF100',
+      guitar: '#EB0C6D',
+      drums: '#00BFF3',
+      synth: '#50B048',
+      horns: '#FFB800',
+      strings: '#FF4F87',
+      sampler: '#00E5FF',
+    };
+    const levelPrismSvg = t => {
+      if (t === 'Wild') {
+        return `<svg class="fi-lvl-ic" viewBox="0 0 36 36" aria-hidden="true"><defs><linearGradient id="fiWildGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#FFF100"/><stop offset="40%" stop-color="#EB0C6D"/><stop offset="72%" stop-color="#00BFF3"/><stop offset="100%" stop-color="#50B048"/></linearGradient></defs><polygon points="3,7 33,3 23,33" fill="none" stroke="url(#fiWildGrad)" stroke-width="3.2" stroke-linejoin="round"/><polygon points="8,11 27,8 21,26" fill="url(#fiWildGrad)" opacity=".55"/></svg>`;
+      }
+      const c = (TYPE_THEME[t] && TYPE_THEME[t].closeBg) || '#FFF100';
+      return `<svg class="fi-lvl-ic" viewBox="0 0 36 36" aria-hidden="true"><polygon points="3,7 33,3 23,33" fill="none" stroke="#fff" stroke-width="2.6" stroke-linejoin="round"/><polygon points="8,11 27,8 21,26" fill="${c}" opacity=".9"/></svg>`;
+    };
+    let html = '';
+    if (fi) {
+      const th = TYPE_THEME[fi.type] || TYPE_THEME.Wild;
+      const insts = (fi.instruments || []).filter((x, i, a) => x && a.findIndex(y => String(y).toLowerCase() === String(x).toLowerCase()) === i);
+      const keyTxt = fi.key && fi.key !== 'None' ? `${KEYN[fi.key] || fi.key} ${fi.mode === 'Minor' ? 'MINOR' : 'MAJOR'}` : '';
+      const tempoTxt = fi.bpm > 0 ? `${Math.round(fi.bpm)} BPM` : '';
+      const genreTxt = (fi.genres || []).filter(Boolean).map(g => String(g).replace(/_/g, ' ').toUpperCase()).join(', ');
+      const packName = fi.packName || DECK_NAME[fi.icon] || ((OM_CUSTOM_PACK_ICONS.find(x => x.id === fi.icon) || {}).name) || (fi.icon ? String(fi.icon).toUpperCase() : '');
+      const row = (k, vHtml) => `<div class="fi-kv"><div class="fi-k">${k}</div><div class="fi-v">${vHtml}</div></div>`;
+      html = `<div class="pz" style="z-index:60"><div class="dim" data-a="f-info-x"></div>
+        <div class="f-info" style="--fi-border:${th.border};--fi-close-bg:${th.closeBg};--fi-close-fg:${th.closeFg}">
+          <button type="button" class="fi-x" data-a="f-info-x" aria-label="Close"><svg viewBox="0 0 36 36" fill="none"><path d="M9 9l18 18M27 9L9 27"/></svg></button>
+          <div class="fi-inner">
+            <div class="fi-art"><img class="art" src="/art/${encodeURIComponent(fi.image)}" alt=""></div>
+            <div class="fi-right">
+              <div class="fi-hd">CARD INFORMATION</div>
+              <div class="fi-rows">
+                ${fi.artist ? row('ARTIST', esc(fi.artist).toUpperCase()) : ''}
+                ${fi.name ? row('TITLE', esc(fi.name).toUpperCase()) : ''}
+                ${keyTxt ? row('KEY', esc(keyTxt)) : ''}
+                ${tempoTxt ? row('TEMPO', esc(tempoTxt)) : ''}
+                ${insts.length ? row('INSTRUMENT', insts.map(x => {
+                  const kl = String(x).toLowerCase();
+                  const col = INST_COL[kl] || '#FFFFFF';
+                  return `<i class="fi-inst-ic" title="${esc(x)}" style="--ic:${col};-webkit-mask-image:url('/ui/instrument_${kl}');mask-image:url('/ui/instrument_${kl}')"></i>`;
+                }).join('')) : ''}
+                ${row('LEVEL', `<span>${fi.power || '—'}</span>${levelPrismSvg(fi.type)}`)}
+                ${fi.fx ? row('EFFECT', `<span class="fi-fx">${fxTags(fi.fx)}</span>`) : ''}
+                ${genreTxt ? row('GENRE', esc(genreTxt)) : ''}
+                ${fi.year ? row('YEAR', esc(fi.year)) : ''}
+                ${fi.illustrator ? row('ILLUSTRATOR', esc(fi.illustrator).toUpperCase()) : ''}
+                ${(packName || fi.icon) ? row('PLAYLIST', `${packName ? `<span>${esc(packName).toUpperCase()}</span>` : ''}${fi.icon ? `<i class="fi-pack-ic" style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i>` : ''}`) : ''}
+              </div>
+              <div class="fi-acts">
+                <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
+                <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
+              </div>
+            </div>
+          </div>
+        </div></div>`;
+    }
+    const fiLayer = layer('f-info');
+    const prevRows = fiLayer.querySelector('.fi-rows');
+    const prevScroll = prevRows ? prevRows.scrollTop : 0;
+    const sameCard = prevRows && fi && fiLayer.dataset.fiCid === fi.cid;
+    setHtml(fiLayer, html);
+    fiLayer.dataset.fiCid = fi ? fi.cid : '';
+    if (sameCard && prevScroll > 0) {
+      const nextRows = fiLayer.querySelector('.fi-rows');
+      if (nextRows) nextRows.scrollTop = prevScroll;
+    }
   }
   function freestyle(state, m) {
     const mix = state.mix || {}, open = !!mix.studioOpen, vols = mix.volumes || [];
