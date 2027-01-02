@@ -398,8 +398,6 @@
     .f-info .fi-v .fi-pack-ic { width: 38px; height: 38px; display: inline-block; flex: none; background: #e8e8f0; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
     .f-info .fi-lvl-ic { width: 32px; height: 32px; flex: none; display: inline-block; }
     .f-info .fi-fx { font-size: 23px; color: #e2e8f8; line-height: 1.25; }
-    .f-info .fi-acts { flex: none; display: flex; gap: 14px; padding: 16px 40px 20px; margin-top: 0; border-top: 1.5px solid rgba(255,255,255,.16); background: #101014; }
-    .f-info .fi-acts .fi-btn { flex: 1; text-align: center; }
   </style>`);
 
   let tickerCard = null, lastTops = null, volDrag = null, fInfo = null, studioDrag = null;
@@ -515,10 +513,6 @@
                 ${fi.year ? row('YEAR', esc(fi.year)) : ''}
                 ${fi.illustrator ? row('ILLUSTRATOR', esc(fi.illustrator).toUpperCase()) : ''}
                 ${(packName || fi.icon) ? row('PLAYLIST', `${packName ? `<span>${esc(packName).toUpperCase()}</span>` : ''}${fi.icon ? `<i class="fi-pack-ic" style="-webkit-mask-image:${packMaskCss(fi.icon)};mask-image:${packMaskCss(fi.icon)}"></i>` : ''}`) : ''}
-              </div>
-              <div class="fi-acts">
-                <button class="fi-btn${fSoloSlot === fInfo.slot ? ' on' : ''}" data-a="fi-solo" data-k="${fInfo.slot}">${fSoloSlot === fInfo.slot ? 'UNSOLO' : 'SOLO'}</button>
-                <button class="fi-btn${(vols[fInfo.slot] ?? 0.683) < 0.04 ? ' muted' : ''}" data-a="fi-mute" data-k="${fInfo.slot}">${(vols[fInfo.slot] ?? 0.683) < 0.04 ? 'UNMUTE' : 'MUTE'}</button>
               </div>
             </div>
           </div>
